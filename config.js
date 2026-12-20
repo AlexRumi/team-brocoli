@@ -7,8 +7,8 @@ export const CONFIG = {
   // (Supabase > Project Settings > API Keys / Data API).
   // Si los dejas vacíos, la app funciona en MODO DEMO: los datos
   // se guardan solo en tu móvil y nadie más los ve.
-  SUPABASE_URL: "",
-  SUPABASE_KEY: "", // la clave "publishable" (sb_publishable_...) o la "anon"
+  SUPABASE_URL: "https://ebnujfvqrthlugcmjacj.supabase.co",
+  SUPABASE_KEY: "sb_publishable_BHmM_I45H955eHIAN4KxcQ_oAhoyeve", // la clave "publishable" (sb_publishable_...) o la "anon"
 
   // Team Brócoli vive dentro del proyecto de Hall of Bets, en su propia
   // sección ("schema") y con su propio almacén de fotos. No cambiar.
