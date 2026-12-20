@@ -1,0 +1,55 @@
+import { CONFIG } from "../config.js";
+
+export const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_KEY;
+export const GOAL = CONFIG.WEEKLY_GOAL;
+export const JUDGE_MS = (CONFIG.JUDGE_HOURS ?? 48) * 3600000;
+export const REACTIONS = ["👍", "😂", "💪", "🔥", "😮", "👎", "🥦"];
+
+export const KEYS = {
+  session: "brocoli-session",      // {me, token}  (nunca el PIN)
+  chatSeen: "brocoli-chat-seen",
+  lastVisit: "brocoli-last-visit",
+  bellSeen: "brocoli-bell-seen",
+  cleanup: "brocoli-cleanup",
+  medalsSeen: "brocoli-medals-seen",
+};
+
+export const state = {
+  backend: null,
+  me: null,
+  token: null,          // token de sesión (o el PIN solo en memoria si falta la migración)
+  players: [],          // [{name, has_pin, avatar}]
+  checkins: [],         // [{id, player, day, url, photo_path, created_at}]
+  plans: [],
+  excuses: [],
+  reactions: [],
+  kudos: [],
+  messages: [],         // [{id, player, body, url, created_at, reply_to, pinned_at, pinned_by}]
+  messageCounts: {},
+  challenges: [],
+  stats: null,
+  view: "login",
+  prevView: "home",
+  // UI
+  rankFilter: "season",
+  galleryFilter: "all",
+  galleryMonth: "all",
+  profileName: null,
+  medalsFor: null,
+  statsFor: null,
+  heatFor: null,
+  heatYear: null,
+  reactOpen: null,
+  replyTo: null,
+  appealOpen: null,
+  chatPhoto: null,
+  photoBlob: null,
+  lightbox: null,       // {list:[checkins], i}
+  lastVisit: null,
+};
+
+export const playerIndex = (name) => Math.max(0, state.players.findIndex((p) => p.name === name));
+export const avatarOf = (name) => state.players.find((p) => p.name === name)?.avatar || null;
+
+// Funciones globales que registra app.js (evita dependencias circulares)
+export const app = { refresh: null, renderAll: null, go: null, back: null, fail: null, openProfile: null, openLightbox: null };

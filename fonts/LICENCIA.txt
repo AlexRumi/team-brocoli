@@ -1,0 +1,5 @@
+Tipografías incluidas para que la app no dependa de servicios externos:
+- Inter (Rasmus Andersson) — SIL Open Font License 1.1
+- Barlow Condensed (Jeremy Tribby) — SIL Open Font License 1.1
+Licencia: https://openfontlicense.org
+Iconos de la interfaz: Lucide (lucide.dev) — licencia ISC.

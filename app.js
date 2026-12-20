@@ -1,0 +1,412 @@
+/* ================================================================== */
+/*  TEAM BRÓCOLI · v2                                                   */
+/*  Arranque, navegación, sesión y eventos. La lógica de cada pantalla  */
+/*  está en la carpeta js/.                                             */
+/* ================================================================== */
+import { CONFIG } from "./config.js";
+import { state, app, DEMO, KEYS } from "./js/state.js";
+import { $, esc, toast, todayStr } from "./js/util.js";
+import { icon } from "./js/icons.js";
+import { makeSupabaseBackend, makeDemoBackend } from "./js/backend.js";
+import { computeStats, medalsFor } from "./js/stats.js";
+import { avatar, mascot, openSheet, closeSheet } from "./js/ui.js";
+import { renderHome, openBell, openCheckin, onPhotoChosen, submitCheckin, openExcuse, submitExcuse, onPlanClick, buildNews } from "./js/home.js";
+import { renderRanking, renderProfile, rankDelta } from "./js/ranking.js";
+import { renderChat, onChatClick, sendChat, onChatPhoto, clearChatPhoto, refreshChat, gotoJuicio, onJuicioSubmit, markChatSeen, updateChatBadge, scrollChatBottom } from "./js/chat.js";
+import { renderGallery, openLightbox, openPhotoUrl, closeLightbox, lbStep, toggleKudos, deleteFromLightbox, bindSwipe } from "./js/gallery.js";
+import {
+  renderMore, renderAchievements, openMedal, renderStats, renderChallenges, openNewChallenge, onChallengeKind, applyTemplate, submitChallenge,
+  deleteChallenge, renderHeatmap, openWrapped, wrStep, closeWrapped, renderRules, renderSettings, copyLink, downloadReminder, onAvatarChosen,
+} from "./js/more.js";
+
+/* ------------------------------------------------------------------ */
+/*  Navegación                                                          */
+/* ------------------------------------------------------------------ */
+const TABS = [
+  { view: "home", ic: "home", label: "Inicio" },
+  { view: "ranking", ic: "trophy", label: "Ranking" },
+  { view: "chat", ic: "chat", label: "Chat" },
+  { view: "gallery", ic: "image", label: "Galería" },
+  { view: "more", ic: "more", label: "Más" },
+];
+const SUB_OF = { achievements: "more", stats: "more", challenges: "more", heatmap: "more", rules: "more", settings: "more" };
+const RENDER = {
+  home: renderHome, ranking: renderRanking, profile: renderProfile, chat: renderChat, gallery: renderGallery, more: renderMore,
+  achievements: renderAchievements, stats: renderStats, challenges: renderChallenges, heatmap: renderHeatmap, rules: renderRules, settings: renderSettings,
+};
+const stack = [];
+let curTab = "home";
+
+function renderView(name) {
+  if (!state.stats || name === "login") return;
+  RENDER[name]?.();
+}
+
+function show(name) {
+  state.view = name;
+  document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== `view-${name}`));
+  if (TABS.some((t) => t.view === name)) curTab = name;
+  else if (SUB_OF[name]) curTab = SUB_OF[name];
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.view === curTab));
+  document.body.dataset.view = name;
+}
+
+// Pestañas: borran el historial. Subpantallas (perfil, logros…): se apilan.
+function go(name, { push = true } = {}) {
+  const isTab = TABS.some((t) => t.view === name);
+  if (isTab) stack.length = 0;
+  else if (push && state.view !== name) { stack.push(state.view); history.pushState({ tb: 1 }, ""); }
+  renderView(name);
+  show(name);
+  if (name === "chat") { markChatSeen(); updateChatBadge(); requestAnimationFrame(scrollChatBottom); }
+  else window.scrollTo(0, 0);
+}
+
+function back() {
+  const prev = stack.pop() || curTab || "home";
+  renderView(prev);
+  show(prev);
+  window.scrollTo(0, 0);
+}
+
+function openProfile(name) {
+  state.profileName = name;
+  closeSheet();
+  if (state.view === "profile") { renderProfile(); window.scrollTo(0, 0); return; }
+  go("profile");
+}
+
+function renderAll() {
+  if (!state.me) return;
+  state.stats = computeStats();
+  renderView(state.view);
+  updateChatBadge();
+}
+
+/* ------------------------------------------------------------------ */
+/*  Sesión: se guarda un token, nunca el PIN                            */
+/* ------------------------------------------------------------------ */
+let loginName = null;
+
+function renderLogin() {
+  $("#whoGrid").innerHTML = state.players.map((p) =>
+    `<button class="who ${loginName === p.name ? "sel" : ""}" data-name="${esc(p.name)}">${avatar(p.name, 52)}<b>${esc(p.name)}</b><small>${p.has_pin ? "Con PIN" : "Primera vez"}</small></button>`).join("");
+}
+
+function pickLoginName(name) {
+  loginName = name;
+  renderLogin();
+  const p = state.players.find((x) => x.name === name);
+  $("#pinMsg").innerHTML = p.has_pin
+    ? `Hola <b>${esc(name)}</b>, mete tu PIN de 4 cifras.`
+    : `Hola <b>${esc(name)}</b>, es tu primera vez: <b>elige un PIN de 4 cifras</b> y no lo olvides.`;
+  $("#pinError").textContent = "";
+  $("#pinForm").hidden = false;
+  $("#pinInput").value = "";
+  $("#pinInput").focus();
+}
+
+function saveSession() {
+  // En modo compatible (sin migración) el PIN solo vive en memoria
+  if (state.legacy) localStorage.removeItem(KEYS.session);
+  else localStorage.setItem(KEYS.session, JSON.stringify({ me: state.me, token: state.token }));
+}
+
+const LOGIN_ERR = {
+  bad_pin: "El PIN tienen que ser 4 números.",
+  wrong: "PIN incorrecto. ¿Seguro que eres tú? 🤨",
+  unknown: "Ese nombre no está en la base de datos.",
+  locked: "Demasiados intentos fallidos. Espera 15 minutos (o pide que te reseteen el PIN).",
+};
+
+async function submitLogin(e) {
+  e.preventDefault();
+  const pin = $("#pinInput").value.trim();
+  const btn = $("#pinForm .btn");
+  btn.disabled = true;
+  try {
+    const res = await state.backend.login(loginName, pin);
+    if (LOGIN_ERR[res.status]) { $("#pinError").textContent = LOGIN_ERR[res.status]; return; }
+    state.me = loginName;
+    state.token = res.token;
+    state.legacy = !!res.legacy;
+    saveSession();
+    $("#pinInput").value = "";
+    if (res.status === "created") toast("PIN guardado. ¡Bienvenido al Team Brócoli!", "good");
+    await enterApp();
+  } catch (err) {
+    $("#pinError").textContent = "Error: " + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function fail(err) {
+  if (err?.auth) {
+    toast(err.message, "bad");
+    localStorage.removeItem(KEYS.session);
+    return logout(false);
+  }
+  const msg = err?.message || String(err);
+  if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) { $("#netBanner").hidden = false; return toast("Sin conexión. Inténtalo de nuevo en un momento.", "bad"); }
+  toast("Error: " + msg, "bad");
+}
+
+async function logout(remote = true, all = false) {
+  if (remote && state.me && state.token) await state.backend.logout(state.me, state.token, all);
+  localStorage.removeItem(KEYS.session);
+  clearInterval(chatTimer);
+  state.me = state.token = null;
+  state.stats = null;
+  loginName = null;
+  $("#tabs").hidden = true;
+  $("#pinForm").hidden = true;
+  closeSheet(); closeLightbox(); closeWrapped();
+  state.players = await state.backend.players().catch(() => state.players);
+  renderLogin();
+  show("login");
+}
+
+/* ------------------------------------------------------------------ */
+/*  Datos                                                               */
+/* ------------------------------------------------------------------ */
+async function refresh() {
+  const [players, data] = await Promise.all([state.backend.players(), state.backend.loadAll()]);
+  state.players = players;
+  Object.assign(state, data);
+  $("#netBanner").hidden = true;
+  renderAll();
+}
+
+// Microinteracciones al abrir: cambio de puesto, nuevo título, medallas
+function openingNotices() {
+  const me = state.stats.byName[state.me];
+  if (!me) return;
+  const key = "brocoli-last-pos-" + state.me;
+  const prev = JSON.parse(localStorage.getItem(key) || "null");
+  localStorage.setItem(key, JSON.stringify({ pos: me.pos, title: me.title }));
+  if (prev) {
+    if (me.title !== prev.title && /Rey del Gym/.test(me.title)) toast("¡Ahora eres el Rey del Gym! 👑", "gold");
+    else if (me.title !== prev.title && /Fucking Loser/.test(me.title)) toast("Cuidado: ahora mismo eres el Fucking Loser 💀", "bad");
+    else if (me.pos < prev.pos) toast(`Has subido al ${me.pos}.º puesto 📈`, "good");
+    else if (me.pos > prev.pos) toast(`Has bajado al ${me.pos}.º puesto. ¡A remontar! 💪`);
+  }
+  const seenKey = KEYS.medalsSeen + "-" + state.me;
+  const done = medalsFor(state.me).filter((m) => m.done && !m.live).map((m) => m.id);
+  localStorage.setItem(seenKey, JSON.stringify(done));
+}
+
+let chatTimer;
+async function enterApp() {
+  $("#tabs").hidden = false;
+  state.lastVisit = localStorage.getItem(KEYS.lastVisit);
+  await refresh();
+  buildNews();
+  localStorage.setItem(KEYS.lastVisit, new Date().toISOString());
+  go("home");
+  openingNotices();
+  clearInterval(chatTimer);
+  // El chat se actualiza solo: cada 8 s si está abierto, cada ~1 min si no
+  let tick = 0;
+  chatTimer = setInterval(() => {
+    if (document.hidden || !state.me) return;
+    tick++;
+    if (state.view === "chat" || tick % 8 === 0) refreshChat().catch(() => {});
+  }, 8000);
+  // Limpieza de fotos huérfanas (una vez al día, en segundo plano)
+  const last = Number(localStorage.getItem(KEYS.cleanup) || 0);
+  if (Date.now() - last > 86400000) {
+    localStorage.setItem(KEYS.cleanup, String(Date.now()));
+    state.backend.cleanupOrphans().catch(() => {});
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Eventos (delegados)                                                 */
+/* ------------------------------------------------------------------ */
+function pickFile(onFile) {
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = "image/*";
+  inp.onchange = () => inp.files[0] && onFile(inp.files[0]);
+  inp.click();
+}
+
+async function onClick(e) {
+  const t = e.target;
+  const q = (sel) => t.closest(sel);
+  let b;
+  if ((b = q("[data-close-pop]"))) { $("#medalPop").hidden = true; return; }
+  if (q("#wrapped") && !q("button")) return wrStep(e.clientX < window.innerWidth * 0.33 ? -1 : 1);
+  if (q("#view-chat")) {
+    if ((b = q("[data-profile]"))) return openProfile(b.dataset.profile);
+    if ((b = q("[data-photo-id]"))) return openLightbox(b.dataset.photoId);
+    return onChatClick(e);
+  }
+  if ((b = q("[data-close-sheet]"))) return closeSheet();
+  if ((b = q("[data-goto-juicio]"))) { closeSheet(); return gotoJuicio(b.dataset.gotoJuicio); }
+  if ((b = q("[data-back]"))) { if (history.state?.tb) history.back(); else back(); return; }
+  if ((b = q("[data-bell]"))) return openBell();
+  if ((b = q("[data-checkin]"))) return openCheckin();
+  if ((b = q("[data-excuse]"))) return openExcuse();
+  if ((b = q("[data-plan]"))) return onPlanClick(b);
+  if ((b = q("[data-news-x]"))) { state.news = ""; return renderHome(); }
+  if ((b = q("[data-rank]"))) { state.rankFilter = b.dataset.rank; return renderRanking(); }
+  if ((b = q("[data-medals]"))) { state.medalsFor = b.dataset.medals; return go("achievements"); }
+  if ((b = q("[data-go-gallery]"))) { state.galleryFilter = b.dataset.goGallery; state.galleryMonth = "all"; return go("gallery"); }
+  if ((b = q("[data-photo-id]"))) {
+    const c = state.checkins.find((x) => String(x.id) === b.dataset.photoId);
+    const list = state.view === "profile" && c ? state.checkins.filter((x) => x.player === c.player).sort((a, z) => z.day.localeCompare(a.day)) : null;
+    return openLightbox(b.dataset.photoId, list);
+  }
+  if ((b = q("[data-profile]"))) return openProfile(b.dataset.profile);
+  if ((b = q("[data-edit-avatar]"))) return pickFile((f) => onAvatarChosen(f));
+  if ((b = q("[data-avatar-remove]"))) return onAvatarChosen(null, true);
+  if ((b = q("[data-go]"))) { closeSheet(); return go(b.dataset.go); }
+  if ((b = q("[data-filter]"))) { state.galleryFilter = b.dataset.filter; return renderGallery(); }
+  if ((b = q("#view-gallery [data-id]"))) return openLightbox(b.dataset.id);
+  if ((b = q("[data-wrapped]"))) return openWrapped();
+  if ((b = q("[data-wr-year]"))) return openWrapped(b.dataset.wrYear);
+  if ((b = q("[data-wr-close]"))) return closeWrapped();
+  if ((b = q("[data-wr-step]"))) return wrStep(Number(b.dataset.wrStep));
+  if ((b = q("[data-medals-for]"))) { state.medalsFor = b.dataset.medalsFor; return renderAchievements(); }
+  if ((b = q("[data-medal]"))) return openMedal(b.dataset.medal);
+  if ((b = q("[data-stats-for]"))) { state.statsFor = b.dataset.statsFor; return renderStats(); }
+  if ((b = q("[data-metric]"))) { state.statsMetric = b.dataset.metric; return renderStats(); }
+  if ((b = q("[data-heat-for]"))) { state.heatFor = b.dataset.heatFor; return renderHeatmap(); }
+  if ((b = q("[data-ch-new]"))) return openNewChallenge();
+  if ((b = q("[data-ch-tpl]"))) return applyTemplate(Number(b.dataset.chTpl));
+  if ((b = q("[data-ch-del]"))) return deleteChallenge(b.dataset.chDel);
+  if ((b = q("[data-demo-reset]"))) {
+    if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "¿Seguro? Toca otra vez"; return; }
+    try { localStorage.clear(); } catch {}
+    return location.reload();
+  }
+  if ((b = q("#remBtn"))) return downloadReminder();
+  if ((b = q("#copyLink"))) return copyLink();
+  if ((b = q("#logoutBtn"))) return logout(true);
+  if ((b = q("#logoutAllBtn"))) {
+    if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "¿Seguro? Toca otra vez"; return; }
+    return logout(true, true);
+  }
+}
+
+function onChange(e) {
+  const t = e.target;
+  if (t.id === "photoInput") return onPhotoChosen();
+  if (t.id === "chatPhoto") return onChatPhoto();
+  if (t.id === "avatarInput" && t.files[0]) return onAvatarChosen(t.files[0]);
+  if (t.id === "galleryMonth") { state.galleryMonth = t.value; return renderGallery(); }
+  if (t.id === "statsYear") { state.statsYear = t.value; return renderStats(); }
+  if (t.id === "heatYear") { state.heatYear = t.value; return renderHeatmap(); }
+  if (t.id === "chKind") return onChallengeKind();
+}
+
+function onSubmit(e) {
+  const f = e.target;
+  if (f.id === "checkinForm") return submitCheckin(e);
+  if (f.id === "excuseForm") return submitExcuse(e);
+  if (f.id === "chForm") return submitChallenge(e);
+  if (f.id === "pinForm") return submitLogin(e);
+  if (f.id === "chatForm") return sendChat(e);
+  if (f.closest("[data-jappeal-form]")) return onJuicioSubmit(e);
+}
+
+function bindEvents() {
+  document.addEventListener("click", (e) => onClick(e).catch?.(fail));
+  document.addEventListener("change", onChange);
+  document.addEventListener("submit", onSubmit);
+  document.addEventListener("input", (e) => {
+    if (e.target.id === "rulesSearch") {
+      state.rulesQuery = e.target.value;
+      const pos = e.target.selectionStart;
+      renderRules();
+      const inp = $("#rulesSearch"); inp.focus(); inp.setSelectionRange(pos, pos);
+    }
+  });
+  $("#whoGrid").addEventListener("click", (e) => { const b = e.target.closest("[data-name]"); if (b) pickLoginName(b.dataset.name); });
+  $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) go(b.dataset.view); });
+  $("#sheet").addEventListener("click", (e) => { if (e.target.id === "sheet") closeSheet(); });
+  $("#chatPreviewX").addEventListener("click", clearChatPhoto);
+  $("#lbClose").addEventListener("click", closeLightbox);
+  $("#lbPrev").addEventListener("click", () => lbStep(-1));
+  $("#lbNext").addEventListener("click", () => lbStep(1));
+  $("#lbDelete").addEventListener("click", deleteFromLightbox);
+  $("#lbKudos").addEventListener("click", toggleKudos);
+  $("#lightbox").addEventListener("click", (e) => { if (e.target.id === "lightbox" || e.target.classList.contains("lb-stage")) closeLightbox(); });
+  bindSwipe();
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { closeSheet(); closeLightbox(); closeWrapped(); $("#medalPop").hidden = true; }
+    if (!$("#lightbox").hidden && (e.key === "ArrowLeft" || e.key === "ArrowRight")) lbStep(e.key === "ArrowLeft" ? -1 : 1);
+    if (!$("#wrapped").hidden && (e.key === "ArrowLeft" || e.key === "ArrowRight")) wrStep(e.key === "ArrowLeft" ? -1 : 1);
+  });
+  // Botón "atrás" del móvil: cierra lo que esté abierto o vuelve de la subpantalla
+  window.addEventListener("popstate", () => {
+    if (!$("#lightbox").hidden) return closeLightbox();
+    if (!$("#sheet").hidden) return closeSheet();
+    if (!$("#wrapped").hidden) return closeWrapped();
+    if (stack.length) back();
+  });
+  // Al volver a la app, traer lo nuevo de los demás
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && state.me) refresh().catch(() => {});
+  });
+  window.addEventListener("online", () => { $("#netBanner").hidden = true; if (state.me) refresh().catch(() => {}); });
+  window.addEventListener("offline", () => ($("#netBanner").hidden = false));
+}
+
+function buildChrome() {
+  $("#tabs").innerHTML = TABS.map((t) => `<button data-view="${t.view}" class="${t.view === "home" ? "active" : ""}">
+    <span class="tab-ic">${icon(t.ic)}${t.view === "chat" ? '<i class="badge" id="chatDot" hidden></i>' : ""}</span>${t.label}</button>`).join("");
+  $("#chatPhotoIcon").innerHTML = icon("plus");
+  $("#chatSend").innerHTML = icon("send");
+  $("#lbClose").innerHTML = icon("x");
+  $("#lbPrev").innerHTML = icon("left");
+  $("#lbNext").innerHTML = icon("chevron");
+}
+
+/* ------------------------------------------------------------------ */
+/*  Arranque                                                            */
+/* ------------------------------------------------------------------ */
+Object.assign(app, { refresh, renderAll, go, back, fail, openProfile, openLightbox, openPhotoUrl, rankDelta });
+
+async function init() {
+  buildChrome();
+  bindEvents();
+  $("#demoBanner").hidden = !DEMO;
+  try {
+    if (DEMO && CONFIG.DEMO_SAMPLE_DATA) {
+      await (await import("./js/demo-seed.js")).ensureSeed();
+      $("#demoBanner").textContent = "Demo con datos de ejemplo · PIN de todos: 1234 · solo se guarda en este navegador";
+    }
+    state.backend = DEMO ? makeDemoBackend() : await makeSupabaseBackend();
+    state.players = await state.backend.players();
+  } catch (err) {
+    $("#app").innerHTML = `<div class="card fatal"><h2>No se puede conectar 😵</h2><p class="muted">${esc(err.message)}</p><p class="muted small">Revisa tu conexión, SUPABASE_URL y SUPABASE_KEY en config.js y que hayas ejecutado setup.sql.</p><button class="btn primary wide" onclick="location.reload()">Reintentar</button></div>`;
+    return;
+  }
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(KEYS.session) || "null"); } catch {}
+  if (saved && state.players.some((p) => p.name === saved.me && p.has_pin)) {
+    try {
+      if (saved.pin) {
+        // Sesión de la versión anterior (PIN en claro): se cambia por un token y se borra el PIN
+        localStorage.removeItem(KEYS.session);
+        const res = await state.backend.login(saved.me, saved.pin);
+        if (res.status === "ok") {
+          state.me = saved.me; state.token = res.token; state.legacy = !!res.legacy;
+          saveSession();
+          await enterApp();
+          return;
+        }
+      } else if (saved.token) {
+        state.me = saved.me; state.token = saved.token; state.legacy = false;
+        await enterApp();
+        return;
+      }
+    } catch (err) { console.error(err); }
+  } else if (saved) localStorage.removeItem(KEYS.session);
+  renderLogin();
+  show("login");
+}
+
+init();

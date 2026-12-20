@@ -1,0 +1,392 @@
+/* ------------------------------------------------------------------ */
+/*  Estadísticas, categorías del reglamento, rankings por periodo,       */
+/*  logros, retos y Wrapped. Todo se calcula a partir de los datos       */
+/*  reales: nada se inventa ni se guarda aparte.                         */
+/* ------------------------------------------------------------------ */
+import { CONFIG } from "../config.js";
+import { state, GOAL, JUDGE_MS } from "./state.js";
+import { todayStr, addDays, mondayOf, daysBetween, monthName, maxDay, minDay, plural, addMonths, dowIndex } from "./util.js";
+
+// Juicio: cada ronda dura JUDGE_HOURS. Gana la mayoría de los compañeros;
+// si al cerrar no hay mayoría, decide quién tiene más votos (empate = se acepta).
+export function roundResult(e, round) {
+  const votes = (e.votes || []).filter((v) => v.round === round);
+  const yes = votes.filter((v) => v.accept), no = votes.filter((v) => !v.accept);
+  const need = Math.floor((state.players.length - 1) / 2) + 1;
+  const endsAt = new Date(new Date(round === 1 ? e.created_at : e.appeal_at).getTime() + JUDGE_MS);
+  const closed = Date.now() > endsAt.getTime();
+  let res = "pending";
+  if (no.length >= need) res = "rejected";
+  else if (yes.length >= need) res = "accepted";
+  else if (closed) res = no.length > yes.length ? "rejected" : "accepted";
+  return { res, yes, no, need, endsAt, closed };
+}
+export function verdict(e) {
+  const r1 = roundResult(e, 1);
+  if (!e.appeal_at) return { status: r1.res, round: 1, cur: r1, r1 };
+  const r2 = roundResult(e, 2);
+  return { status: r2.res, round: 2, cur: r2, r1 };
+}
+export const excuseValid = (e) => verdict(e).status !== "rejected";
+
+// Pendiente de mí: juicios ajenos abiertos sin mi voto
+export function juiciosToVote() {
+  return state.excuses.filter((e) => {
+    if (e.player === state.me) return false;
+    const v = verdict(e);
+    return v.status === "pending" && ![...v.cur.yes, ...v.cur.no].some((x) => x.voter === state.me);
+  });
+}
+
+/* ---------------- Estadísticas oficiales (sin cambios de reglas) ---------------- */
+export function computeStats() {
+  const today = todayStr();
+  const yesterday = addDays(today, -1);
+  const start = CONFIG.SEASON_START, end = CONFIG.SEASON_END;
+  const thisMonday = mondayOf(today);
+  const names = state.players.map((p) => p.name);
+
+  // El Comeback: último mes cerrado frente al anterior (ambos dentro del periodo)
+  const curMonth = today.slice(0, 7);
+  const prevMonth = addDays(curMonth + "-01", -1).slice(0, 7);
+  const prevPrevMonth = addDays(prevMonth + "-01", -1).slice(0, 7);
+  const comebackReady = prevPrevMonth >= start.slice(0, 7) && prevMonth <= end.slice(0, 7);
+
+  const stats = names.map((name) => {
+    const days = new Set(state.checkins.filter((c) => c.player === name && c.day <= end).map((c) => c.day));
+    const justified = new Set(state.excuses.filter((e) => e.player === name && excuseValid(e) && !days.has(e.day)).map((e) => e.day));
+    const inSeason = [...days].filter((d) => d >= start).length;
+
+    // Semanas terminadas: cada entrenamiento por debajo del mínimo es 1 falta
+    const weeks = [];
+    let faltas = 0, required = 0, achieved = 0, streak = 0, bestStreak = 0;
+    const streakReached = {}; // {5: "AAAA-MM-DD"} día en que se alcanzó esa racha
+    for (let w = mondayOf(start); w <= end; w = addDays(w, 7)) {
+      const from = maxDay(w, start), to = minDay(addDays(w, 6), end);
+      if (to >= today) break;
+      const span = daysBetween(from, to) + 1;
+      let n = 0, j = 0;
+      for (let d = from; d <= to; d = addDays(d, 1)) { if (days.has(d)) n++; else if (justified.has(d)) j++; }
+      const goal = Math.max(0, Math.round((GOAL * span) / 7) - j);
+      const missing = Math.max(0, goal - n);
+      faltas += missing; required += goal; achieved += Math.min(n, goal);
+      if (missing > 0) streak = 0; else if (goal > 0 || n > 0) streak++;
+      bestStreak = Math.max(bestStreak, streak);
+      if (!streakReached[streak]) streakReached[streak] = to;
+      weeks.push({ w, to, n, j, goal, missing });
+    }
+
+    let week = 0, weekJ = 0;
+    for (let i = 0; i < 7; i++) { const d = addDays(thisMonday, i); if (days.has(d)) week++; else if (justified.has(d)) weekJ++; }
+
+    // El Fantasma: excusas que no colaron + planes de "Hoy voy" cancelados el mismo día.
+    const cancels = state.plans.filter((p) => p.player === name && p.day <= end && p.cancelled_at && !days.has(p.day))
+      .concat(state.excuses.filter((e) => e.player === name && e.day <= end && !excuseValid(e)));
+
+    const inMonth = (ym) => [...days].filter((d) => d.startsWith(ym)).length;
+    const comeback = comebackReady ? inMonth(prevMonth) - inMonth(prevPrevMonth) : 0;
+
+    const myCheckinIds = new Set(state.checkins.filter((c) => c.player === name).map((c) => c.id));
+    const kudosGiven = state.kudos.filter((k) => k.player === name && !myCheckinIds.has(k.checkin_id)).length;
+    const kudosReceived = state.kudos.filter((k) => k.player !== name && myCheckinIds.has(k.checkin_id)).length;
+    const messages = state.messageCounts[name] || 0;
+    const allDays = new Set(state.checkins.filter((c) => c.player === name).map((c) => c.day));
+
+    return {
+      name, days, allDays, justified, weeks, faltas, required, achieved, streakReached,
+      pct: required ? Math.round((100 * achieved) / required) : null,
+      total: inSeason, allTime: days.size, week, weekJ, streak, bestStreak,
+      cancels: cancels.length, comeback, kudosGiven, kudosReceived, messages, motivation: kudosGiven + messages,
+      didToday: days.has(today), didYesterday: days.has(yesterday),
+    };
+  });
+
+  const preseason = today < start;
+  const attendance = (s) => (preseason ? s.allTime : s.total);
+  stats.forEach((s) => (s.attendance = attendance(s)));
+
+  // Ranking: más asistencias primero; si empatan, menos faltas
+  stats.sort((a, b) => b.attendance - a.attendance || a.faltas - b.faltas || a.name.localeCompare(b.name));
+
+  const leaders = (key, min = 1) => {
+    const best = Math.max(...stats.map((s) => s[key]));
+    return best >= min ? stats.filter((s) => s[key] === best).map((s) => s.name) : [];
+  };
+  const awards = [
+    { key: "rey", emoji: "👑", name: "Rey del Gym", desc: "Más asistencias válidas.", who: leaders("attendance"), unit: (s) => plural(s.attendance, "entreno", "entrenos") },
+    { key: "loser", emoji: "💀", name: "Fucking Loser", desc: "Más faltas injustificadas. Paga la mitad de la cena.", who: leaders("faltas"), unit: (s) => plural(s.faltas, "falta", "faltas") },
+    { key: "constante", emoji: "🔥", name: "El Más Constante", desc: "Mejor racha de semanas seguidas cumpliendo el mínimo.", who: leaders("bestStreak"), unit: (s) => plural(s.bestStreak, "semana", "semanas") },
+    { key: "fantasma", emoji: "👻", name: "El Fantasma", desc: "Más excusas que no colaron en el juicio y planes cancelados el mismo día.", who: leaders("cancels"), unit: (s) => plural(s.cancels, "espantada", "espantadas") },
+    { key: "comeback", emoji: "🚀", name: "El Comeback", desc: comebackReady ? `El que más ha mejorado en ${monthName(prevMonth)} frente a ${monthName(prevPrevMonth)}.` : "El que más mejora de un mes al siguiente. Se decide al cerrar el segundo mes del periodo.", who: leaders("comeback"), unit: (s) => `+${s.comeback} entrenos` },
+    { key: "motivador", emoji: "📣", name: "El Motivador", desc: "El que más anima: ánimos 💪 en fotos ajenas + mensajes en el chat.", who: leaders("motivation"), unit: (s) => `${plural(s.kudosGiven, "ánimo", "ánimos")} · ${plural(s.messages, "mensaje", "mensajes")}` },
+  ];
+  const byName = Object.fromEntries(stats.map((s) => [s.name, s]));
+  const reyWho = awards[0].who, loserWho = awards[1].who;
+  let mid = 0;
+  stats.forEach((s, i) => {
+    s.pos = i + 1;
+    s.badges = awards.filter((a) => a.who.includes(s.name)).map((a) => a.emoji);
+    s.awardKeys = awards.filter((a) => a.who.includes(s.name)).map((a) => a.key);
+    if (loserWho.includes(s.name)) s.title = "💀 Fucking Loser";
+    else if (reyWho.includes(s.name)) s.title = "👑 Rey del Gym";
+    else if (!reyWho.length && !loserWho.length) s.title = "🥚 Por estrenar";
+    else s.title = CONFIG.MIDDLE_TITLES[Math.min(mid++, CONFIG.MIDDLE_TITLES.length - 1)];
+  });
+
+  const result = { stats, byName, awards, today, preseason, loserWho, reyWho };
+  result.remontada = computeRemontada(result);
+  return result;
+}
+
+/* ---------------- Rankings por periodo (solo para consultar) ---------------- */
+// Cuenta entrenos en [from, to] y faltas de las semanas cerradas que terminan en ese tramo.
+function rankRows(from, to, { weekMode = false } = {}) {
+  const st = state.stats;
+  const rows = st.stats.map((s) => {
+    let n = 0;
+    for (const d of s.allDays) if (d >= from && d <= to) n++;
+    const ws = s.weeks.filter((w) => w.to >= from && w.to <= to);
+    const faltas = ws.reduce((a, w) => a + w.missing, 0);
+    const req = ws.reduce((a, w) => a + w.goal, 0);
+    const ach = ws.reduce((a, w) => a + Math.min(w.n, w.goal), 0);
+    let pct = req ? Math.round((100 * ach) / req) : null;
+    if (weekMode) { const g = Math.max(0, GOAL - s.weekJ); pct = g ? Math.min(100, Math.round((100 * n) / g)) : 100; }
+    return { name: s.name, n, faltas, pct, title: s.title, weekMode };
+  });
+  rows.sort((a, b) => b.n - a.n || a.faltas - b.faltas || a.name.localeCompare(b.name));
+  rows.forEach((r, i) => (r.pos = i + 1));
+  return rows;
+}
+
+export const RANK_FILTERS = [
+  { key: "general", label: "General" },
+  { key: "season", label: "Temporada" },
+  { key: "month", label: "Mes" },
+  { key: "week", label: "Semana" },
+];
+
+export function rankingFor(kind) {
+  const { today, preseason, stats } = state.stats;
+  const start = CONFIG.SEASON_START;
+  let rows, prev, note;
+  if (kind === "season") {
+    // Clasificación oficial: mismo orden que el reglamento
+    rows = stats.map((s) => ({ name: s.name, n: s.attendance, faltas: s.faltas, pct: s.pct, title: s.title, pos: s.pos }));
+    const from = preseason ? "0000-01-01" : start, cut = addDays(today, -7);
+    prev = cut >= from ? rankRows(from, cut) : null;
+    note = preseason ? "Pretemporada: cuentan todos los entrenos, sin faltas." : "Clasificación oficial del periodo. Cambio respecto a hace una semana.";
+  } else if (kind === "general") {
+    rows = rankRows("0000-01-01", today).map((r) => ({ ...r, faltas: state.stats.byName[r.name].faltas, pct: state.stats.byName[r.name].pct }));
+    prev = rankRows("0000-01-01", addDays(today, -7));
+    note = "Histórico: todos los entrenos registrados (las faltas son las del periodo).";
+  } else if (kind === "month") {
+    const ym = today.slice(0, 7);
+    rows = rankRows(ym + "-01", today);
+    const pm = addMonths(ym, -1);
+    prev = rankRows(pm + "-01", addDays(ym + "-01", -1));
+    note = `Solo ${monthName(ym)}. Faltas de las semanas ya cerradas. Cambio respecto a ${monthName(pm)}.`;
+  } else {
+    const mon = mondayOf(today);
+    rows = rankRows(mon, today, { weekMode: true });
+    prev = rankRows(addDays(mon, -7), addDays(mon, -1));
+    note = "Semana en curso: las faltas se cuentan al cerrar el domingo. % = progreso hacia el mínimo.";
+  }
+  const prevHasData = prev && prev.some((r) => r.n > 0);
+  rows.forEach((r) => {
+    const p = prevHasData ? prev.find((x) => x.name === r.name) : null;
+    r.delta = p ? p.pos - r.pos : null;
+  });
+  return { rows, note };
+}
+
+// Mayor remontada: puestos ganados desde el peor puesto semanal de la temporada hasta ahora.
+function computeRemontada(st) {
+  const start = CONFIG.SEASON_START;
+  if (st.preseason) return { who: [], by: {} };
+  const weekEnds = (st.stats[0]?.weeks || []).map((w) => w.to);
+  const worst = {};
+  const tmp = state.stats; state.stats = st; // rankRows usa state.stats
+  for (const to of weekEnds) for (const r of rankRows(start, to)) worst[r.name] = Math.max(worst[r.name] || 0, r.pos);
+  state.stats = tmp;
+  const by = {};
+  st.stats.forEach((s) => (by[s.name] = Math.max(0, (worst[s.name] || s.pos) - s.pos)));
+  const best = Math.max(0, ...Object.values(by));
+  return { who: best > 0 ? Object.keys(by).filter((n) => by[n] === best) : [], by, best };
+}
+
+/* ---------------- Series para estadísticas ---------------- */
+export function monthlyCounts(name, fromYm, toYm) {
+  const out = [];
+  const set = name ? state.stats.byName[name]?.allDays || new Set() : null;
+  for (let ym = fromYm; ym <= toYm; ym = addMonths(ym, 1)) {
+    let n = 0;
+    if (set) { for (const d of set) if (d.startsWith(ym)) n++; }
+    else n = state.checkins.filter((c) => c.day.startsWith(ym)).length;
+    out.push({ ym, n });
+  }
+  return out;
+}
+
+export function yearSummary(name, year) {
+  const today = todayStr();
+  const s = state.stats.byName[name];
+  const y = String(year);
+  const lastYm = today.slice(0, 4) === y ? today.slice(0, 7) : y + "-12";
+  const months = today.slice(0, 4) < y ? [] : monthlyCounts(name, y + "-01", lastYm);
+  // Solo cuenta desde que el grupo empezó a usar la app (o desde el inicio del periodo)
+  const firstDay = state.checkins.reduce((a, c) => (c.day < a ? c.day : a), CONFIG.SEASON_START);
+  const closed = months.filter((m) => m.ym < today.slice(0, 7) && m.ym >= firstDay.slice(0, 7));
+  const total = [...s.allDays].filter((d) => d.startsWith(y)).length;
+  const from = maxDay(y + "-01-01", firstDay), to = minDay(today, y + "-12-31");
+  const weeksElapsed = to >= from ? Math.max(1, Math.ceil((daysBetween(from, to) + 1) / 7)) : 0;
+  const best = closed.length ? closed.reduce((a, b) => (b.n > a.n ? b : a)) : null;
+  const worst = closed.length ? closed.reduce((a, b) => (b.n < a.n ? b : a)) : null;
+  const ws = s.weeks.filter((w) => w.to.startsWith(y));
+  const req = ws.reduce((a, w) => a + w.goal, 0), ach = ws.reduce((a, w) => a + Math.min(w.n, w.goal), 0);
+  let bestStreak = 0, run = 0;
+  for (const w of ws) { if (w.missing > 0) run = 0; else if (w.goal > 0 || w.n > 0) run++; bestStreak = Math.max(bestStreak, run); }
+  return {
+    months, total, weeksElapsed,
+    avgWeek: weeksElapsed ? total / weeksElapsed : 0,
+    best, worst, pct: req ? Math.round((100 * ach) / req) : null,
+    faltas: ws.reduce((a, w) => a + w.missing, 0), bestStreak,
+  };
+}
+
+/* ---------------- Logros y medallas ---------------- */
+// shape: hex | shield | crown | star ; tier: bronze | silver | gold | green | red
+export const MEDALS = [
+  { id: "m1", name: "Primer entrenamiento", desc: "Ficha tu primer entreno.", shape: "hex", tier: "green", label: "1", n: 1 },
+  { id: "m10", name: "10 entrenamientos", desc: "10 entrenos fichados.", shape: "hex", tier: "bronze", label: "10", n: 10 },
+  { id: "m25", name: "25 entrenamientos", desc: "25 entrenos fichados.", shape: "hex", tier: "silver", label: "25", n: 25 },
+  { id: "m50", name: "50 entrenamientos", desc: "50 entrenos fichados.", shape: "hex", tier: "gold", label: "50", n: 50 },
+  { id: "m100", name: "100 entrenamientos", desc: "100 entrenos. Leyenda del Team Brócoli.", shape: "hex", tier: "legend", label: "100", n: 100 },
+  { id: "s5", name: "5 semanas seguidas", desc: "Cinco semanas consecutivas cumpliendo el mínimo.", shape: "shield", tier: "silver", glyph: "🔥", streak: 5 },
+  { id: "s10", name: "10 semanas seguidas", desc: "Diez semanas consecutivas cumpliendo el mínimo.", shape: "shield", tier: "gold", glyph: "🔥", streak: 10 },
+  { id: "full", name: "Semana a tope", desc: "5 o más entrenos en una misma semana.", shape: "shield", tier: "bronze", glyph: "⚡" },
+  { id: "clean", name: "Expediente limpio", desc: "Al menos 4 semanas cerradas del periodo y ninguna falta.", shape: "shield", tier: "green", glyph: "✨" },
+  { id: "idol", name: "Ídolo del vestuario", desc: "Recibe 10 ánimos 💪 en tus fotos.", shape: "star", tier: "bronze", glyph: "💪" },
+  { id: "rey", name: "Rey del Gym", desc: "Ahora mismo eres quien más asistencias tiene.", shape: "crown", tier: "gold", glyph: "👑", live: true },
+  { id: "constante", name: "Mejor racha", desc: "Tienes la mejor racha del grupo (El Más Constante).", shape: "crown", tier: "silver", glyph: "🔥", live: true },
+  { id: "remontada", name: "Mayor remontada", desc: "Quien más puestos ha escalado desde su peor semana del periodo.", shape: "crown", tier: "bronze", glyph: "📈", live: true },
+  { id: "comeback", name: "El Comeback", desc: "El que más ha mejorado de un mes cerrado al siguiente.", shape: "crown", tier: "green", glyph: "🚀", live: true },
+  { id: "motivador", name: "El Motivador", desc: "El que más anima al grupo.", shape: "crown", tier: "green", glyph: "📣", live: true },
+  { id: "loser", name: "Fucking Loser", desc: "La medalla que nadie quiere: más faltas injustificadas. Paga la mitad de la cena.", shape: "crown", tier: "red", glyph: "💀", live: true, shame: true },
+];
+
+export function medalsFor(name) {
+  const st = state.stats;
+  const s = st.byName[name];
+  if (!s) return [];
+  const sorted = state.checkins.filter((c) => c.player === name).sort((a, b) => a.day.localeCompare(b.day));
+  const count = s.allDays.size;
+  // Semana a tope: primer día en que alguien llega a 5 en una semana
+  let fullDay = null;
+  const perWeek = {};
+  for (const c of sorted) { const w = mondayOf(c.day); perWeek[w] = (perWeek[w] || 0) + 1; if (perWeek[w] === 5 && !fullDay) fullDay = c.day; }
+  const has = (k) => s.awardKeys.includes(k);
+  return MEDALS.map((m) => {
+    let done = false, progress = 0, target = 1, date = null, at = null;
+    if (m.n) { target = m.n; progress = Math.min(count, m.n); done = count >= m.n; if (done) { date = sorted[m.n - 1]?.day; at = sorted[m.n - 1]?.created_at; } }
+    else if (m.streak) { target = m.streak; progress = Math.min(s.bestStreak, m.streak); done = s.bestStreak >= m.streak; if (done) date = s.streakReached[m.streak]; }
+    else if (m.id === "full") { target = 5; progress = Math.min(5, Math.max(0, ...Object.values(perWeek))); done = !!fullDay; date = fullDay; }
+    else if (m.id === "clean") { const closed = s.weeks.length; target = 4; progress = s.faltas ? 0 : Math.min(4, closed); done = closed >= 4 && s.faltas === 0; }
+    else if (m.id === "idol") { target = 10; progress = Math.min(10, s.kudosReceived); done = s.kudosReceived >= 10; }
+    else if (m.id === "remontada") { done = st.remontada.who.includes(name); progress = done ? 1 : 0; }
+    else { done = has(m.id); progress = done ? 1 : 0; }
+    return { ...m, done, progress, target, date, at };
+  });
+}
+
+/* ---------------- Retos semanales ---------------- */
+export const CHALLENGE_KINDS = {
+  each: { label: "Reto personal", help: "Cada uno intenta llegar a N entrenos en la semana.", needsTarget: true, unit: "entrenos" },
+  all: { label: "Todos cumplen", help: "El reto se gana si TODOS llegan a N entrenos.", needsTarget: true, unit: "entrenos" },
+  total: { label: "Entre todos", help: "Sumar N entrenos entre todo el grupo.", needsTarget: true, unit: "entrenos en total" },
+  duel: { label: "Competición de asistencia", help: "Gana quien más entrene esa semana.", needsTarget: false },
+  streak: { label: "Reto de constancia", help: "Entrenar N días seguidos dentro de la semana.", needsTarget: true, unit: "días seguidos" },
+};
+
+export function challengeProgress(ch) {
+  const today = todayStr();
+  const from = ch.week_start, to = addDays(from, 6);
+  const finished = today > to, upcoming = today < from;
+  const per = state.players.map((p) => {
+    const days = [...(state.stats.byName[p.name]?.allDays || [])].filter((d) => d >= from && d <= to).sort();
+    let run = 0, best = 0, prev = null;
+    for (const d of days) { run = prev && addDays(prev, 1) === d ? run + 1 : 1; best = Math.max(best, run); prev = d; }
+    return { name: p.name, n: days.length, run: best };
+  });
+  const t = ch.target;
+  let value = 0, goal = 1, success = false, winners = [], line = "";
+  if (ch.kind === "each") {
+    winners = per.filter((p) => p.n >= t).map((p) => p.name);
+    value = winners.length; goal = per.length; success = winners.length > 0;
+    line = `${value}/${goal} lo han conseguido`;
+  } else if (ch.kind === "all") {
+    value = per.filter((p) => p.n >= t).length; goal = per.length; success = value === goal;
+    winners = success ? per.map((p) => p.name) : [];
+    line = `${value}/${goal} ya llegan a ${t}`;
+  } else if (ch.kind === "total") {
+    value = per.reduce((a, p) => a + p.n, 0); goal = t; success = value >= t;
+    winners = success ? per.map((p) => p.name) : [];
+    line = `${value}/${t} entrenos del grupo`;
+  } else if (ch.kind === "duel") {
+    const best = Math.max(0, ...per.map((p) => p.n));
+    winners = best > 0 ? per.filter((p) => p.n === best).map((p) => p.name) : [];
+    value = best; goal = Math.max(best, 1); success = best > 0;
+    line = best ? `Lidera ${winners.join(" y ")} con ${best}` : "Nadie ha entrenado aún";
+  } else if (ch.kind === "streak") {
+    winners = per.filter((p) => p.run >= t).map((p) => p.name);
+    value = Math.max(0, ...per.map((p) => p.run)); goal = t; success = winners.length > 0;
+    line = winners.length ? `Conseguido: ${winners.join(", ")}` : `Mejor racha: ${value}/${t} días`;
+  }
+  const mine = per.find((p) => p.name === state.me);
+  return { per, value, goal, success, winners, line, finished, upcoming, from, to, mine };
+}
+
+/* ---------------- Team Brócoli Wrapped ---------------- */
+export function wrappedData(year) {
+  const y = String(year);
+  const st = state.stats;
+  const inYear = state.checkins.filter((c) => c.day.startsWith(y));
+  const players = st.stats.map((s) => {
+    const ys = yearSummary(s.name, y);
+    return { name: s.name, ...ys };
+  });
+  const top = (key, dir = 1) => {
+    const vals = players.map((p) => p[key] ?? -Infinity);
+    const best = dir > 0 ? Math.max(...vals) : Math.min(...vals);
+    if (!isFinite(best) || (dir > 0 && best <= 0)) return { who: [], value: 0 };
+    return { who: players.filter((p) => p[key] === best).map((p) => p.name), value: best };
+  };
+  // Mejor mes individual del año
+  let recordMonth = null;
+  for (const p of players) for (const m of p.months) if (m.n > 0 && (!recordMonth || m.n > recordMonth.n)) recordMonth = { name: p.name, ...m };
+  const kudosBy = (id) => state.kudos.filter((k) => k.checkin_id === id).length;
+  const moments = inYear.map((c) => ({ ...c, k: kudosBy(c.id) })).filter((c) => c.k > 0)
+    .sort((a, b) => b.k - a.k || b.day.localeCompare(a.day)).slice(0, 6);
+  const activeDays = new Set(inYear.map((c) => c.day)).size;
+  const togetherDays = Object.values(inYear.reduce((a, c) => ((a[c.day] = (a[c.day] || 0) + 1), a), {})).filter((n) => n >= 2).length;
+  const seasonYear = CONFIG.SEASON_START.slice(0, 4) === y;
+  return {
+    year: y, total: inYear.length, activeDays, togetherDays, players,
+    rey: top("total"), loser: top("faltas"), streak: top("bestStreak"),
+    remontada: seasonYear ? { who: st.remontada.who, value: st.remontada.best || 0 } : { who: [], value: 0 },
+    recordMonth, moments,
+    me: players.find((p) => p.name === state.me),
+    final: todayStr() > y + "-12-31" || (seasonYear && todayStr() > CONFIG.SEASON_END),
+  };
+}
+
+/* ---------------- Mapa de calor ---------------- */
+export function heatLevel(day, name) {
+  if (name === "__team") return state.checkins.filter((c) => c.day === day).length;
+  const s = state.stats.byName[name];
+  if (!s) return 0;
+  if (s.allDays.has(day)) return 1;
+  if (s.justified.has(day)) return -1;
+  return 0;
+}
+
+export { dowIndex };

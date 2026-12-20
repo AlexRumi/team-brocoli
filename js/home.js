@@ -1,0 +1,375 @@
+/* ------------------------------------------------------------------ */
+/*  INICIO: centro de operaciones de cada brócoli                       */
+/* ------------------------------------------------------------------ */
+import { CONFIG } from "../config.js";
+import { state, app, GOAL, DEMO, KEYS } from "./state.js";
+import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, parseDay, daysBetween, niceDay, shortDay, hourMadrid, ago, compressImage, dayOfTs, toast } from "./util.js";
+import { icon } from "./icons.js";
+import { avatar, mascot, progress, openSheet, closeSheet, celebrate, medalPopup } from "./ui.js";
+import { verdict, juiciosToVote, medalsFor, challengeProgress, CHALLENGE_KINDS } from "./stats.js";
+
+const WD = ["L", "M", "X", "J", "V", "S", "D"];
+
+function greeting() {
+  const h = hourMadrid();
+  return h < 6 ? "Buenas noches" : h < 14 ? "Buenos días" : h < 21 ? "Buenas tardes" : "Buenas noches";
+}
+
+function seasonText(today) {
+  const { SEASON_START: s, SEASON_END: e } = CONFIG;
+  if (today < s) return `Pretemporada · el periodo empieza el <b>${esc(niceDay(s))}</b> (faltan ${daysBetween(today, s)} días). Lo de antes no suma faltas.`;
+  if (today > e) return `<b>Periodo terminado.</b> Clasificación final en Ranking.`;
+  return `Periodo en curso · quedan <b>${daysBetween(today, e)} días</b>`;
+}
+
+/* ---------------- Actividad del grupo (también la usa el chat) ---------------- */
+export function activityEvents(sinceTs) {
+  const ev = [];
+  for (const c of state.checkins) {
+    if (sinceTs && c.created_at < sinceTs) continue;
+    ev.push({ ts: c.created_at, who: c.player, kind: "checkin", text: `ha fichado${c.day !== dayOfTs(c.created_at) ? " (el de ayer)" : ""}`, emoji: "💪", photo: c.url, id: c.id });
+  }
+  for (const p of state.plans) {
+    if (p.cancelled_at || (sinceTs && p.created_at < sinceTs)) continue;
+    const label = p.day === dayOfTs(p.created_at) ? "hoy" : "mañana";
+    ev.push({ ts: p.created_at, who: p.player, kind: "plan", text: `se ha apuntado para ${label}`, emoji: "🙋" });
+  }
+  for (const e of state.excuses) {
+    if (sinceTs && e.created_at < sinceTs) continue;
+    ev.push({ ts: e.created_at, who: e.player, kind: "juicio", text: `ha pedido justificar el ${niceDay(e.day)}`, emoji: "⚖️" });
+  }
+  // Logros por número de entrenos: se fechan con el fichaje que los desbloqueó
+  for (const p of state.players) {
+    for (const m of medalsFor(p.name)) {
+      if (!m.done || !m.at || (sinceTs && m.at < sinceTs)) continue;
+      ev.push({ ts: m.at, who: p.name, kind: "medal", text: `ha desbloqueado «${m.name}»`, emoji: "🏅", medal: m });
+    }
+  }
+  return ev.sort((a, b) => b.ts.localeCompare(a.ts));
+}
+
+/* ---------------- Avisos (campana) ---------------- */
+export function bellItems() {
+  const since = state.lastVisit || new Date(Date.now() - 86400000).toISOString();
+  const items = [];
+  for (const e of juiciosToVote()) items.push({ kind: "vote", ts: e.created_at, html: `<b>${esc(e.player)}</b> quiere justificar el ${esc(niceDay(e.day))}. Falta tu voto.`, juicio: e.id });
+  for (const ev of activityEvents(since).filter((x) => x.who !== state.me)) items.push({ kind: ev.kind, ts: ev.ts, html: `${ev.emoji} <b>${esc(ev.who)}</b> ${esc(ev.text)}` });
+  const msgs = state.messages.filter((m) => m.created_at > since && m.player !== state.me).length;
+  if (msgs) items.push({ kind: "chat", ts: new Date().toISOString(), html: `💬 ${plural(msgs, "mensaje nuevo", "mensajes nuevos")} en el chat` });
+  const me = state.stats.byName[state.me];
+  if (me && !me.didToday && hourMadrid() >= 21 && todayStr() >= CONFIG.SEASON_START && todayStr() <= CONFIG.SEASON_END)
+    items.unshift({ kind: "nudge", ts: new Date().toISOString(), html: "⏰ Son más de las 21:00 y hoy no has fichado." });
+  return items;
+}
+
+function bellCount() {
+  const seen = localStorage.getItem(KEYS.bellSeen) || "";
+  return bellItems().filter((i) => i.kind === "vote" || i.kind === "nudge" || i.ts > seen).length;
+}
+
+export function openBell() {
+  const items = bellItems();
+  localStorage.setItem(KEYS.bellSeen, new Date().toISOString());
+  openSheet(`<h2 class="sheet-title">${icon("bell")} Avisos</h2>
+    ${items.length ? `<ul class="bell-list">${items.map((i) => `<li class="bell-${i.kind}"><span>${i.html}</span>${i.juicio ? `<button class="btn primary sm" data-goto-juicio="${esc(i.juicio)}">Votar</button>` : i.kind === "chat" ? `<button class="btn ghost sm" data-go="chat">Ver</button>` : ""}</li>`).join("")}</ul>`
+      : '<p class="muted">Todo tranquilo. Nada nuevo desde tu última visita 🥦</p>'}
+    <button class="btn ghost wide" data-close-sheet>Cerrar</button>`);
+  renderHome();
+}
+
+/* ---------------- Pantalla de Inicio ---------------- */
+export function renderHome() {
+  const { byName, today, loserWho, stats } = state.stats;
+  const me = byName[state.me];
+  if (!me) return;
+  const weekGoal = Math.max(0, GOAL - me.weekJ);
+  const left = weekGoal - me.week;
+  const nBell = bellCount();
+  const rk = app.rankDelta?.(state.me);
+
+  const header = `<header class="home-head">
+    <div class="hh-brand"><span id="homeLogo">${mascot(46)}</span><div class="wordmark sm">TEAM <span>BRÓCOLI</span></div></div>
+    <div class="hh-actions">
+      <button class="icon-btn bell" data-bell aria-label="Avisos">${icon("bell")}${nBell ? `<i class="badge">${nBell > 9 ? "9+" : nBell}</i>` : ""}</button>
+      <button class="me-btn" data-profile="${esc(state.me)}" aria-label="Mi perfil">${avatar(state.me, 36)}</button>
+    </div></header>`;
+
+  const hello = `<div class="hello">
+    <h1>¡${greeting()}, ${esc(state.me)}! <span class="wave">💪</span></h1>
+    <button class="pos-line" data-go="ranking">Tu posición: <b class="pos-n">${me.pos}.º</b>${rk ? `<span class="delta ${rk > 0 ? "up" : "down"}">${rk > 0 ? "▲" : "▼"}${Math.abs(rk)}</span>` : ""}<span class="title-pill">${esc(me.title)}</span></button>
+    <div class="season-line">${seasonText(today)}</div></div>`;
+
+  const cal = WD.map((l, i) => {
+    const d = addDays(mondayOf(today), i);
+    const done = me.days.has(d), just = me.justified.has(d);
+    const cls = done ? "done" : just ? "just" : d > today ? "future" : d < today ? "miss" : "";
+    return `<div class="wc ${cls} ${d === today ? "today" : ""}"><small>${l}</small><i>${done ? icon("check") : just ? "📝" : d < today ? "" : parseDay(d).getUTCDate()}</i></div>`;
+  }).join("");
+
+  const weekText = left > 0
+    ? `Te ${left === 1 ? "falta 1 entreno" : `faltan ${left} entrenos`} para no sumar faltas${me.weekJ ? ` · ${plural(me.weekJ, "día justificado", "días justificados")}` : ""}.`
+    : `Semana cumplida 💪${me.streak ? " · la racha sigue viva" : ""}`;
+
+  const statsDuo = `<div class="stat-duo">
+      <div class="card stat-week">
+        <div class="sw-top">${icon("dumbbell", "green")}<span>Entrenamientos<br>esta semana</span></div>
+        <div class="big-num">${me.week}<small> / ${weekGoal}</small></div>
+        ${progress(weekGoal ? (100 * me.week) / weekGoal : 100, left <= 0 ? "full" : "")}
+      </div>
+      <div class="card stat-streak">
+        <div class="sw-top"><span class="flame">🔥</span><span>Racha actual</span></div>
+        <div class="big-num">${me.streak}</div><div class="muted xs">${me.streak === 1 ? "semana" : "semanas"} cumpliendo</div>
+      </div>
+    </div>`;
+  const weekCard = `<div class="card week-card"><div class="week-cal">${cal}</div><p class="muted small">${esc(weekText)}</p>
+      <div class="mini-stats"><div><b>${me.attendance}</b><span>entrenos</span></div><div><b class="${me.faltas ? "red" : ""}">${me.faltas}</b><span>faltas</span></div><div><b>${me.pct === null ? "–" : me.pct + "%"}</b><span>cumplimiento</span></div><div><b>${me.bestStreak}</b><span>mejor racha</span></div></div>
+    </div>`;
+
+  const both = me.didToday && me.didYesterday;
+  const cta = `<button class="cta ${both ? "done" : ""}" data-checkin ${both ? "disabled" : ""}>
+      <span class="cta-ic">${icon(both ? "check" : "camera")}</span>
+      <span class="cta-txt"><b>${both ? "HOY Y AYER FICHADOS" : me.didToday ? "FICHAR EL DE AYER" : "FICHAR ENTRENAMIENTO"}</b><small>${both ? "Nada pendiente. Máquina 💪" : me.didToday ? "Hoy ya está. ¿Se te olvidó ayer?" : "Sube tu foto y suma una asistencia"}</small></span>
+    </button>
+    <button class="link-btn" data-excuse>${icon("note")} Justificar una falta</button>`;
+
+  html(header + hello + newsAndAlerts(today) + nudge(me, today, left) + statsDuo + cta + weekCard + dinnerCard(stats, byName, loserWho, today)
+    + plansCard(today) + challengeCard() + activityCard() + groupWeekCard() + nextMedalsCard(), $("#view-home"));
+}
+
+const html = (s, el) => (el.innerHTML = s);
+
+function newsAndAlerts(today) {
+  const alerts = [];
+  for (const e of juiciosToVote().sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+    const v = verdict(e);
+    alerts.push({ id: e.id, cls: "", text: `<b>${v.round === 2 ? "Recurso" : "Juicio"} en curso:</b> ${esc(e.player)} ${v.round === 2 ? "recurre" : "justifica"} la falta del ${esc(niceDay(e.day))}. Falta tu voto.`, btn: "Votar" });
+  }
+  for (const e of state.excuses.filter((x) => x.player === state.me && x.day >= addDays(today, -14))) {
+    const v = verdict(e);
+    if (v.status === "pending") alerts.push({ id: e.id, cls: "mine", text: `<b>Tu ${v.round === 2 ? "recurso" : "juicio"} está en votación</b> (falta del ${esc(niceDay(e.day))}): ✅ ${v.cur.yes.length} · ❌ ${v.cur.no.length}`, btn: "Ver" });
+    else if (v.status === "rejected" && v.round === 1) alerts.push({ id: e.id, cls: "bad", text: `<b>Te han rechazado la justificación</b> del ${esc(niceDay(e.day))}. Te queda el último recurso.`, btn: "Recurrir" });
+  }
+  let news = "";
+  if (state.news) news = `<div class="news"><div>${state.news}</div><button class="icon-btn sm" data-news-x aria-label="Cerrar">${icon("x")}</button></div>`;
+  return news + (alerts.length ? `<div class="j-alerts">${alerts.map((a) => `<div class="j-alert ${a.cls}"><span>⚖️ ${a.text}</span><button class="btn primary sm" data-goto-juicio="${esc(a.id)}">${a.btn}</button></div>`).join("")}</div>` : "");
+}
+
+function nudge(me, today, left) {
+  const daysLeft = 7 - ((parseDay(today).getUTCDay() + 6) % 7) - (me.didToday ? 1 : 0);
+  const last = [...me.days].filter((d) => d <= today).sort().pop();
+  const gap = last ? daysBetween(last, today) : null;
+  let msg = "";
+  if (today < CONFIG.SEASON_START || today > CONFIG.SEASON_END) msg = "";
+  else if (!me.didToday && hourMadrid() >= 21) msg = "Son más de las 21:00 y hoy no has fichado. Si has ido, sube la foto 📸 (mañana aún puedes, como \"ayer\").";
+  else if (left <= 0) msg = "";
+  else if (left > daysLeft) msg = `Esta semana ya no llegas: vas a sumar ${plural(left - daysLeft, "falta", "faltas")} como mínimo 😬`;
+  else if (left === daysLeft) msg = `Te toca ir todos los días que quedan de la semana para no sumar faltas.`;
+  else if (gap === null) msg = "Aún no has fichado nunca. El sofá ya te llama por tu nombre 🛋️";
+  else if (gap >= 3) msg = `Llevas ${gap} días sin ir. Tus brócolis te observan 👀`;
+  return msg ? `<p class="nudge">${esc(msg)}</p>` : "";
+}
+
+function dinnerCard(stats, byName, loserWho, today) {
+  const finished = today > CONFIG.SEASON_END;
+  if (!loserWho.length) {
+    return `<div class="card loser empty"><div class="loser-ic">💀</div><div class="loser-main"><span class="tag red">Fucking Loser</span>
+      <div class="loser-name">Nadie… de momento</div><div class="muted small">Quien más faltas injustificadas acumule paga la mitad de la cena.</div></div>
+      <div class="dinner"><span>🍽️ Cena</span><b>½</b><small>de la cena</small></div></div>`;
+  }
+  const lf = byName[loserWho[0]].faltas;
+  const next = stats.filter((s) => !loserWho.includes(s.name)).sort((a, b) => b.faltas - a.faltas)[0];
+  const tie = loserWho.length > 1;
+  const gap = next ? lf - next.faltas : null;
+  return `<button class="card loser" data-profile="${esc(loserWho[0])}"><div class="loser-ic">💀</div><div class="loser-main"><span class="tag red">Fucking Loser</span>
+      <div class="loser-name">${esc(joinNames(loserWho))}</div>
+      <div class="loser-f">${plural(lf, "falta", "faltas")}${tie ? " cada uno" : ""}</div>
+      <div class="muted small">${finished ? (tie ? "Periodo cerrado: empate, cada uno paga su mitad." : "Periodo cerrado: paga la mitad de la cena.") : tie ? (loserWho.length === 2 ? "Empate: cada uno pagaría la mitad de la cena." : "Empate: pagarían entre ellos la cena entera.") : next ? (gap > 0 ? `Tiene ${plural(gap, "falta", "faltas")} más que ${esc(next.name)}.` : "") : ""}</div></div>
+      <div class="dinner"><span>🍽️ Cena</span><b>${tie && loserWho.length > 2 ? "Toda" : "½"}</b><small>${finished ? (tie ? "cada uno" : "a pagar") : "si acabara hoy"}</small></div></button>`;
+}
+
+function plansCard(today) {
+  const tomorrow = addDays(today, 1);
+  const { byName } = state.stats;
+  return `<div class="card plans"><div class="card-h"><h2>¿Quién va?</h2><span class="muted xs">Si te bajas el mismo día: 👻</span></div>
+    ${[today, tomorrow].map((day) => {
+      const label = day === today ? "Hoy" : "Mañana";
+      const list = state.plans.filter((p) => p.day === day);
+      const mine = list.find((p) => p.player === state.me && !p.cancelled_at);
+      const people = list.map((p) => {
+        const done = byName[p.player]?.days.has(day);
+        const cls = done ? "done" : p.cancelled_at ? "cancel" : "";
+        return `<span class="pp ${cls}">${avatar(p.player, 22)}${esc(p.player)}${done ? " ✅" : p.cancelled_at ? " 👻" : ""}</span>`;
+      }).join("");
+      return `<div class="plan-day"><div class="pd-head"><div><b>${label}</b> <span class="muted small">${esc(shortDay(day))}</span></div>
+        <button class="btn sm ${mine ? "on" : "ghost"}" data-plan="${day}" data-going="${mine ? "0" : "1"}">${mine ? "🙋 Voy · quitar" : `🙋 ${label} voy`}</button></div>
+        <div class="pd-people">${people || '<span class="muted small">Nadie apuntado</span>'}</div></div>`;
+    }).join("")}
+    <p class="muted xs">Tienes 10 minutos para deshacer un error al desapuntarte.</p></div>`;
+}
+
+function challengeCard() {
+  const mon = mondayOf(todayStr());
+  const list = state.challenges.filter((c) => c.week_start === mon || c.week_start === addDays(mon, 7)).sort((a, b) => a.week_start.localeCompare(b.week_start));
+  if (!list.length) {
+    return `<button class="card next-ch empty" data-go="challenges"><span class="nc-ic">🏆</span><div><b>Retos semanales</b><div class="muted small">No hay ninguno esta semana. ¡Lanza uno al grupo!</div></div>${icon("chevron")}</button>`;
+  }
+  const c = list[0];
+  const p = challengeProgress(c);
+  const pct = p.goal ? (100 * p.value) / p.goal : 0;
+  return `<button class="card next-ch" data-go="challenges"><span class="nc-ic">🏆</span><div class="nc-main">
+      <div class="nc-k">${p.upcoming ? "Próximo reto" : "Reto de la semana"}${list.length > 1 ? ` · +${list.length - 1}` : ""}</div>
+      <b>${esc(c.title)}</b>${progress(pct, p.success && c.kind !== "duel" ? "full" : "")}
+      <div class="muted xs">${esc(p.line)}</div></div>${icon("chevron")}</button>`;
+}
+
+function activityCard() {
+  const ev = activityEvents(new Date(Date.now() - 7 * 86400000).toISOString()).slice(0, 5);
+  return `<div class="card activity-card"><div class="card-h"><h2>Actividad reciente</h2><button class="link" data-go="chat">Ver todo ${icon("chevron")}</button></div>
+    ${ev.length ? ev.map((e) => `<div class="act-row" ${e.kind === "checkin" ? `data-photo-id="${esc(e.id)}"` : `data-profile="${esc(e.who)}"`}>
+        ${avatar(e.who, 38)}<div class="act-txt"><b>${esc(e.who)}</b> ${esc(e.text)} ${e.emoji}<div class="muted xs">${esc(ago(e.ts))}</div></div>
+        ${e.photo ? `<img class="act-thumb" src="${esc(e.photo)}" alt="" loading="lazy">` : ""}</div>`).join("")
+      : '<p class="muted small">Esta semana todavía no se ha movido nadie. Sospechoso… 🤨</p>'}</div>`;
+}
+
+function groupWeekCard() {
+  const rows = state.stats.stats.slice().sort((a, b) => b.week - a.week || a.name.localeCompare(b.name));
+  return `<div class="card"><div class="card-h"><h2>La semana del grupo</h2></div><div class="group-week">${rows.map((s) => {
+    const goal = Math.max(0, GOAL - s.weekJ);
+    const pct = goal ? Math.min(100, (s.week / goal) * 100) : 100;
+    return `<div class="gw ${s.name === state.me ? "me" : ""}">${avatar(s.name, 26)}<span class="gw-name">${esc(s.name)}</span>
+      ${progress(pct, s.week >= goal ? "full" : "")}<span class="gw-n">${s.week}/${goal}${s.week >= goal ? " ✅" : ""}</span></div>`;
+  }).join("")}</div></div>`;
+}
+
+function nextMedalsCard() {
+  const next = medalsFor(state.me).filter((m) => !m.done && !m.live && m.target > 1).sort((a, b) => b.progress / b.target - a.progress / a.target).slice(0, 2);
+  if (!next.length) return "";
+  return `<button class="card next-medals" data-go="achievements"><div class="card-h"><h2>Próximos logros</h2>${icon("chevron")}</div>
+    ${next.map((m) => `<div class="nm"><span>${m.label ? `<b class="nm-l">${esc(m.label)}</b>` : m.glyph}</span><div><b>${esc(m.name)}</b>${progress((100 * m.progress) / m.target)}<span class="muted xs">${m.progress}/${m.target}</span></div></div>`).join("")}</button>`;
+}
+
+/* ---------------- Fichar ---------------- */
+export function openCheckin() {
+  const me = state.stats.byName[state.me];
+  if (me.didToday && me.didYesterday) return;
+  state.photoBlob = null;
+  openSheet(`<form id="checkinForm" class="checkin">
+    <h2 class="sheet-title">Demuéstralo 📸</h2>
+    <p class="muted small">Foto en el gym, foto con algún compañero o captura de la entrada de Basic Fit, del mismo día del entreno. Decir que has ido no es demostrar que has ido.</p>
+    <div class="seg day-pick">
+      <label><input type="radio" name="day" value="today" ${me.didToday ? "disabled" : "checked"}><span>Hoy</span></label>
+      <label><input type="radio" name="day" value="yesterday" ${me.didYesterday ? "disabled" : me.didToday ? "checked" : ""}><span>Ayer</span></label>
+    </div>
+    <label class="photo-drop" id="photoDrop">
+      <input type="file" accept="image/*" id="photoInput" hidden>
+      <img id="photoPreview" alt="" hidden>
+      <span id="photoLabel">${icon("camera")}<br>Toca para hacer la foto o elegir la captura</span>
+    </label>
+    <div class="row">
+      <button type="button" class="btn ghost" data-close-sheet>Cancelar</button>
+      <button type="submit" class="btn primary" id="submitCheckin" disabled>Fichar</button>
+    </div>
+    <p class="error" id="checkinError"></p></form>`, "tall");
+  setTimeout(() => $("#photoInput")?.click(), 50);
+}
+
+export async function onPhotoChosen() {
+  const file = $("#photoInput").files[0];
+  if (!file) return;
+  $("#photoLabel").textContent = "Procesando foto…";
+  try {
+    state.photoBlob = await compressImage(file, DEMO ? 800 : 1400);
+    $("#photoPreview").src = URL.createObjectURL(state.photoBlob);
+    $("#photoPreview").hidden = false;
+    $("#photoLabel").hidden = true;
+    $("#submitCheckin").disabled = false;
+  } catch (err) {
+    $("#checkinError").textContent = err.message;
+    $("#photoLabel").textContent = "Toca para hacer la foto o elegir la captura";
+  }
+}
+
+export async function submitCheckin(e) {
+  e.preventDefault();
+  if (!state.photoBlob) return;
+  const which = document.querySelector("input[name=day]:checked")?.value || "today";
+  const day = which === "today" ? todayStr() : addDays(todayStr(), -1);
+  const btn = $("#submitCheckin");
+  btn.disabled = true;
+  btn.textContent = "Subiendo…";
+  try {
+    const before = state.stats.byName[state.me];
+    const wasDone = before.week >= Math.max(0, GOAL - before.weekJ);
+    const posBefore = before.pos;
+    const medalsBefore = new Set(medalsFor(state.me).filter((m) => m.done).map((m) => m.id));
+    await state.backend.addCheckin(state.me, state.token, day, state.photoBlob);
+    state.photoBlob = null;
+    closeSheet();
+    await app.refresh();
+    const after = state.stats.byName[state.me];
+    const nowDone = after.week >= Math.max(0, GOAL - after.weekJ);
+    celebrate(nowDone && !wasDone);
+    const newMedal = medalsFor(state.me).find((m) => m.done && !m.live && !medalsBefore.has(m.id));
+    if (after.pos < posBefore) toast(`¡Subes al ${after.pos}.º puesto! 📈`, "good");
+    else toast(nowDone && !wasDone ? "¡Semana cumplida! 🔥" : which === "today" ? "¡Fichado! Un día más lejos de pagar la cena 💪" : "Fichado el de ayer 👍", "good");
+    if (newMedal) setTimeout(() => medalPopup(newMedal), 900);
+    document.querySelector(".cta")?.classList.add("pop");
+  } catch (err) {
+    if (err.auth) return app.fail(err);
+    $("#checkinError").textContent = err.message;
+    btn.disabled = false;
+    btn.textContent = "Fichar";
+  }
+}
+
+/* ---------------- Justificar ---------------- */
+export function openExcuse() {
+  const today = todayStr();
+  openSheet(`<form id="excuseForm"><h2 class="sheet-title">Falta justificada</h2>
+    <p class="muted small">Desde ayer hasta dentro de 14 días. Se abre un juicio en el chat: el grupo vota durante ${CONFIG.JUDGE_HOURS ?? 48} h. Si la rechazan, tienes un último recurso.</p>
+    <label class="field">Día <input type="date" id="excuseDay" min="${addDays(today, -1)}" max="${addDays(today, 14)}" value="${today}"></label>
+    <label class="field">Motivo <input id="excuseReason" maxlength="200" placeholder="Ej: viaje de trabajo, enfermo…"></label>
+    <div class="row"><button type="button" class="btn ghost" data-close-sheet>Cancelar</button><button type="submit" class="btn primary">Justificar</button></div>
+    <p class="error" id="excuseError"></p></form>`);
+}
+
+export async function submitExcuse(e) {
+  e.preventDefault();
+  const btn = $("#excuseForm .btn.primary");
+  btn.disabled = true;
+  try {
+    await state.backend.addExcuse(state.me, state.token, $("#excuseDay").value, $("#excuseReason").value);
+    closeSheet();
+    await app.refresh();
+    toast("Justificación enviada a juicio ⚖️ Que no te la tumben 🤞");
+  } catch (err) {
+    if (err.auth) return app.fail(err);
+    $("#excuseError").textContent = err.message;
+    btn.disabled = false;
+  }
+}
+
+export async function onPlanClick(b) {
+  b.disabled = true;
+  try {
+    await state.backend.setPlan(state.me, state.token, b.dataset.plan, b.dataset.going === "1");
+    await app.refresh();
+    if (b.dataset.going === "1") toast("Apuntado. Ahora no te rajes 👀");
+  } catch (err) {
+    app.fail(err);
+    b.disabled = false;
+  }
+}
+
+// Resumen "desde tu última visita" (se muestra arriba en Inicio)
+export function buildNews() {
+  const last = state.lastVisit;
+  state.news = "";
+  if (!last) return;
+  const fichados = [...new Set(state.checkins.filter((c) => c.created_at > last && c.player !== state.me).map((c) => c.player))];
+  const msgs = state.messages.filter((m) => m.created_at > last && m.player !== state.me).length;
+  const parts = [];
+  if (fichados.length) parts.push(`💪 ${esc(joinNames(fichados))} ${fichados.length === 1 ? "ha" : "han"} fichado`);
+  if (msgs) parts.push(`💬 ${plural(msgs, "mensaje nuevo", "mensajes nuevos")}`);
+  if (parts.length) state.news = `<b>Desde tu última visita</b><br>${parts.join(" · ")}`;
+}

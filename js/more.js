@@ -1,0 +1,424 @@
+/* ------------------------------------------------------------------ */
+/*  MÁS: Logros, Estadísticas, Retos, Calendario, Wrapped, Normas y     */
+/*  Configuración                                                       */
+/* ------------------------------------------------------------------ */
+import { CONFIG } from "../config.js";
+import { state, app, GOAL, DEMO } from "./state.js";
+import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, niceDay, shortDay, monthName, monthShort, addMonths, parseDay, dowIndex, compressImage, toast, vibrate } from "./util.js";
+import { icon } from "./icons.js";
+import { avatar, medalSvg, barChart, hBars, progress, openSheet, closeSheet } from "./ui.js";
+import { vhead } from "./ranking.js";
+import { medalsFor, yearSummary, monthlyCounts, challengeProgress, CHALLENGE_KINDS, wrappedData, heatLevel } from "./stats.js";
+import { RULES_HTML } from "./rules-text.js";
+
+const playerChips = (cur, attr, extra = []) => `<div class="chips scroll-x">${[...extra, ...state.players.map((p) => ({ key: p.name, label: p.name, av: true }))]
+  .map((o) => `<button class="chip ${cur === o.key ? "active" : ""}" ${attr}="${esc(o.key)}">${o.av ? avatar(o.key, 22) : ""}${esc(o.label)}</button>`).join("")}</div>`;
+
+/* ---------------- Menú Más ---------------- */
+const TILES = [
+  { view: "achievements", ic: "medal", t: "Logros", d: "Medallas y títulos", cls: "gold" },
+  { view: "stats", ic: "chart", t: "Estadísticas", d: "Meses, medias y comparativas", cls: "green" },
+  { view: "challenges", ic: "target", t: "Retos", d: "Retos semanales del grupo", cls: "green" },
+  { view: "heatmap", ic: "calendar", t: "Calendario", d: "Mapa de calor del año", cls: "green" },
+  { wrapped: true, ic: "gift", t: "Wrapped", d: "El resumen del año", cls: "gold" },
+  { view: "rules", ic: "book", t: "Normas", d: "Reglamento oficial", cls: "" },
+  { view: "settings", ic: "gear", t: "Configuración", d: "Foto, recordatorio, sesión", cls: "" },
+];
+export function renderMore() {
+  const me = state.stats.byName[state.me];
+  $("#view-more").innerHTML = `${vhead("Más", icon("more", "green"))}
+    <button class="card me-card" data-profile="${esc(state.me)}">${avatar(state.me, 52)}<div><b>${esc(state.me)}</b><span class="muted small">${esc(me.title)} · ${me.pos}.º</span></div>${icon("chevron")}</button>
+    <div class="tiles">${TILES.map((t) => `<button class="tile ${t.cls}" ${t.wrapped ? "data-wrapped" : `data-go="${t.view}"`}><span class="tile-ic">${icon(t.ic)}</span><b>${t.t}</b><small>${t.d}</small></button>`).join("")}</div>`;
+}
+
+/* ---------------- Logros ---------------- */
+export function renderAchievements() {
+  const name = state.medalsFor || state.me;
+  const list = medalsFor(name);
+  const won = list.filter((m) => m.done);
+  const latest = won.filter((m) => m.date).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const hero = name === state.me
+    ? `<div class="ach-hero">${medalSvg(latest || won[0] || list[0], 84)}<div><b>${won.length ? `¡Enhorabuena, ${esc(name)}!` : "Tu vitrina está vacía"}</b><span>${latest ? `Tu último logro: <b>${esc(latest.name)}</b>` : won.length ? `Ahora mismo: <b>${esc(won[0].name)}</b>` : "El primer entreno ya da medalla 😉"}</span></div></div>`
+    : `<div class="ach-hero">${medalSvg(latest || list[0], 84)}<div><b>${esc(name)}</b><span>${plural(won.length, "medalla conseguida", "medallas conseguidas")} de ${list.length}</span></div></div>`;
+  const sec = (t, arr) => arr.length ? `<h3 class="sec-h">${t}</h3><div class="medal-grid">${arr.map((m) => `
+    <button class="medal-cell ${m.done ? "on" : ""} ${m.shame && m.done ? "shame" : ""}" data-medal="${m.id}">${medalSvg(m, 72)}<b>${esc(m.name)}</b>
+      ${m.done ? `<span class="muted xs">${m.date ? esc(shortDay(m.date)) : m.live ? "Ahora mismo" : "Conseguido"}</span>` : m.target > 1 ? `${progress((100 * m.progress) / m.target)}<span class="muted xs">${m.progress}/${m.target}</span>` : '<span class="muted xs">Bloqueado</span>'}
+    </button>`).join("")}</div>` : "";
+  $("#view-achievements").innerHTML = `${vhead("Logros y medallas", icon("medal", "gold"), true)}
+    ${playerChips(name, "data-medals-for")}
+    ${hero}
+    ${sec("Entrenamientos", list.filter((m) => m.n))}
+    ${sec("Constancia", list.filter((m) => !m.n && !m.live))}
+    ${sec("Títulos en juego", list.filter((m) => m.live))}
+    <p class="muted xs">Los títulos en juego cambian de dueño según la clasificación. Las medallas no cambian el reglamento ni la cena: son por orgullo.</p>`;
+}
+
+export function openMedal(id) {
+  const name = state.medalsFor || state.me;
+  const m = medalsFor(name).find((x) => x.id === id);
+  if (!m) return;
+  openSheet(`<div class="medal-detail">${medalSvg(m, 120)}<h2>${esc(m.name)}</h2><p class="muted">${esc(m.desc)}</p>
+    <p>${m.done ? (m.date ? `Conseguida el <b>${esc(niceDay(m.date))}</b>` : m.live ? `<b>${esc(name)}</b> la tiene ahora mismo` : "Conseguida") : m.target > 1 ? `Progreso: <b>${m.progress}/${m.target}</b>` : "Aún no conseguida"}</p>
+    <button class="btn ghost wide" data-close-sheet>Cerrar</button></div>`);
+}
+
+/* ---------------- Estadísticas ---------------- */
+const statYears = () => {
+  const ys = new Set(state.checkins.map((c) => c.day.slice(0, 4)));
+  ys.add(todayStr().slice(0, 4)); ys.add(CONFIG.SEASON_START.slice(0, 4));
+  return [...ys].filter((y) => y <= todayStr().slice(0, 4)).sort().reverse();
+};
+export function renderStats() {
+  const years = statYears();
+  if (!state.statsYear || !years.includes(state.statsYear)) state.statsYear = years[0];
+  const y = state.statsYear;
+  const who = state.statsFor || state.me;
+  const team = who === "__team";
+  const lastYm = todayStr().slice(0, 4) === y ? todayStr().slice(0, 7) : y + "-12";
+  let body = "";
+  if (!team) {
+    const s = yearSummary(who, y);
+    const cum = []; let acc = 0;
+    for (const m of s.months) { acc += m.n; cum.push({ ...m, acc }); }
+    body = `<div class="kpi-grid">
+        <div class="kpi"><span>Entrenos ${y}</span><b>${s.total}</b></div>
+        <div class="kpi"><span>Media semanal</span><b>${s.avgWeek.toFixed(1)}</b></div>
+        <div class="kpi"><span>Cumplimiento</span><b>${s.pct === null ? "–" : s.pct + "%"}</b></div>
+        <div class="kpi"><span>Mejor mes</span><b>${s.best && s.best.n ? `${s.best.n} <small>${monthShort(s.best.ym)}</small>` : "–"}</b></div>
+        <div class="kpi"><span>Peor mes</span><b>${s.worst ? `${s.worst.n} <small>${monthShort(s.worst.ym)}</small>` : "–"}</b></div>
+        <div class="kpi"><span>Mejor racha</span><b>${s.bestStreak} <small>sem.</small></b></div>
+      </div>
+      <p class="muted xs">Mejor y peor mes: solo meses cerrados. Cumplimiento y racha: semanas cerradas del periodo dentro de ${y}.</p>
+      <div class="card"><div class="card-h"><h2>Entrenamientos mensuales</h2></div>
+        ${barChart(s.months.map((m) => ({ label: monthShort(m.ym).slice(0, 3), value: m.n, hi: m.ym === lastYm, title: `${monthName(m.ym)}: ${plural(m.n, "entreno", "entrenos")}` })), { goalLine: Math.round(GOAL * 4.3) })}</div>
+      <div class="card"><div class="card-h"><h2>Evolución anual</h2><span class="muted xs">acumulado</span></div>${lineChart(cum)}</div>`;
+  } else {
+    const months = monthlyCounts(null, y + "-01", lastYm);
+    body = `<div class="card"><div class="card-h"><h2>Entrenos del equipo por mes</h2></div>
+      ${barChart(months.map((m) => ({ label: monthShort(m.ym).slice(0, 3), value: m.n, hi: m.ym === lastYm, title: `${monthName(m.ym)}: ${plural(m.n, "entreno", "entrenos")}` })))}</div>`;
+  }
+  const metric = state.statsMetric || "total";
+  const METRICS = { total: "Entrenos", avgWeek: "Media", pct: "%", faltas: "Faltas", bestStreak: "Racha" };
+  const rows = state.players.map((p) => { const s = yearSummary(p.name, y); return { name: p.name, value: s[metric] }; })
+    .sort((a, b) => (metric === "faltas" ? (a.value ?? 0) - (b.value ?? 0) : (b.value ?? -1) - (a.value ?? -1)));
+  $("#view-stats").innerHTML = `${vhead("Estadísticas", icon("chart", "green"), true, years.length > 1 ? `<label class="select sm"><select id="statsYear">${years.map((x) => `<option ${x === y ? "selected" : ""}>${x}</option>`).join("")}</select></label>` : `<span class="count-pill">${y}</span>`)}
+    ${playerChips(who, "data-stats-for", [{ key: "__team", label: "Equipo" }])}
+    ${body}
+    <div class="card"><div class="card-h"><h2>Comparativa</h2></div>
+      <div class="seg sm">${Object.entries(METRICS).map(([k, l]) => `<button class="${metric === k ? "active" : ""}" data-metric="${k}">${l}</button>`).join("")}</div>
+      ${hBars(rows, { fmt: (v) => (metric === "avgWeek" ? v.toFixed(1) : metric === "pct" ? v + "%" : v), max: metric === "pct" ? 100 : undefined })}
+    </div>`;
+}
+
+function lineChart(points) {
+  if (!points.length) return '<p class="muted small">Sin datos todavía.</p>';
+  const W = 320, H = 130, l = 26, r = 10, t = 12, b = 22;
+  const max = Math.max(1, ...points.map((p) => p.acc));
+  const x = (i) => l + (points.length === 1 ? (W - l - r) / 2 : (i * (W - l - r)) / (points.length - 1));
+  const yv = (v) => H - b - ((H - t - b) * v) / max;
+  const d = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${yv(p.acc).toFixed(1)}`).join("");
+  const last = points.at(-1);
+  return `<svg class="chart line" viewBox="0 0 ${W} ${H}" role="img">
+    <line x1="${l}" x2="${W - r}" y1="${H - b}" y2="${H - b}" class="axis"/>
+    <text x="${l - 6}" y="${yv(max) + 4}" text-anchor="end" class="bl">${max}</text><text x="${l - 6}" y="${H - b + 4}" text-anchor="end" class="bl">0</text>
+    <path d="${d}L${x(points.length - 1)},${H - b}L${x(0)},${H - b}z" class="area"/><path d="${d}" class="ln"/>
+    ${points.map((p, i) => `<g><title>${monthName(p.ym)}: ${p.acc} acumulados</title><circle cx="${x(i)}" cy="${yv(p.acc)}" r="${i === points.length - 1 ? 4.5 : 3}" class="pt"/><rect x="${x(i) - 12}" y="${t}" width="24" height="${H - t - b}" fill="transparent"/>
+      <text x="${x(i)}" y="${H - 6}" text-anchor="middle" class="bl">${monthShort(p.ym).slice(0, 1).toUpperCase()}</text></g>`).join("")}
+    <text x="${x(points.length - 1)}" y="${yv(last.acc) - 9}" text-anchor="end" class="bv">${last.acc}</text></svg>`;
+}
+
+/* ---------------- Retos ---------------- */
+const TEMPLATES = [
+  { title: "4 entrenos en una semana", kind: "each", target: 4 },
+  { title: "Que todos cumplan 3", kind: "all", target: 3 },
+  { title: "Competición de asistencia", kind: "duel", target: 1 },
+  { title: "Reto de constancia: 3 días seguidos", kind: "streak", target: 3 },
+  { title: "Entre todos, 15 entrenos", kind: "total", target: 15 },
+];
+
+function challengeCardHtml(c) {
+  const p = challengeProgress(c);
+  const k = CHALLENGE_KINDS[c.kind];
+  const pct = p.goal ? (100 * p.value) / p.goal : 0;
+  const status = p.upcoming ? `<span class="tag">Empieza el ${esc(shortDay(p.from))}</span>`
+    : p.finished ? (p.success ? `<span class="tag green">✅ ${c.kind === "duel" ? "Ganador" : "Conseguido"}</span>` : '<span class="tag red">❌ No conseguido</span>')
+    : `<span class="tag gold">En juego · hasta el ${esc(shortDay(p.to))}</span>`;
+  const canDel = c.created_by === state.me && (p.upcoming || Date.now() - new Date(c.created_at) < 3600000);
+  const people = c.kind === "total" ? "" : `<div class="ch-people">${p.per.slice().sort((a, b) => (c.kind === "streak" ? b.run - a.run : b.n - a.n)).map((x) => {
+    const v = c.kind === "streak" ? x.run : x.n;
+    const ok = c.kind === "duel" ? p.winners.includes(x.name) : v >= c.target;
+    return `<span class="chp ${ok ? "ok" : ""} ${x.name === state.me ? "me" : ""}">${avatar(x.name, 24)}${v}${c.kind === "duel" ? "" : `/${c.target}`}${ok ? (c.kind === "duel" ? " 👑" : " ✅") : ""}</span>`;
+  }).join("")}</div>`;
+  return `<div class="card challenge ${p.finished ? "done" : ""}">
+    <div class="ch-top"><span class="ch-ic">${c.kind === "duel" ? "⚔️" : c.kind === "streak" ? "🔥" : c.kind === "total" ? "🤝" : c.kind === "all" ? "🥦" : "🎯"}</span>
+      <div><b>${esc(c.title)}</b><div class="muted xs">${esc(k.label)} · creado por ${esc(c.created_by)}</div></div>${status}</div>
+    ${p.upcoming ? "" : progress(pct, p.success && c.kind !== "duel" ? "full" : "")}
+    <div class="muted small">${esc(p.finished && c.kind === "duel" && p.winners.length ? `Ganó ${joinNames(p.winners)} con ${p.value}` : p.line)}</div>
+    ${people}
+    ${canDel ? `<button class="link danger" data-ch-del="${esc(c.id)}">${icon("trash")} Borrar reto</button>` : ""}</div>`;
+}
+
+export function renderChallenges() {
+  const mon = mondayOf(todayStr());
+  const cur = state.challenges.filter((c) => c.week_start === mon);
+  const next = state.challenges.filter((c) => c.week_start === addDays(mon, 7));
+  const past = state.challenges.filter((c) => c.week_start < mon).sort((a, b) => b.week_start.localeCompare(a.week_start)).slice(0, 12);
+  const can = state.backend.v2;
+  $("#view-challenges").innerHTML = `${vhead("Retos semanales", icon("target", "green"), true)}
+    <p class="muted small">Retos para picarse entre semana. No cambian faltas, premios ni la cena.</p>
+    ${can ? `<button class="cta slim" data-ch-new>${icon("plus")}<span class="cta-txt"><b>CREAR RETO</b><small>Para esta semana o la siguiente</small></span></button>`
+      : '<p class="nudge">Para crear retos hay que ejecutar <b>migracion-v2.sql</b> en Supabase.</p>'}
+    <h3 class="sec-h">Esta semana</h3>${cur.length ? cur.map(challengeCardHtml).join("") : '<p class="muted small">No hay retos esta semana.</p>'}
+    ${next.length ? `<h3 class="sec-h">La semana que viene</h3>${next.map(challengeCardHtml).join("")}` : ""}
+    ${past.length ? `<h3 class="sec-h">Anteriores</h3>${past.map(challengeCardHtml).join("")}` : ""}`;
+}
+
+export function openNewChallenge(tpl) {
+  const t = tpl || TEMPLATES[0];
+  const mon = mondayOf(todayStr());
+  openSheet(`<form id="chForm"><h2 class="sheet-title">${icon("target")} Nuevo reto</h2>
+    <div class="chips wrap">${TEMPLATES.map((x, i) => `<button type="button" class="chip" data-ch-tpl="${i}">${esc(x.title)}</button>`).join("")}</div>
+    <label class="field">Nombre del reto <input id="chTitle" maxlength="80" value="${esc(t.title)}"></label>
+    <label class="field">Tipo <select id="chKind">${Object.entries(CHALLENGE_KINDS).map(([k, v]) => `<option value="${k}" ${k === t.kind ? "selected" : ""}>${esc(v.label)}</option>`).join("")}</select></label>
+    <p class="muted small" id="chHelp">${esc(CHALLENGE_KINDS[t.kind].help)}</p>
+    <label class="field" id="chTargetWrap" ${CHALLENGE_KINDS[t.kind].needsTarget ? "" : "hidden"}>Objetivo (N) <input id="chTarget" type="number" inputmode="numeric" min="1" max="99" value="${t.target}"></label>
+    <div class="seg"><label><input type="radio" name="chWeek" value="${mon}" checked><span>Esta semana</span></label><label><input type="radio" name="chWeek" value="${addDays(mon, 7)}"><span>La próxima</span></label></div>
+    <div class="row"><button type="button" class="btn ghost" data-close-sheet>Cancelar</button><button class="btn primary">Lanzar reto</button></div>
+    <p class="error" id="chError"></p></form>`);
+}
+
+export function onChallengeKind() {
+  const k = CHALLENGE_KINDS[$("#chKind").value];
+  $("#chHelp").textContent = k.help;
+  $("#chTargetWrap").hidden = !k.needsTarget;
+}
+export function applyTemplate(i) {
+  const t = TEMPLATES[i];
+  $("#chTitle").value = t.title; $("#chKind").value = t.kind; $("#chTarget").value = t.target;
+  onChallengeKind();
+}
+
+export async function submitChallenge(e) {
+  e.preventDefault();
+  const btn = $("#chForm .btn.primary");
+  btn.disabled = true;
+  try {
+    await state.backend.createChallenge(state.me, state.token, {
+      title: $("#chTitle").value, kind: $("#chKind").value, target: Number($("#chTarget").value) || 1,
+      week: document.querySelector("input[name=chWeek]:checked").value,
+    });
+    closeSheet();
+    await app.refresh();
+    toast("Reto lanzado. Que empiece el pique 🔥", "good");
+  } catch (err) {
+    if (err.auth) return app.fail(err);
+    $("#chError").textContent = err.message;
+    btn.disabled = false;
+  }
+}
+
+export async function deleteChallenge(id) {
+  try { await state.backend.deleteChallenge(state.me, state.token, id); await app.refresh(); toast("Reto borrado"); }
+  catch (err) { app.fail(err); }
+}
+
+/* ---------------- Calendario anual (mapa de calor) ---------------- */
+export function renderHeatmap() {
+  const years = statYears();
+  if (!state.heatYear || !years.includes(state.heatYear)) state.heatYear = years[0];
+  const y = state.heatYear;
+  const who = state.heatFor || state.me;
+  const team = who === "__team";
+  const today = todayStr();
+  const n = state.players.length;
+  const lvl = (c) => (c <= 0 ? 0 : Math.min(4, Math.ceil((4 * c) / Math.max(1, n))));
+  let total = 0;
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const ym = `${y}-${String(i + 1).padStart(2, "0")}`;
+    const first = ym + "-01";
+    const pad = dowIndex(first);
+    const days = new Date(Date.UTC(+y, i + 1, 0)).getUTCDate();
+    let cells = "<i></i>".repeat(pad);
+    for (let d = 1; d <= days; d++) {
+      const day = `${ym}-${String(d).padStart(2, "0")}`;
+      const v = day > today ? null : heatLevel(day, who);
+      if (v > 0) total += team ? v : 1;
+      const cls = v === null ? "fut" : team ? `l${lvl(v)}` : v === 1 ? "l4" : v === -1 ? "j" : "l0";
+      const out = day < CONFIG.SEASON_START || day > CONFIG.SEASON_END ? "out" : "";
+      cells += `<i class="${cls} ${out} ${day === today ? "now" : ""}" title="${esc(niceDay(day))}${v > 0 ? (team ? ` · ${v} entrenos` : " · entreno") : v === -1 ? " · justificada" : ""}"></i>`;
+    }
+    return `<div class="hm-month"><b>${esc(monthShort(ym))}</b><div class="hm-grid">${cells}</div></div>`;
+  }).join("");
+  $("#view-heatmap").innerHTML = `${vhead("Calendario anual", icon("calendar", "green"), true, years.length > 1 ? `<label class="select sm"><select id="heatYear">${years.map((x) => `<option ${x === y ? "selected" : ""}>${x}</option>`).join("")}</select></label>` : `<span class="count-pill">${y}</span>`)}
+    ${playerChips(who, "data-heat-for", [{ key: "__team", label: "Equipo" }])}
+    <div class="hm-total"><b>${total}</b> ${team ? "entrenos del equipo" : "entrenos"} en ${y}</div>
+    <div class="hm-wd"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+    <div class="heatmap">${months}</div>
+    <div class="hm-legend">${team ? `<span>Menos</span><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><span>Más</span>` : `<i class="l4"></i><span>Entreno</span><i class="j"></i><span>Justificada</span><i class="l0 out"></i><span>Fuera del periodo</span>`}</div>`;
+}
+
+/* ---------------- Team Brócoli Wrapped ---------------- */
+let wr = null;
+export function openWrapped(year) {
+  const years = statYears();
+  const y = year || (todayStr() >= CONFIG.SEASON_START ? CONFIG.SEASON_START.slice(0, 4) : years[0]);
+  const d = wrappedData(y);
+  const who = (w) => (w.who.length ? esc(joinNames(w.who)) : "Nadie todavía");
+  const slides = [];
+  slides.push(`<div class="ws intro"><img class="ws-mascot" src="mascot.webp" alt=""><div class="ws-k">Team Brócoli</div><div class="ws-big">WRAPPED<br><span>${y}</span></div><p>${d.final ? "El año, en datos. Sin trampas." : "Edición provisional: se va completando con cada fichaje."}</p>${years.length > 1 ? `<div class="ws-years">${years.map((x) => `<button class="${x === y ? "on" : ""}" data-wr-year="${x}">${x}</button>`).join("")}</div>` : ""}</div>`);
+  if (!d.total) {
+    slides.push(`<div class="ws"><div class="ws-k">${y}</div><div class="ws-big">0</div><p>Todavía no hay entrenos registrados en ${y}. El Wrapped se rellena solo a medida que fichéis. 🥦</p></div>`);
+  } else {
+    slides.push(`<div class="ws"><div class="ws-k">Entre todos</div><div class="ws-big">${d.total}</div><p>entrenamientos en ${y}</p><div class="ws-row"><div><b>${d.activeDays}</b><span>días con alguien en el gym</span></div><div><b>${d.togetherDays}</b><span>días con 2 o más brócolis</span></div></div></div>`);
+    slides.push(`<div class="ws gold"><div class="ws-k">👑 Rey del Gym ${y}</div><div class="ws-av">${d.rey.who.map((n) => avatar(n, 96)).join("")}</div><div class="ws-name">${who(d.rey)}</div><p>${plural(d.rey.value, "entreno", "entrenos")} en el año</p></div>`);
+    slides.push(`<div class="ws red"><div class="ws-k">💀 Fucking Loser ${y}</div>${d.loser.who.length ? `<div class="ws-av">${d.loser.who.map((n) => avatar(n, 96)).join("")}</div><div class="ws-name">${who(d.loser)}</div><p>${plural(d.loser.value, "falta", "faltas")} injustificadas en ${y}${d.final ? "" : " (de momento)"}</p>` : `<div class="ws-name">Nadie</div><p>Ni una falta en ${y}. Increíble pero cierto.</p>`}<p class="xs muted">El que paga la cena es el de la clasificación oficial del periodo.</p></div>`);
+    slides.push(`<div class="ws"><div class="ws-k">🔥 Mayor racha</div><div class="ws-big">${d.streak.value || 0}</div><p>semanas seguidas cumpliendo · <b>${who(d.streak)}</b></p>
+      <div class="ws-k sm">📈 Mayor remontada</div><p>${d.remontada.who.length ? `<b>${esc(joinNames(d.remontada.who))}</b> escaló ${plural(d.remontada.value, "puesto", "puestos")}` : "Sin remontadas (todavía)"}</p></div>`);
+    if (d.recordMonth) slides.push(`<div class="ws"><div class="ws-k">💪 Mes récord</div><div class="ws-big">${d.recordMonth.n}</div><p>entrenos de <b>${esc(d.recordMonth.name)}</b> en ${esc(monthName(d.recordMonth.ym))}</p>
+      <div class="ws-k sm">Más entrenamientos</div>${hBars(d.players.map((p) => ({ name: p.name, value: p.total })).sort((a, b) => b.value - a.value))}</div>`);
+    if (d.me) {
+      const pos = d.players.slice().sort((a, b) => b.total - a.total).findIndex((p) => p.name === state.me) + 1;
+      slides.push(`<div class="ws green"><div class="ws-k">Tu ${y}, ${esc(state.me)}</div><div class="ws-av">${avatar(state.me, 88)}</div>
+        <div class="ws-grid"><div><b>${d.me.total}</b><span>entrenos</span></div><div><b>${pos}.º</b><span>del año</span></div><div><b>${d.me.pct === null ? "–" : d.me.pct + "%"}</b><span>cumplimiento</span></div><div><b>${d.me.best && d.me.best.n ? monthShort(d.me.best.ym) : "–"}</b><span>tu mejor mes</span></div><div><b>${d.me.avgWeek.toFixed(1)}</b><span>media semanal</span></div><div><b>${d.me.bestStreak}</b><span>mejor racha</span></div></div></div>`);
+    }
+    slides.push(`<div class="ws"><div class="ws-k">📸 Mejores momentos</div>${d.moments.length ? `<div class="ws-photos">${d.moments.map((c) => `<figure><img src="${esc(c.url)}" alt=""><figcaption>${esc(c.player)} · 💪${c.k}</figcaption></figure>`).join("")}</div>` : "<p>Aún no hay fotos con ánimos. Dad 💪 a las fotos de los demás y aparecerán aquí.</p>"}</div>`);
+  }
+  slides.push(`<div class="ws outro"><img class="ws-logo" src="logo.webp" alt="Team Brócoli"><div class="ws-big sm">LA CONSTANCIA SE DEMUESTRA.</div><p>Las excusas se registran.</p><button class="btn primary" data-wr-close>Cerrar</button></div>`);
+  wr = { i: 0, n: slides.length };
+  const el = $("#wrapped");
+  el.innerHTML = `<div class="wr-bars">${slides.map((_, i) => `<i data-i="${i}"><b></b></i>`).join("")}</div>
+    <button class="icon-btn wr-x" data-wr-close aria-label="Cerrar">${icon("x")}</button>
+    <div class="wr-track">${slides.map((s, i) => `<section class="wr-slide" data-slide="${i}">${s}</section>`).join("")}</div>
+    <p class="wr-hint">Toca a la derecha para avanzar · a la izquierda para volver</p>`;
+  el.hidden = false;
+  document.body.classList.add("noscroll");
+  wrShow();
+}
+function wrShow() {
+  document.querySelectorAll(".wr-slide").forEach((s, i) => s.classList.toggle("on", i === wr.i));
+  document.querySelectorAll(".wr-bars i").forEach((b, i) => b.classList.toggle("done", i <= wr.i));
+}
+export function wrStep(d) {
+  if (!wr) return;
+  const ni = wr.i + d;
+  if (ni >= wr.n) return closeWrapped();
+  wr.i = Math.max(0, ni);
+  vibrate(10);
+  wrShow();
+}
+export function closeWrapped() { $("#wrapped").hidden = true; document.body.classList.remove("noscroll"); wr = null; }
+
+/* ---------------- Normas ---------------- */
+const RULE_SECTIONS = () => {
+  const J = CONFIG.JUDGE_HOURS ?? 48;
+  return [
+    { ic: "📸", t: "Cómo fichar", h: `<ul><li>Botón <b>Fichar entrenamiento</b> en Inicio → foto en el gym, con un compañero o captura de la entrada de Basic Fit → <b>Fichar</b>.</li><li>Sin foto no se puede fichar. Las pruebas tienen que ser del día del entreno.</li><li>Se puede fichar <b>hoy o ayer</b>, como mucho. Uno por día.</li><li>Decir que has ido al gimnasio no equivale a demostrar que has ido.</li><li>Si te equivocas, puedes borrar tu fichaje desde la Galería.</li></ul>` },
+    { ic: "✅", t: "Asistencias y faltas", h: `<ul><li>Mínimo: <b>${GOAL} entrenamientos por semana</b> (lunes a domingo).</li><li>Al cerrar la semana, cada entreno que falte para llegar al mínimo es <b>1 falta</b>.</li><li>La semana en curso no cuenta hasta que termina.</li><li>Periodo: ${esc(niceDay(CONFIG.SEASON_START))} – ${esc(niceDay(CONFIG.SEASON_END))}. Lo de antes es pretemporada y no suma faltas.</li><li>Se puede entrenar solo o en grupo: las dos cosas valen.</li></ul>` },
+    { ic: "📝", t: "Justificaciones", h: `<ul><li>Botón <b>Justificar una falta</b> en Inicio: desde ayer hasta 14 días vista, con motivo.</li><li>Cada día justificado baja el mínimo de esa semana en 1.</li><li>Las faltas justificadas no cuentan para el ranking de ausencias.</li><li>Las excusas no justificadas no eliminan una falta.</li></ul>` },
+    { ic: "⚖️", t: "Juicios y votaciones", h: `<ul><li>Cada justificación abre un juicio en el chat y se vota ✅/❌ durante <b>${J} h</b>.</li><li>Decide la mayoría de los compañeros. Si al cerrar no la hay, gana quien tenga más votos; el empate se acepta.</li><li>El voto es definitivo y nadie vota en su propio juicio.</li><li>Mientras se vota, no cuenta como falta.</li><li>Si sale rechazada, el acusado tiene <b>un último recurso</b>: escribe su alegato y se vota otra vez. Si lo pierde, falta firme.</li></ul>` },
+    { ic: "🏆", t: "Premios", h: `<ul><li><b>👑 Rey del Gym:</b> más asistencias válidas.</li><li><b>💀 Fucking Loser:</b> más faltas injustificadas.</li><li><b>🔥 El Más Constante:</b> mejor racha de semanas seguidas cumpliendo el mínimo.</li><li><b>👻 El Fantasma:</b> excusas que no colaron en el juicio + planes de "Hoy voy" cancelados el mismo día (hay 10 minutos para deshacer un error). Olvidarse de la app no cuenta.</li><li><b>🚀 El Comeback:</b> el que más mejora del penúltimo al último mes cerrado.</li><li><b>📣 El Motivador:</b> ánimos 💪 dados en fotos ajenas + mensajes en el chat.</li></ul><p class="muted small">El ranking se ordena por asistencias; si hay empate, gana quien tenga menos faltas.</p>` },
+    { ic: "💀", t: "Fucking Loser", h: `<p>El integrante que acumule el mayor número de faltas injustificadas durante el periodo será declarado oficialmente <b>FUCKING LOSER DEL PERIODO</b>.</p><p>Como consecuencia, deberá pagar <b>la mitad de la cena</b> del grupo.</p>` },
+    { ic: "🍽️", t: "Cena", h: `<ul><li>El Fucking Loser paga <b>la mitad de la cena</b>; la otra mitad se reparte entre el resto.</li><li>Sin presupuesto máximo.</li><li>La cena deberá organizarse de común acuerdo.</li><li>Empate: cada implicado paga la mitad de la cena. Si empatan más de dos, pagan entre ellos la cena entera a partes iguales.</li></ul>` },
+    { ic: "🎯", t: "Retos y logros", h: `<p>Los <b>retos semanales</b>, las <b>medallas</b>, las <b>estadísticas</b> y el <b>Wrapped</b> son para picarse y reírse: no cambian las faltas, los premios del reglamento ni quién paga la cena.</p>` },
+  ];
+};
+
+export function renderRules() {
+  const q = (state.rulesQuery || "").trim().toLowerCase();
+  const strip = (h) => h.replace(/<[^>]+>/g, " ").toLowerCase();
+  const secs = RULE_SECTIONS();
+  const all = [...secs, { ic: "📜", t: "Reglamento oficial completo (v1.0)", h: RULES_HTML(), official: true }];
+  const shown = all.filter((s) => !q || strip(s.t + " " + s.h).includes(q));
+  $("#view-rules").innerHTML = `${vhead("Normas", icon("book", "green"), true)}
+    <div class="rules-hero"><img src="logo.webp" alt="Team Brócoli"></div>
+    <label class="search">${icon("search")}<input id="rulesSearch" type="search" placeholder="Buscar una norma (cena, juicio, foto…)" value="${esc(state.rulesQuery || "")}" autocomplete="off"></label>
+    <div class="accordion">${shown.map((s) => `<details class="acc ${s.official ? "official" : ""}" ${q ? "open" : ""}><summary><span class="acc-ic">${s.ic}</span><b>${esc(s.t)}</b>${icon("chevron")}</summary><div class="acc-body ${s.official ? "rules" : ""}">${s.h}</div></details>`).join("")}
+    ${shown.length ? "" : '<p class="muted center">No hay ninguna norma con esa palabra.</p>'}</div>`;
+}
+
+/* ---------------- Configuración ---------------- */
+let qrDone = false;
+export function appUrl() { return location.origin + location.pathname.replace(/index\.html$/, ""); }
+// El QR y "Copiar enlace" llevan a la página de bienvenida (normas, instalación y acceso a la app)
+export function welcomeUrl() { return appUrl() + "bienvenida.html"; }
+
+export function renderSettings() {
+  const v2 = state.backend.v2;
+  $("#view-settings").innerHTML = `${vhead("Configuración", icon("gear"), true)}
+    <div class="card set-profile">${avatar(state.me, 64)}<div><b>${esc(state.me)}</b><span class="muted small">Foto de perfil</span>
+      <div class="row-btns"><label class="btn primary sm">${icon("camera")} Cambiar<input type="file" accept="image/*" id="avatarInput" hidden></label>
+      ${state.players.find((p) => p.name === state.me)?.avatar ? `<button class="btn ghost sm" data-avatar-remove>Quitar</button>` : ""}</div></div></div>
+    ${v2 ? "" : '<p class="nudge">Falta ejecutar <b>migracion-v2.sql</b> en Supabase: hasta entonces la foto de perfil, los retos, responder y fijar mensajes no están disponibles, y la app te pedirá el PIN cada vez que la abras.</p>'}
+    <div class="card"><h2>⏰ Recordatorio diario</h2>
+      <p class="muted small">Añade un aviso diario al calendario de tu móvil para no olvidarte de fichar los días que vas. No hace falta tener la app abierta.</p>
+      <label class="field">Hora <input type="time" id="remTime" value="${esc(CONFIG.REMINDER_TIME || "21:30")}"></label>
+      <button class="btn primary wide" id="remBtn">Añadir al calendario</button></div>
+    <div class="card qr-card" id="qrCard" hidden><h2>QR de bienvenida</h2>
+      <p class="muted small">Para la tarjeta o para que otro brócoli lo escanee: abre la bienvenida con las normas, cómo instalar la app y el botón para entrar.</p>
+      <div class="qr" id="qrBox"></div><p class="small center" id="qrUrl"></p>
+      <button class="btn ghost wide" id="copyLink">Copiar enlace</button></div>
+    <div class="card"><h2>Sesión</h2>
+      <p class="muted small">Tu PIN no se guarda en el móvil: solo una llave de sesión que caduca a los 180 días sin uso.</p>
+      <button class="btn ghost wide" id="logoutBtn">${icon("logout")} Cerrar sesión</button>
+      ${v2 && !DEMO ? `<button class="btn ghost wide danger-t" id="logoutAllBtn">Cerrar sesión en todos los móviles</button>` : ""}</div>
+    ${DEMO ? `<div class="card"><h2>Demo</h2><p class="muted small">Borra todo lo que hayas hecho en este navegador y vuelve a los datos de ejemplo${CONFIG.DEMO_SAMPLE_DATA ? "" : " (vacío)"}.</p><button class="btn ghost wide" data-demo-reset>Reiniciar demo</button></div>` : ""}
+    <p class="muted xs center">Team Brócoli · v2.0${DEMO ? " · modo demo" : ""}</p>`;
+  qrDone = false;
+  renderQr();
+}
+
+function renderQr() {
+  if (DEMO || qrDone || !/^https?:/.test(location.protocol)) return;
+  $("#qrCard").hidden = false;
+  $("#qrUrl").textContent = welcomeUrl();
+  const draw = () => { new window.QRCode($("#qrBox"), { text: welcomeUrl(), width: 200, height: 200, colorDark: "#000000", colorLight: "#ffffff" }); qrDone = true; };
+  if (window.QRCode) return draw();
+  const s = document.createElement("script");
+  s.src = "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";
+  s.onload = draw;
+  s.onerror = () => ($("#qrBox").hidden = true);
+  document.head.appendChild(s);
+}
+
+export async function copyLink() {
+  try { await navigator.clipboard.writeText(welcomeUrl()); toast("Enlace copiado"); }
+  catch { toast(welcomeUrl()); }
+}
+
+export function downloadReminder() {
+  if (DEMO) return toast("En la demo no se puede descargar. En la app publicada sí funciona.");
+  const time = ($("#remTime").value || CONFIG.REMINDER_TIME || "21:30").replace(":", "");
+  const day = todayStr().replace(/-/g, "");
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+  const url = appUrl();
+  const ics = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Team Brocoli//ES", "CALSCALE:GREGORIAN",
+    "BEGIN:VTIMEZONE", "TZID:Europe/Madrid",
+    "BEGIN:DAYLIGHT", "TZOFFSETFROM:+0100", "TZOFFSETTO:+0200", "TZNAME:CEST", "DTSTART:19700329T020000", "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU", "END:DAYLIGHT",
+    "BEGIN:STANDARD", "TZOFFSETFROM:+0200", "TZOFFSETTO:+0100", "TZNAME:CET", "DTSTART:19701025T030000", "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU", "END:STANDARD",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT", `UID:brocoli-${Date.now()}@team-brocoli`, `DTSTAMP:${stamp}`,
+    `DTSTART;TZID=Europe/Madrid:${day}T${time}00`, "DURATION:PT5M", "RRULE:FREQ=DAILY",
+    "SUMMARY:🥦 ¿Has fichado hoy?", `DESCRIPTION:Si hoy has ido al gym\\, sube la foto: ${url}`, `URL:${url}`,
+    "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:¿Has fichado hoy en Team Brócoli?", "TRIGGER:PT0M", "END:VALARM",
+    "END:VEVENT", "END:VCALENDAR",
+  ].join("\r\n");
+  const a = document.createElement("a");
+  a.href = "data:text/calendar;charset=utf-8," + encodeURIComponent(ics);
+  a.download = "team-brocoli-recordatorio.ics";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  toast("Abre el archivo y añádelo a tu calendario ⏰");
+}
+
+export async function onAvatarChosen(file, remove = false) {
+  if (!state.backend.v2) return toast("Primero hay que ejecutar migracion-v2.sql en Supabase");
+  try {
+    const blob = remove ? null : await compressImage(file, 400, true);
+    await state.backend.setAvatar(state.me, state.token, blob);
+    state.players = await state.backend.players();
+    app.renderAll();
+    toast(remove ? "Foto quitada" : "Foto de perfil actualizada 📸", "good");
+  } catch (err) { app.fail(err); }
+}

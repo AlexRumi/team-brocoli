@@ -1,0 +1,65 @@
+/* ------------------------------------------------------------------ */
+/*  Datos de EJEMPLO para el modo demo (solo si config.js tiene          */
+/*  DEMO_SAMPLE_DATA: true). No se usan nunca con Supabase.              */
+/* ------------------------------------------------------------------ */
+import { CONFIG } from "../config.js";
+import { todayStr, addDays, mondayOf, sha256 } from "./util.js";
+
+const KEY = "brocoli-demo";
+
+function rng(seed) { return () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296); }
+
+export async function ensureSeed(force = false) {
+  try { if (!force && localStorage.getItem(KEY)) return; } catch { return; }
+  const r = rng(7);
+  const pick = (a) => a[Math.floor(r() * a.length)];
+  const players = CONFIG.PLAYERS;
+  const rate = [0.33, 0.36, 0.25, 0.23, 0.14];
+  const imgs = Array.from({ length: 10 }, (_, i) => `demo/f${i}.jpg`);
+  const today = todayStr();
+  const iso = (min) => new Date(Date.now() - min * 60000).toISOString();
+  const at = (day, h, m) => new Date(`${day}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00+01:00`).toISOString();
+
+  const checkins = [];
+  let n = 0;
+  for (let d = addDays(today, -200); d < today; d = addDays(d, 1)) {
+    players.forEach((p, i) => {
+      let k = rate[i % rate.length];
+      if (i === 3 && d >= addDays(today, -50)) k = 0.4; // John remonta
+      if (r() < k) checkins.push({ id: "c" + ++n, player: p, day: d, url: pick(imgs), created_at: at(d, 17 + Math.floor(r() * 4), Math.floor(r() * 60)) });
+    });
+  }
+  const kudos = [];
+  for (let i = 0; i < 40; i++) {
+    const c = pick(checkins);
+    for (const p of players) if (p !== c.player && r() < 0.35 && !kudos.some((k) => k.checkin_id === c.id && k.player === p)) kudos.push({ checkin_id: c.id, player: p });
+  }
+  const [A, B, C, D, E] = players;
+  const messages = [
+    { id: 1, player: E, body: "Esta semana no fallo, palabra 🥦", url: null, created_at: iso(60 * 26), reply_to: null, pinned_at: null, pinned_by: null },
+    { id: 2, player: B, body: "Eso dijiste la semana pasada 😂", url: null, created_at: iso(60 * 25), reply_to: 1, pinned_at: null, pinned_by: null },
+    { id: 3, player: C, body: "¡A por el reto de esta semana! 💪 4 entrenos y nadie paga la cena", url: null, created_at: iso(60 * 5), reply_to: null, pinned_at: iso(60 * 4), pinned_by: C },
+    { id: 4, player: B, body: "¿Alguien va mañana?", url: null, created_at: iso(40), reply_to: null, pinned_at: null, pinned_by: null },
+    { id: 5, player: D, body: "Yo voy 🙋", url: null, created_at: iso(30), reply_to: 4, pinned_at: null, pinned_by: null },
+    { id: 6, player: E, body: "Foto del gym 📸", url: imgs[1], created_at: iso(10), reply_to: null, pinned_at: null, pinned_by: null },
+  ];
+  const reactions = [
+    { message_id: 4, player: D, emoji: "👍" }, { message_id: 4, player: E, emoji: "👍" },
+    { message_id: 6, player: B, emoji: "🔥" }, { message_id: 2, player: D, emoji: "😂" },
+  ];
+  const plans = [
+    { player: B, day: addDays(today, 1), created_at: iso(60), cancelled_at: null },
+    { player: D, day: addDays(today, 1), created_at: iso(30), cancelled_at: null },
+    { player: E, day: today, created_at: iso(300), cancelled_at: iso(120) },
+  ];
+  const excuses = [{ id: "e1", player: E, day: addDays(today, -1), reason: "Me dolía la rodilla de tanto sofá", created_at: iso(130), appeal: null, appeal_at: null, votes: [{ voter: B, round: 1, accept: false }] }];
+  const mon = mondayOf(today);
+  const challenges = [
+    { id: "ch1", title: "4 entrenos en una semana", kind: "each", target: 4, week_start: mon, created_by: C, created_at: iso(60 * 30) },
+    { id: "ch2", title: "Competición de asistencia", kind: "duel", target: 1, week_start: addDays(mon, -7), created_by: B, created_at: iso(60 * 24 * 8) },
+  ];
+  const pins = {};
+  for (const p of players) pins[p] = await sha256(p + ":1234");
+  const db = { pins, sessions: {}, avatars: {}, checkins, plans, excuses, kudos, messages, reactions, challenges };
+  try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {}
+}

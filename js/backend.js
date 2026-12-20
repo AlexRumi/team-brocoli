@@ -1,0 +1,317 @@
+/* ------------------------------------------------------------------ */
+/*  Backends: Supabase (real, compartido) o Demo (solo este móvil)      */
+/*  Todas las acciones se firman con un token de sesión, nunca con el   */
+/*  PIN. Si aún no se ha ejecutado migracion-v2.sql, la app sigue        */
+/*  funcionando en "modo compatible": usa el PIN solo en memoria.       */
+/* ------------------------------------------------------------------ */
+import { CONFIG } from "../config.js";
+import { JUDGE_MS } from "./state.js";
+import { todayStr, addDays, mondayOf, slug, uid, randName, sha256, randomToken, blobToDataURL } from "./util.js";
+
+export class AuthError extends Error { constructor(m) { super(m); this.auth = true; } }
+const AUTH_RE = /PIN incorrecto|Sesión caducada/i;
+const missingFn = (msg) => /Could not find the function|does not exist|PGRST202|schema cache/i.test(msg || "");
+
+export async function makeSupabaseBackend() {
+  const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
+  const sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, { auth: { persistSession: false } });
+  const bucket = sb.storage.from("fotos");
+  const pub = (p) => (p ? bucket.getPublicUrl(p).data.publicUrl : null);
+  const check = ({ data, error }) => {
+    if (error) { const m = error.message || String(error); throw AUTH_RE.test(m) ? new AuthError("Tu sesión ha caducado. Vuelve a entrar con tu PIN.") : new Error(m); }
+    return data;
+  };
+  const rpc = async (fn, args) => check(await sb.rpc(fn, args));
+  let v2 = null; // ¿está aplicada la migración v2?
+
+  const selectAll = async (table, cols, order) => {
+    const all = [];
+    for (let from = 0; ; from += 1000) {
+      let q = sb.from(table).select(cols);
+      if (order) q = q.order(order, { ascending: false });
+      const rows = check(await q.range(from, from + 999));
+      all.push(...rows);
+      if (rows.length < 1000) break;
+    }
+    return all;
+  };
+  const loadMessages = async () => {
+    const cols = v2 ? "id,player,body,photo_path,created_at,reply_to,pinned_at,pinned_by" : "id,player,body,photo_path,created_at";
+    const [msgs, counts] = await Promise.all([
+      sb.from("messages").select(cols).order("id", { ascending: false }).limit(300).then(check),
+      sb.from("message_counts").select("player,n").then(check),
+    ]);
+    const ids = msgs.map((m) => m.id);
+    const reactions = ids.length ? check(await sb.from("message_reactions").select("message_id,player,emoji").in("message_id", ids)) : [];
+    let pinned = msgs.filter((m) => m.pinned_at);
+    if (v2 && !pinned.length) {
+      // el fijado puede ser más antiguo que los 300 últimos
+      pinned = check(await sb.from("messages").select(cols).not("pinned_at", "is", null).order("pinned_at", { ascending: false }).limit(1));
+    }
+    const withUrl = (m) => ({ ...m, url: pub(m.photo_path) });
+    const top = pinned.sort((a, b) => (b.pinned_at || "").localeCompare(a.pinned_at || ""))[0];
+    return {
+      messages: msgs.reverse().map(withUrl),
+      pinnedMessage: top ? withUrl(top) : null,
+      messageCounts: Object.fromEntries(counts.map((c) => [c.player, c.n])),
+      reactions,
+    };
+  };
+  const upload = async (path, blob) => {
+    check(await bucket.upload(path, blob, { contentType: "image/jpeg", upsert: false }));
+    return path;
+  };
+  const removeQuiet = async (paths) => { try { if (paths.length) await bucket.remove(paths); } catch {} };
+
+  return {
+    get v2() { return v2; },
+    async players() {
+      const rows = await rpc("player_status");
+      v2 = rows.length ? "avatar_path" in rows[0] : v2;
+      return rows.map((p) => ({ name: p.name, has_pin: p.has_pin, avatar: pub(p.avatar_path) }));
+    },
+    // -> {status, token, legacy}
+    async login(name, pin) {
+      if (v2 !== false) {
+        const { data, error } = await sb.rpc("login_session", { p_name: name, p_pin: pin });
+        if (!error) { v2 = true; return { status: data.status, token: data.token || null, legacy: false }; }
+        if (!missingFn(error.message)) throw new Error(error.message);
+        v2 = false;
+      }
+      const status = await rpc("login_player", { p_name: name, p_pin: pin });
+      return { status, token: pin, legacy: true };
+    },
+    async logout(name, token, all = false) {
+      if (!v2) return;
+      try { await rpc("logout_session", { p_name: name, p_token: token, p_all: all }); } catch {}
+    },
+    async loadAll() {
+      const [checkins, plans, excuses, votes, kudos, challenges, chat] = await Promise.all([
+        selectAll("checkins", "id,player,day,photo_path,created_at", "created_at"),
+        selectAll("plans", "player,day,created_at,cancelled_at"),
+        selectAll("excuses", "id,player,day,reason,created_at,appeal,appeal_at"),
+        selectAll("excuse_votes", "excuse_id,voter,round,accept"),
+        selectAll("kudos", "checkin_id,player"),
+        v2 ? selectAll("challenges", "id,title,kind,target,week_start,created_by,created_at").catch(() => []) : [],
+        loadMessages(),
+      ]);
+      return {
+        checkins: checkins.map((r) => ({ ...r, url: pub(r.photo_path) })),
+        plans,
+        excuses: excuses.map((e) => ({ ...e, votes: votes.filter((v) => v.excuse_id === e.id) })),
+        kudos,
+        challenges,
+        ...chat,
+      };
+    },
+    loadMessages,
+    async addCheckin(name, tok, day, blob) {
+      const path = await upload(`${slug(name)}/${day}-${randName()}.jpg`, blob);
+      try { await rpc("add_checkin", { p_name: name, p_pin: tok, p_day: day, p_photo_path: path }); }
+      catch (err) { await removeQuiet([path]); throw err; } // no dejar la foto huérfana
+    },
+    async deleteCheckin(name, tok, id) {
+      const path = await rpc("delete_checkin", { p_name: name, p_pin: tok, p_id: id });
+      if (typeof path === "string") await removeQuiet([path]);
+    },
+    async sendMessage(name, tok, body, blob, replyTo) {
+      const path = blob ? await upload(`chat/${slug(name)}/${randName()}.jpg`, blob) : null;
+      const args = { p_name: name, p_pin: tok, p_body: body, p_photo_path: path };
+      if (v2 && replyTo) args.p_reply_to = replyTo;
+      try { await rpc("send_message", args); }
+      catch (err) { if (path) await removeQuiet([path]); throw err; }
+    },
+    pinMessage: (name, tok, id, on) => rpc("pin_message", { p_name: name, p_pin: tok, p_id: id, p_on: on }),
+    reactMessage: (name, tok, id, emoji, on) => rpc("react_message", { p_name: name, p_pin: tok, p_id: id, p_emoji: emoji, p_on: on }),
+    setPlan: (name, tok, day, going) => rpc("set_plan", { p_name: name, p_pin: tok, p_day: day, p_going: going }),
+    addExcuse: (name, tok, day, reason) => rpc("add_excuse", { p_name: name, p_pin: tok, p_day: day, p_reason: reason }),
+    deleteExcuse: (name, tok, id) => rpc("delete_excuse", { p_name: name, p_pin: tok, p_id: id }),
+    voteExcuse: (name, tok, id, accept) => rpc("vote_excuse", { p_name: name, p_pin: tok, p_id: id, p_accept: accept }),
+    appealExcuse: (name, tok, id, text) => rpc("appeal_excuse", { p_name: name, p_pin: tok, p_id: id, p_text: text }),
+    giveKudos: (name, tok, checkinId, on) => rpc("give_kudos", { p_name: name, p_pin: tok, p_checkin: checkinId, p_on: on }),
+    async setAvatar(name, tok, blob) {
+      const path = blob ? await upload(`avatars/${slug(name)}/${randName()}.jpg`, blob) : null;
+      try {
+        const old = await rpc("set_avatar", { p_name: name, p_pin: tok, p_path: path });
+        if (old) await removeQuiet([old]);
+      } catch (err) { if (path) await removeQuiet([path]); throw err; }
+    },
+    createChallenge: (name, tok, c) => rpc("create_challenge", { p_name: name, p_pin: tok, p_title: c.title, p_kind: c.kind, p_target: c.target, p_week: c.week }),
+    deleteChallenge: (name, tok, id) => rpc("delete_challenge", { p_name: name, p_pin: tok, p_id: id }),
+    async cleanupOrphans() {
+      if (!v2) return 0;
+      const rows = check(await sb.rpc("orphan_photos"));
+      const paths = rows.map((r) => (typeof r === "string" ? r : r.orphan_photos)).filter(Boolean);
+      await removeQuiet(paths);
+      return paths.length;
+    },
+  };
+}
+
+// Imita en el móvil las mismas reglas que aplica la base de datos real
+export function makeDemoBackend() {
+  const KEY = "brocoli-demo";
+  const empty = { pins: {}, sessions: {}, avatars: {}, checkins: [], plans: [], excuses: [], kudos: [], messages: [], reactions: [], challenges: [] };
+  const load = () => ({ ...empty, ...JSON.parse(localStorage.getItem(KEY) || "{}") });
+  const save = (db) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { throw new Error("El móvil se ha quedado sin espacio para la demo"); } };
+  const auth = async (name, tok) => {
+    const db = load();
+    if (!tok || db.sessions[await sha256(tok)] !== name) throw new AuthError("Tu sesión ha caducado. Vuelve a entrar con tu PIN.");
+    return db;
+  };
+  const counts = (msgs) => msgs.reduce((acc, m) => ((acc[m.player] = (acc[m.player] || 0) + 1), acc), {});
+  const chat = (db) => ({
+    messages: db.messages.slice(-300), messageCounts: counts(db.messages), reactions: db.reactions,
+    pinnedMessage: db.messages.filter((m) => m.pinned_at).sort((a, b) => b.pinned_at.localeCompare(a.pinned_at))[0] || null,
+  });
+
+  return {
+    v2: true,
+    async players() { const db = load(); return CONFIG.PLAYERS.map((name) => ({ name, has_pin: !!db.pins[name], avatar: db.avatars[name] || null })); },
+    async login(name, pin) {
+      if (!/^[0-9]{4}$/.test(pin)) return { status: "bad_pin" };
+      const db = load();
+      let status;
+      if (!db.pins[name]) { db.pins[name] = await sha256(name + ":" + pin); status = "created"; }
+      else status = db.pins[name] === (await sha256(name + ":" + pin)) ? "ok" : "wrong";
+      if (status === "wrong") return { status };
+      const token = randomToken();
+      db.sessions[await sha256(token)] = name;
+      save(db);
+      return { status, token, legacy: false };
+    },
+    async logout(name, token, all) {
+      const db = load();
+      const h = await sha256(token || "");
+      if (all) for (const k of Object.keys(db.sessions)) { if (db.sessions[k] === name) delete db.sessions[k]; }
+      else delete db.sessions[h];
+      save(db);
+    },
+    async loadAll() {
+      const db = load();
+      return {
+        checkins: db.checkins.slice().sort((a, b) => b.created_at.localeCompare(a.created_at)),
+        plans: db.plans, excuses: db.excuses.map((e) => ({ votes: [], ...e })), kudos: db.kudos, challenges: db.challenges,
+        ...chat(db),
+      };
+    },
+    async loadMessages() { return chat(load()); },
+    async addCheckin(name, tok, day, blob) {
+      const db = await auth(name, tok);
+      const today = todayStr();
+      if (day !== today && day !== addDays(today, -1)) throw new Error("Solo se puede fichar hoy o ayer");
+      if (db.checkins.some((c) => c.player === name && c.day === day)) throw new Error("Ya fichaste ese día");
+      db.checkins.push({ id: uid(), player: name, day, url: await blobToDataURL(blob), created_at: new Date().toISOString() });
+      save(db);
+    },
+    async deleteCheckin(name, tok, id) {
+      const db = await auth(name, tok);
+      db.checkins = db.checkins.filter((c) => !(c.id === id && c.player === name));
+      db.kudos = db.kudos.filter((k) => db.checkins.some((c) => c.id === k.checkin_id));
+      save(db);
+    },
+    async sendMessage(name, tok, body, blob, replyTo) {
+      const db = await auth(name, tok);
+      body = (body || "").trim().slice(0, 500);
+      if (!body && !blob) throw new Error("Mensaje vacío");
+      const url = blob ? await blobToDataURL(blob) : null;
+      db.messages.push({ id: Date.now(), player: name, body, url, created_at: new Date().toISOString(), reply_to: db.messages.some((m) => m.id === replyTo) ? replyTo : null, pinned_at: null, pinned_by: null });
+      save(db);
+    },
+    async pinMessage(name, tok, id, on) {
+      const db = await auth(name, tok);
+      const m = db.messages.find((x) => x.id === id);
+      if (m) { m.pinned_at = on ? new Date().toISOString() : null; m.pinned_by = on ? name : null; }
+      save(db);
+    },
+    async reactMessage(name, tok, id, emoji, on) {
+      const db = await auth(name, tok);
+      db.reactions = db.reactions.filter((r) => !(r.message_id === id && r.player === name && r.emoji === emoji));
+      if (on) db.reactions.push({ message_id: id, player: name, emoji });
+      save(db);
+    },
+    async setPlan(name, tok, day, going) {
+      const db = await auth(name, tok);
+      const today = todayStr();
+      if (day !== today && day !== addDays(today, 1)) throw new Error("Solo puedes apuntarte para hoy o mañana");
+      const pl = db.plans.find((p) => p.player === name && p.day === day);
+      if (going) {
+        if (!pl) db.plans.push({ player: name, day, created_at: new Date().toISOString(), cancelled_at: null });
+        else pl.cancelled_at = null;
+      } else if (pl && !pl.cancelled_at) {
+        if (day > today || Date.now() - new Date(pl.created_at) < 10 * 60000) db.plans = db.plans.filter((p) => p !== pl);
+        else pl.cancelled_at = new Date().toISOString();
+      }
+      save(db);
+    },
+    async addExcuse(name, tok, day, reason) {
+      const db = await auth(name, tok);
+      const today = todayStr();
+      if (!day || day < addDays(today, -1) || day > addDays(today, 14)) throw new Error("Solo se puede justificar desde ayer hasta dentro de 14 días");
+      if (!reason || reason.trim().length < 3) throw new Error("Explica el motivo");
+      if (db.excuses.some((e) => e.player === name && e.day === day)) throw new Error("Ya hay una justificación para ese día");
+      db.excuses.push({ id: uid(), player: name, day, reason: reason.trim().slice(0, 200), created_at: new Date().toISOString(), appeal: null, appeal_at: null, votes: [] });
+      save(db);
+    },
+    async deleteExcuse(name, tok, id) {
+      const db = await auth(name, tok);
+      db.excuses = db.excuses.filter((e) => !(e.id === id && e.player === name));
+      save(db);
+    },
+    async voteExcuse(name, tok, id, accept) {
+      const db = await auth(name, tok);
+      const e = db.excuses.find((x) => x.id === id);
+      if (!e) throw new Error("Ese juicio no existe");
+      if (e.player === name) throw new Error("No puedes votar en tu propio juicio");
+      e.votes = e.votes || [];
+      const round = e.appeal_at ? 2 : 1;
+      if (Date.now() > new Date(e.appeal_at || e.created_at).getTime() + JUDGE_MS) throw new Error("La votación ya está cerrada");
+      if (e.votes.some((v) => v.voter === name && v.round === round)) throw new Error("Ya has votado. El voto es definitivo");
+      e.votes.push({ voter: name, round, accept });
+      save(db);
+    },
+    async appealExcuse(name, tok, id, text) {
+      const db = await auth(name, tok);
+      const e = db.excuses.find((x) => x.id === id && x.player === name);
+      if (!e) throw new Error("Solo el acusado puede recurrir");
+      if (e.appeal_at) throw new Error("Ya usaste tu recurso");
+      const r1 = (e.votes || []).filter((v) => v.round === 1);
+      if (r1.filter((v) => !v.accept).length <= r1.filter((v) => v.accept).length) throw new Error("Tu justificación no está rechazada");
+      if (!text || text.trim().length < 5) throw new Error("Escribe tu alegato");
+      e.appeal = text.trim().slice(0, 500);
+      e.appeal_at = new Date().toISOString();
+      save(db);
+    },
+    async giveKudos(name, tok, checkinId, on) {
+      const db = await auth(name, tok);
+      const c = db.checkins.find((x) => x.id === checkinId);
+      if (!c) return;
+      if (c.player === name) throw new Error("No vale darte ánimos a ti mismo");
+      db.kudos = db.kudos.filter((k) => !(k.checkin_id === checkinId && k.player === name));
+      if (on) db.kudos.push({ checkin_id: checkinId, player: name });
+      save(db);
+    },
+    async setAvatar(name, tok, blob) {
+      const db = await auth(name, tok);
+      if (blob) db.avatars[name] = await blobToDataURL(blob); else delete db.avatars[name];
+      save(db);
+    },
+    async createChallenge(name, tok, c) {
+      const db = await auth(name, tok);
+      const mon = mondayOf(todayStr());
+      if (c.week !== mon && c.week !== addDays(mon, 7)) throw new Error("El reto es para esta semana o la siguiente");
+      if (!c.title || c.title.trim().length < 3) throw new Error("Ponle un nombre al reto");
+      if (db.challenges.filter((x) => x.week_start === c.week).length >= 5) throw new Error("Ya hay 5 retos esa semana");
+      db.challenges.push({ id: uid(), title: c.title.trim().slice(0, 80), kind: c.kind, target: Math.max(1, Math.min(99, c.target | 0 || 1)), week_start: c.week, created_by: name, created_at: new Date().toISOString() });
+      save(db);
+    },
+    async deleteChallenge(name, tok, id) {
+      const db = await auth(name, tok);
+      const c = db.challenges.find((x) => x.id === id && x.created_by === name);
+      if (!c || !(c.week_start > todayStr() || Date.now() - new Date(c.created_at) < 3600000)) throw new Error("Solo quien lo creó puede borrarlo, y antes de que empiece");
+      db.challenges = db.challenges.filter((x) => x !== c);
+      save(db);
+    },
+    async cleanupOrphans() { return 0; },
+  };
+}

@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c0d0c">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Team Brócoli">
+  <meta name="description" content="Bienvenidos a Team Brócoli: normas, instalación y acceso a la app.">
+  <title>Bienvenidos · Team Brócoli</title>
+  <script>
+    // Si alguien guardó ESTA página en la pantalla de inicio (iPhone), al abrir el icono va directo a la app.
+    try { if (matchMedia("(display-mode: standalone)").matches || navigator.standalone === true) location.replace("./"); } catch (e) {}
+  </script>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preload" href="fonts/barlow-condensed-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    /* Solo para la página de bienvenida. Colores y tipos vienen de style.css (los mismos de la app). */
+    body.wb { padding-bottom: 0; background:
+      radial-gradient(90% 45% at 50% 0%, rgba(139, 211, 70, .22) 0%, transparent 70%),
+      repeating-linear-gradient(90deg, rgba(139, 211, 70, .035) 0 1px, transparent 1px 44px),
+      var(--bg); }
+    /* Pantalla de inicio fija: todo cabe en el alto del móvil, sin scroll (las ventanas de normas e instalar sí hacen scroll) */
+    html:has(body.wb), body.wb { height: 100%; overflow: hidden; overscroll-behavior: none; }
+    .wb main { height: 100vh; height: 100dvh; display: flex; flex-direction: column; justify-content: center;
+      padding-top: calc(clamp(8px, 2dvh, 20px) + var(--safe-t)); padding-bottom: calc(clamp(10px, 2.5dvh, 24px) + var(--safe-b)); }
+    .wb-hero { text-align: center; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; }
+    .wb-logo { width: auto; height: auto; max-width: min(62vw, 240px); max-height: 30dvh; min-height: 0; flex: 0 1 auto; object-fit: contain; filter: drop-shadow(0 10px 28px rgba(139, 211, 70, .35)); animation: flex 3.2s var(--ease) infinite; }
+    @keyframes flex { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-4px) rotate(-1.5deg); } }
+    @media (prefers-reduced-motion: reduce) { .wb-logo { animation: none; } }
+    .wb-title { font-size: min(11vw, 5.4dvh, 3.2rem); line-height: .95; text-transform: uppercase; color: var(--green); margin: clamp(4px, 1.2dvh, 10px) 0 0;
+      text-shadow: 0 0 24px rgba(139, 211, 70, .35); }
+
+    .wb-sec { margin: clamp(12px, 3.2dvh, 30px) 0 clamp(8px, 1.4dvh, 12px); font-family: var(--display); font-weight: 800; font-size: 1.05rem; letter-spacing: .12em; color: var(--muted); text-transform: uppercase; }
+    .wb-actions { display: grid; gap: clamp(8px, 1.4dvh, 12px); flex: none; }
+    .wb-act { display: flex; align-items: center; gap: 14px; width: 100%; min-height: clamp(64px, 9.5dvh, 84px); padding: clamp(10px, 1.6dvh, 16px) 16px; border-radius: var(--radius);
+      background: linear-gradient(180deg, var(--surface-2), var(--surface)); border: 1px solid var(--line); color: var(--text); text-decoration: none;
+      transition: transform .15s var(--ease), border-color .2s; }
+    .wb-act:active { transform: scale(.98); }
+    .wb-act:hover { border-color: rgba(139, 211, 70, .5); }
+    .wb-act .ico { flex: none; width: clamp(44px, 6dvh, 52px); height: clamp(44px, 6dvh, 52px); border-radius: 14px; display: grid; place-items: center; font-size: 1.7rem; background: var(--green-soft); }
+    .wb-act b { display: block; font-family: var(--display); font-size: 1.45rem; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; line-height: 1.05; }
+    .wb-act span.d { display: block; color: var(--muted); font-size: .88rem; margin-top: 3px; }
+    .wb-act .go { margin-left: auto; font-size: 1.4rem; color: var(--green); font-weight: 800; }
+    .wb-act.main { background: var(--green); border-color: var(--green); color: var(--green-ink); box-shadow: 0 10px 30px rgba(139, 211, 70, .28); }
+    .wb-act.main .ico { background: rgba(15, 26, 6, .14); }
+    .wb-act.main span.d, .wb-act.main .go { color: var(--green-ink); opacity: .8; }
+
+    /* Vídeo */
+    .wb-video { padding: 0; overflow: hidden; }
+    .wb-video .frame { position: relative; aspect-ratio: 16 / 9; background: #070807 center / cover no-repeat; display: grid; place-items: center; }
+    .wb-video .frame img.m { height: 70%; width: auto; opacity: .9; }
+    .wb-video video { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
+    .wb-video .play { position: absolute; width: 74px; height: 74px; border-radius: 50%; background: var(--green); color: var(--green-ink); display: grid; place-items: center;
+      box-shadow: 0 0 0 10px rgba(139, 211, 70, .18); font-size: 1.9rem; padding-left: 5px; }
+    .wb-video .play:disabled { background: var(--surface-3); color: var(--muted); box-shadow: none; }
+    .wb-video .body { padding: 14px 16px 16px; display: flex; align-items: center; gap: 12px; }
+    .wb-video .body div { flex: 1; }
+    .wb-video .body b { font-family: var(--display); font-size: 1.2rem; }
+
+    /* Instalación */
+    .wb-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 14px; }
+    .wb-tabs button { min-height: 46px; border-radius: 10px; font-weight: 700; color: var(--muted); text-align: center; }
+    .wb-tabs button[aria-selected="true"] { background: var(--green); color: var(--green-ink); }
+    .wb-detected { display: inline-flex; gap: 6px; align-items: center; font-size: .82rem; color: var(--green); background: var(--green-soft); padding: 4px 10px; border-radius: 999px; margin-bottom: 12px; }
+    .wb-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+    .wb-steps li { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); font-size: .98rem; }
+    .wb-steps .n { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--green); color: var(--green-ink); font-weight: 800; font-family: var(--display); font-size: 1.15rem; }
+    .wb-steps .opt .n { background: var(--surface-3); color: var(--text); }
+    .wb-steps small { display: block; color: var(--muted); margin-top: 3px; font-size: .84rem; }
+    .kbd { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 7px; background: var(--surface-3); border: 1px solid var(--line); font-weight: 700; white-space: nowrap; }
+    .kbd svg { width: 15px; height: 15px; }
+    .kbd.blk { display: flex; width: fit-content; margin-top: 10px; padding: 8px 14px; gap: 8px; border-radius: 10px; font-size: .95rem; }
+    .kbd.blk svg { width: 20px; height: 20px; }
+    .wb-note { margin-top: 12px; padding: 12px 14px; border-radius: var(--radius-sm); border: 1px dashed var(--line); color: var(--muted); font-size: .88rem; }
+    .wb-note b { color: var(--text); }
+    .wb-warn { border-style: solid; border-color: rgba(245, 197, 66, .45); background: var(--gold-soft); color: var(--text); }
+    #installNow { margin-bottom: 14px; }
+
+    /* Reglamento */
+    .wb-sheet { position: fixed; inset: 0; z-index: 50; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch; animation: sheetIn .25s var(--ease); }
+    @keyframes sheetIn { from { transform: translateY(24px); } to { transform: none; } }
+    .wb-sheet header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; padding: calc(10px + var(--safe-t)) 16px 10px;
+      background: rgba(12, 13, 12, .94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+    .wb-sheet header h2 { flex: 1; font-size: 1.35rem; }
+    .wb-sheet .close { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--line); font-size: 1.3rem; text-align: center; }
+    .wb-sheet .inner { max-width: 520px; margin: 0 auto; padding: 16px 16px calc(28px + var(--safe-b)); }
+    .wb-sheet .rules p, .wb-sheet .rules li { line-height: 1.5; }
+
+    .wb-modal { position: fixed; inset: 0; z-index: 60; display: grid; align-items: end; justify-items: center; background: rgba(0, 0, 0, .6); padding: 12px; }
+    .wb-modal .box { width: 100%; max-width: 480px; background: linear-gradient(180deg, var(--surface-2), var(--surface)); border: 1px solid var(--line);
+      border-radius: 22px; padding: 22px 18px calc(18px + var(--safe-b)); text-align: center; animation: sheetIn .25s var(--ease); }
+    .wb-modal img { width: 96px; height: auto; }
+    .wb-modal h2 { font-size: 1.7rem; text-transform: uppercase; margin: 6px 0 4px; }
+    .wb-modal .btn { width: 100%; margin-top: 10px; min-height: 52px; font-weight: 800; text-decoration: none; color: inherit; }
+    .wb-modal .btn.primary { color: var(--green-ink); }
+    .wb-videolink { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 16px; min-height: 44px; color: var(--green); font-weight: 700; text-align: center; }
+    .wb-sheet .inner > .card:last-child { margin-bottom: 0; }
+  </style>
+</head>
+<body class="wb">
+  <main>
+    <header class="wb-hero">
+      <img class="wb-logo" src="logo.webp" alt="Team Brócoli" width="578" height="640">
+      <h1 class="wb-title">Bienvenidos a<br>la desgracia</h1>
+    </header>
+
+    <h2 class="wb-sec">Empieza aquí</h2>
+    <nav class="wb-actions" aria-label="Accesos principales">
+      <button class="wb-act" type="button" id="openRules">
+        <span class="ico" aria-hidden="true">📜</span>
+        <span><b>Leer las normas</b><span class="d">El reglamento oficial completo</span></span>
+        <span class="go" aria-hidden="true">›</span>
+      </button>
+      <button class="wb-act" type="button" id="openInstall">
+        <span class="ico" aria-hidden="true">📲</span>
+        <span><b>Instalar Team Brócoli</b><span class="d" id="installSub">Tenla en el móvil como una app más</span></span>
+        <span class="go" aria-hidden="true">›</span>
+      </button>
+      <a class="wb-act main" href="./" id="enterApp">
+        <span class="ico" aria-hidden="true">🥦</span>
+        <span><b>Entrar en la app</b><span class="d">Elige tu brócoli y mete tu PIN</span></span>
+        <span class="go" aria-hidden="true">›</span>
+      </a>
+    </nav>
+    <!--DEMO-NOTE-->
+    <!-- Solo aparece cuando el vídeo existe (ver VIDEO_SRC en el script) -->
+    <button class="wb-videolink" type="button" id="openVideo" hidden>▶ Ver el vídeo de bienvenida</button>
+  </main>
+
+  <!-- Instalación -->
+  <div class="wb-sheet" id="installSheet" role="dialog" aria-modal="true" aria-labelledby="installTitle" hidden>
+    <header><h2 id="installTitle">📲 Instalar Team Brócoli</h2><button class="close" type="button" data-close aria-label="Cerrar">✕</button></header>
+    <div class="inner">
+      <span class="wb-detected" id="detected" hidden></span>
+      <button class="btn primary wide" type="button" id="installNow" hidden>📲 Instalar ahora</button>
+      <div class="wb-tabs" role="tablist" aria-label="Elige tu móvil">
+        <button type="button" role="tab" id="tab-android" aria-controls="pane-android" aria-selected="false">🤖 Android</button>
+        <button type="button" role="tab" id="tab-ios" aria-controls="pane-ios" aria-selected="false">📱 iPhone</button>
+      </div>
+
+      <div role="tabpanel" id="pane-android" aria-labelledby="tab-android" hidden>
+        <ol class="wb-steps">
+          <li><span class="n">1</span><div>Abre esta página en <b>Chrome</b>.<small>Si la abriste desde WhatsApp o Instagram, usa “Abrir en Chrome”.</small></div></li>
+          <li><span class="n">2</span><div>Toca el menú de <b>tres puntos</b>, arriba a la derecha.<span class="kbd blk" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg> Menú</span></div></li>
+          <li><span class="n">3</span><div>Elige <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b> y confirma.<small>Según la versión de Chrome sale uno u otro; los dos sirven.</small></div></li>
+          <li><span class="n">4</span><div>Abre <b>Team Brócoli</b> desde el icono del brócoli en tu pantalla de inicio.</div></li>
+        </ol>
+      </div>
+
+      <div role="tabpanel" id="pane-ios" aria-labelledby="tab-ios" hidden>
+        <ol class="wb-steps">
+          <li><span class="n">1</span><div>Abre esta página en <b>Safari</b>.<small>Si la abriste desde WhatsApp o Instagram, toca “Abrir en Safari”.</small></div></li>
+          <li><span class="n">2</span><div>Toca el botón <b>Compartir</b>, abajo en el centro (o arriba, en iPad).<span class="kbd blk" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg> Compartir</span></div></li>
+          <li><span class="n">3</span><div>Baja y elige <b>Añadir a pantalla de inicio</b>.<small>Si no lo ves, toca “Ver más” o desliza la lista.</small></div></li>
+          <li class="opt"><span class="n">4</span><div>Si aparece la opción <b>Abrir como app web</b>, déjala activada.<small>Solo sale en las versiones más nuevas de iOS.</small></div></li>
+          <li><span class="n">5</span><div>Toca <b>Añadir</b> y abre Team Brócoli desde el icono del brócoli.</div></li>
+        </ol>
+      </div>
+
+      <p class="wb-note wb-warn" id="inAppWarn" hidden></p>
+      <p class="wb-note">Se abre a pantalla completa, sin barra del navegador, como una app normal. <b>Necesita internet</b> para fichar, ver el ranking y el chat: los datos están en el servidor, no en el móvil.</p>
+    </div>
+  </div>
+
+  <!-- Vídeo de bienvenida (opcional, bajo demanda) -->
+  <div class="wb-sheet" id="videoSheet" role="dialog" aria-modal="true" aria-labelledby="videoTitle" hidden>
+    <header><h2 id="videoTitle">▶ Vídeo de bienvenida</h2><button class="close" type="button" data-close aria-label="Cerrar">✕</button></header>
+    <div class="inner">
+      <div class="card wb-video">
+        <div class="frame" id="videoFrame">
+          <img class="m" src="mascot.webp" alt="" aria-hidden="true">
+          <button class="play" type="button" id="videoPlay" aria-label="Reproducir el vídeo de bienvenida">▶</button>
+        </div>
+      </div>
+      <button class="btn ghost wide" type="button" data-close>Omitir</button>
+    </div>
+  </div>
+
+  <!-- Aviso la primera vez que alguien entra sin tener la app instalada -->
+  <div class="wb-modal" id="enterAsk" role="dialog" aria-modal="true" aria-labelledby="enterAskT" hidden>
+    <div class="box">
+      <img src="mascot.webp" alt="" aria-hidden="true">
+      <h2 id="enterAskT">¿La instalas primero?</h2>
+      <p class="muted">Si la instalas, la abres desde el icono del brócoli como una app más, sin buscar el enlace cada vez. Tarda 10 segundos.</p>
+      <button class="btn primary" type="button" id="askInstall">📲 Instalar primero</button>
+      <a class="btn ghost" href="./" id="askEnter">Entrar igualmente</a>
+    </div>
+  </div>
+
+  <!-- Reglamento: se carga del mismo archivo que usa la app (js/rules-text.js), así no hay dos versiones -->
+  <div class="wb-sheet" id="rulesSheet" role="dialog" aria-modal="true" aria-labelledby="rulesTitle" hidden>
+    <header><h2 id="rulesTitle">📜 Normas</h2><button class="close" type="button" data-close aria-label="Cerrar las normas">✕</button></header>
+    <div class="inner">
+      <div class="acc-body rules" id="rulesBody"><p class="muted">Cargando el reglamento…</p></div>
+      <a class="btn primary wide" href="./" style="margin-top:18px">🥦 Entrar en la app</a>
+      <p class="muted small center">Dentro de la app, en <b>Más → Normas</b>, tienes además un resumen con buscador.</p>
+    </div>
+  </div>
+
+  <script type="module">
+    // ===== Vídeo de bienvenida =====
+    // Sube el vídeo (MP4, H.264) a la carpeta video/ del proyecto y deja aquí su ruta.
+    // Mientras el archivo no exista, el enlace al vídeo no aparece.
+    const VIDEO_SRC = "video/team-brocoli-intro.mp4";
+    const VIDEO_POSTER = ""; // opcional: p. ej. "video/portada.jpg"
+
+    const $ = (s) => document.querySelector(s);
+    const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+
+    // ---------- Dispositivo ----------
+    const ua = navigator.userAgent || "";
+    const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const isAndroid = /Android/i.test(ua);
+    const inApp = /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|Twitter|TikTok|; wv\)/i.test(ua);
+    const iosOtherBrowser = isIOS && /CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+
+    function selectTab(which) {
+      for (const k of ["android", "ios"]) {
+        $("#tab-" + k).setAttribute("aria-selected", String(k === which));
+        $("#pane-" + k).hidden = k !== which;
+      }
+    }
+    $("#tab-android").onclick = () => selectTab("android");
+    $("#tab-ios").onclick = () => selectTab("ios");
+    selectTab(isIOS ? "ios" : "android");
+    if (isIOS || isAndroid) {
+      $("#detected").hidden = false;
+      $("#detected").textContent = "✔ Hemos detectado " + (isIOS ? "un iPhone / iPad" : "un Android");
+      $("#installSub").textContent = isIOS ? "Pasos para iPhone con Safari" : "Pasos para Android con Chrome";
+    }
+    if (inApp) {
+      $("#inAppWarn").hidden = false;
+      $("#inAppWarn").innerHTML = "Estás dentro del navegador de otra app. Para instalar, abre esta página en <b>" + (isIOS ? "Safari" : "Chrome") + "</b> desde el menú de esa app.";
+    } else if (iosOtherBrowser) {
+      $("#inAppWarn").hidden = false;
+      $("#inAppWarn").innerHTML = "Estás en otro navegador. Si no ves <b>Añadir a pantalla de inicio</b>, abre esta página en <b>Safari</b>.";
+    }
+
+    // Android/Chrome: si el navegador ofrece la instalación directa, botón de un toque
+    let deferred = null;
+    addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = e; $("#installNow").hidden = false; });
+    $("#installNow").onclick = async () => {
+      if (!deferred) return;
+      deferred.prompt();
+      try { await deferred.userChoice; } catch {}
+      deferred = null; $("#installNow").hidden = true;
+    };
+    addEventListener("appinstalled", () => { $("#installNow").hidden = true; $("#installSub").textContent = "¡Instalada! Búscala en tu pantalla de inicio"; });
+
+    // ---------- Ventanas: normas, instalar y vídeo (con #normas, #instalar y #video) ----------
+    const SHEETS = { normas: "#rulesSheet", instalar: "#installSheet", video: "#videoSheet" };
+    let openName = null, pushed = false, opener = null;
+    function openSheet(name, push = true) {
+      if (openName === name) return;
+      if (openName) closeSheet(true);
+      openName = name; opener = document.activeElement;
+      $(SHEETS[name]).hidden = false; $(SHEETS[name]).scrollTop = 0;
+      document.body.classList.add("noscroll");
+      if (push && location.hash !== "#" + name) { history.pushState(null, "", "#" + name); pushed = true; }
+      $(SHEETS[name]).querySelector(".close").focus();
+      if (name === "normas") loadRules();
+    }
+    function closeSheet(fromPop = false) {
+      if (!openName) return;
+      if (openName === "video") { const v = $("#videoFrame video"); if (v) v.pause(); }
+      $(SHEETS[openName]).hidden = true;
+      document.body.classList.remove("noscroll");
+      if (!fromPop && location.hash === "#" + openName) {
+        // Solo se vuelve atrás si fuimos nosotros quienes añadimos el #; con un enlace directo se quita sin salir de la página
+        if (pushed) history.back(); else history.replaceState(null, "", location.pathname + location.search);
+      }
+      pushed = false; openName = null;
+      opener?.focus?.();
+    }
+    document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => closeSheet()));
+    $("#openRules").onclick = () => openSheet("normas");
+    $("#openInstall").onclick = () => openSheet("instalar");
+    $("#openVideo").onclick = () => openSheet("video");
+    addEventListener("keydown", (e) => { if (e.key === "Escape") { $("#enterAsk").hidden = true; closeSheet(); } });
+    function syncHash() {
+      const name = location.hash.slice(1);
+      if (SHEETS[name] && (name !== "video" || videoReady)) openSheet(name, false); else closeSheet(true);
+    }
+    addEventListener("popstate", syncHash);
+
+    let rulesLoaded = false;
+    async function loadRules() {
+      if (rulesLoaded) return;
+      try {
+        const { RULES_HTML } = await import("./js/rules-text.js");
+        $("#rulesBody").innerHTML = RULES_HTML();
+        rulesLoaded = true;
+      } catch (err) {
+        $("#rulesBody").innerHTML = '<p>No se ha podido cargar el reglamento. Revisa tu conexión y vuelve a intentarlo, o léelo dentro de la app en <b>Más → Normas</b>.</p>';
+      }
+    }
+
+    // ---------- Aviso al entrar sin instalar (solo en móvil y solo la primera vez) ----------
+    const ASK_KEY = "brocoli-entrar-aviso";
+    $("#enterApp").addEventListener("click", (e) => {
+      if (!(isIOS || isAndroid) || store.get(ASK_KEY)) return; // entra directo
+      e.preventDefault();
+      store.set(ASK_KEY, "1");
+      $("#enterAsk").hidden = false;
+      $("#askInstall").focus();
+    });
+    $("#askInstall").onclick = () => {
+      $("#enterAsk").hidden = true;
+      if (deferred) return $("#installNow").click(); // Android con Chrome: instalación directa
+      openSheet("instalar");
+    };
+    $("#enterAsk").addEventListener("click", (e) => { if (e.target.id === "enterAsk") $("#enterAsk").hidden = true; });
+
+    // ---------- Vídeo (bajo demanda; el enlace solo aparece si el vídeo existe) ----------
+    let videoReady = false;
+    async function checkVideo() {
+      if (!VIDEO_SRC) return;
+      try {
+        const r = await fetch(VIDEO_SRC, { method: "HEAD", cache: "no-store" });
+        if (!r.ok) return;
+        videoReady = true;
+        $("#openVideo").hidden = false;
+        if (VIDEO_POSTER) $("#videoFrame").style.backgroundImage = `url("${VIDEO_POSTER}")`;
+        if (location.hash === "#video") openSheet("video", false);
+      } catch {}
+    }
+    $("#videoPlay").onclick = () => {
+      const v = document.createElement("video");
+      v.src = VIDEO_SRC; v.controls = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "auto";
+      if (VIDEO_POSTER) v.poster = VIDEO_POSTER;
+      v.onerror = () => { v.remove(); $("#videoPlay").hidden = false; $("#videoPlay").disabled = true; };
+      $("#videoFrame").appendChild(v);
+      $("#videoPlay").hidden = true;
+      v.play().catch(() => {});
+    };
+
+    syncHash();
+    checkVideo();
+
+    // ---------- PWA: Service Worker ----------
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+  </script>
+</body>
+</html>
