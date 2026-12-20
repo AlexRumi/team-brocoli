@@ -86,3 +86,22 @@ export async function compressImage(file, maxSide, square = false) {
 export const blobToDataURL = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
 
 export function vibrate(p) { try { navigator.vibrate?.(p); } catch {} }
+
+// Milisegundos de las 00:00 (hora de Madrid) de un día AAAA-MM-DD
+export function madridMidnightMs(day) {
+  const guess = Date.parse(`${day}T00:00:00Z`);
+  let off = 60;
+  try {
+    const name = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Madrid", timeZoneName: "shortOffset" })
+      .formatToParts(new Date(guess)).find((p) => p.type === "timeZoneName")?.value || "";
+    const m = name.match(/GMT([+-])(\d+)(?::(\d+))?/);
+    if (m) off = (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] || 0));
+  } catch {}
+  return guess - off * 60000;
+}
+// Partes de una cuenta atrás: { d, h, m, s, total }
+export function countdownParts(targetMs, now = Date.now()) {
+  const total = Math.max(0, targetMs - now);
+  const sec = Math.floor(total / 1000);
+  return { d: Math.floor(sec / 86400), h: Math.floor(sec / 3600) % 24, m: Math.floor(sec / 60) % 60, s: sec % 60, total };
+}

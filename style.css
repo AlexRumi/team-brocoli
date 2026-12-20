@@ -814,3 +814,37 @@ i.j { background: var(--gold); opacity: .8; }
 @media (prefers-reduced-motion: reduce) { .ni-ic { animation: none; } }
 .hour-chip { text-align: center; display: grid; place-items: center; }
 .pt-p time { flex-shrink: 0; }
+
+/* ---------------- Pretemporada ---------------- */
+.preseason { position: relative; overflow: hidden; border-color: rgba(139, 211, 70, .45);
+  background: radial-gradient(120% 80% at 100% 0%, rgba(139, 211, 70, .22), transparent 60%), linear-gradient(180deg, #172112, var(--surface) 70%); }
+.preseason::after { content: "🥦"; position: absolute; right: -14px; top: -18px; font-size: 6.5rem; opacity: .08; transform: rotate(18deg); pointer-events: none; }
+.ps-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ps-pill { font-family: var(--display); font-weight: 800; font-size: .8rem; letter-spacing: .14em; text-transform: uppercase; color: var(--green-ink);
+  background: var(--green); padding: 4px 10px; border-radius: 999px; }
+.ps-title { font-family: var(--display); font-weight: 800; font-size: 1.6rem; line-height: 1.05; margin: 12px 0 10px; text-transform: uppercase; }
+.cd { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; }
+.cd > i { font-style: normal; font-family: var(--display); font-weight: 800; font-size: 1.8rem; color: var(--green); opacity: .6; padding-top: 10px; }
+.cd-b { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.cd-b b { width: 100%; text-align: center; font-family: var(--display); font-weight: 800; font-size: 2.5rem; line-height: 1; padding: 10px 0 8px;
+  border-radius: 14px; background: rgba(0, 0, 0, .35); border: 1px solid rgba(139, 211, 70, .25); color: var(--text); font-variant-numeric: tabular-nums; }
+.cd-b:first-child b { color: var(--green); border-color: rgba(139, 211, 70, .6); box-shadow: 0 0 22px -8px rgba(139, 211, 70, .8); }
+.cd-b small { font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.ps-sub { margin: 12px 0 4px; }
+.ps-h2 { display: flex; justify-content: space-between; align-items: baseline; margin: 16px 0 8px; }
+.ps-h2 b { font-family: var(--display); font-size: 1.15rem; text-transform: uppercase; letter-spacing: .03em; }
+.squad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.sq { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 6px; border-radius: 14px; border: 0; background: rgba(255, 255, 255, .03);
+  color: var(--text); cursor: pointer; min-width: 0; }
+.sq.off .av { filter: grayscale(.85) brightness(.7); }
+.sq-n { font-size: .78rem; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
+.sq em { font-style: normal; font-size: .66rem; font-weight: 700; white-space: nowrap; }
+.sq-off { color: var(--muted); } .sq-in { color: var(--green); } .sq-warm { color: #ffb15c; }
+.sq-warm.top { color: #ffd766; }
+.ps-rules { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 12px; }
+.ps-rules span { font-size: .76rem; font-weight: 600; padding: 5px 9px; border-radius: 999px; background: rgba(255, 255, 255, .06); border: 1px solid var(--line); }
+.ps-go { display: flex; gap: 12px; align-items: center; border-color: rgba(139, 211, 70, .55); background: linear-gradient(135deg, rgba(139, 211, 70, .22), rgba(139, 211, 70, .04)), var(--surface); }
+.ps-go-e { font-size: 2.2rem; }
+.ps-go b { display: block; font-size: 1.05rem; margin-bottom: 2px; }
+@media (max-width: 350px) { .cd-b b { font-size: 2rem; } .cd > i { font-size: 1.4rem; } }
+@media (max-width: 380px) { .ps-title { font-size: 1.38rem; } }

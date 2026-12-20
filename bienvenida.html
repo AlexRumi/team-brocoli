@@ -34,6 +34,14 @@
     .wb-logo { width: auto; height: auto; max-width: min(62vw, 240px); max-height: 30dvh; min-height: 0; flex: 0 1 auto; object-fit: contain; filter: drop-shadow(0 10px 28px rgba(139, 211, 70, .35)); animation: flex 3.2s var(--ease) infinite; }
     @keyframes flex { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-4px) rotate(-1.5deg); } }
     @media (prefers-reduced-motion: reduce) { .wb-logo { animation: none; } }
+    .wb-cd { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; margin-top: clamp(6px, 1.4dvh, 12px); padding: clamp(5px, 1dvh, 8px) 14px;
+      border-radius: 14px; background: var(--green-soft); border: 1px solid rgba(139, 211, 70, .4); }
+    .wb-cd[hidden] { display: none; }
+    .wb-cd .lbl { font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+    .wb-cd .t { display: flex; align-items: baseline; gap: 2px; font-family: var(--display); font-weight: 800; font-variant-numeric: tabular-nums; }
+    .wb-cd b { font-size: clamp(1.35rem, 3.4dvh, 1.8rem); color: var(--green); line-height: 1; }
+    .wb-cd small { font-size: .9rem; color: var(--text); margin-right: 8px; }
+    .wb-cd small:last-child { margin-right: 0; }
     .wb-title { font-size: min(11vw, 5.4dvh, 3.2rem); line-height: .95; text-transform: uppercase; color: var(--green); margin: clamp(4px, 1.2dvh, 10px) 0 0;
       text-shadow: 0 0 24px rgba(139, 211, 70, .35); }
 
@@ -109,6 +117,10 @@
     <header class="wb-hero">
       <img class="wb-logo" src="logo.webp" alt="Team Brócoli" width="578" height="640">
       <h1 class="wb-title">Bienvenidos a<br>la desgracia</h1>
+      <div class="wb-cd" id="wbCountdown" hidden aria-live="off">
+        <span class="lbl">⏳ La temporada arranca en</span>
+        <span class="t"><b data-k="d">--</b><small>d</small><b data-k="h">--</b><small>h</small><b data-k="m">--</b><small>m</small><b data-k="s">--</b><small>s</small></span>
+      </div>
     </header>
 
     <h2 class="wb-sec">Empieza aquí</h2>
@@ -205,6 +217,34 @@
   </div>
 
   <script type="module">
+    import { CONFIG } from "./config.js";
+
+    // ===== Cuenta atrás hasta el inicio de la temporada (hora de Madrid) =====
+    (() => {
+      const box = document.getElementById("wbCountdown");
+      const day = CONFIG.PRESEASON_PREVIEW || CONFIG.SEASON_START;
+      if (!box || !day) return;
+      const guess = Date.parse(`${day}T00:00:00Z`);
+      let off = 60;
+      try {
+        const z = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Madrid", timeZoneName: "shortOffset" }).formatToParts(new Date(guess)).find((p) => p.type === "timeZoneName")?.value || "";
+        const m = z.match(/GMT([+-])(\d+)(?::(\d+))?/);
+        if (m) off = (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] || 0));
+      } catch {}
+      const target = guess - off * 60000;
+      const els = Object.fromEntries([...box.querySelectorAll("[data-k]")].map((b) => [b.dataset.k, b]));
+      const tick = () => {
+        const ms = target - Date.now();
+        if (ms <= 0) { box.hidden = true; clearInterval(t); return; }
+        const sec = Math.floor(ms / 1000);
+        const v = { d: Math.floor(sec / 86400), h: Math.floor(sec / 3600) % 24, m: Math.floor(sec / 60) % 60, s: sec % 60 };
+        for (const k in v) els[k].textContent = k === "d" ? v[k] : String(v[k]).padStart(2, "0");
+        box.hidden = false;
+      };
+      const t = setInterval(tick, 1000);
+      tick();
+    })();
+
     // ===== Vídeo de bienvenida =====
     // Sube el vídeo (MP4, H.264) a la carpeta video/ del proyecto y deja aquí su ruta.
     // Mientras el archivo no exista, el enlace al vídeo no aparece.

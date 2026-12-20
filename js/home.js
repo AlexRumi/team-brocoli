@@ -3,7 +3,7 @@
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
 import { state, app, GOAL, DEMO, KEYS } from "./state.js";
-import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, parseDay, daysBetween, niceDay, shortDay, hourMadrid, ago, compressImage, dayOfTs, toast, vibrate } from "./util.js";
+import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, parseDay, daysBetween, niceDay, shortDay, hourMadrid, ago, compressImage, dayOfTs, toast, vibrate, madridMidnightMs, countdownParts } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, mascot, progress, openSheet, closeSheet, celebrate, medalPopup } from "./ui.js";
 import { verdict, juiciosToVote, medalsFor, challengeProgress, CHALLENGE_KINDS } from "./stats.js";
@@ -132,8 +132,9 @@ export function renderHome() {
     </button>
     <button class="link-btn" data-excuse>${icon("note")} Justificar una falta</button>`;
 
-  html(header + hello + newsAndAlerts(today) + nudgesReceived(today) + nudge(me, today, left) + statsDuo + cta + weekCard + dinnerCard(stats, byName, loserWho, today)
+  html(header + hello + preseasonCard(today) + newsAndAlerts(today) + nudgesReceived(today) + nudge(me, today, left) + statsDuo + cta + weekCard + dinnerCard(stats, byName, loserWho, today)
     + plansCard(today) + challengeCard() + activityCard() + groupWeekCard() + nextMedalsCard(), $("#view-home"));
+  startCountdown();
 }
 
 const html = (s, el) => (el.innerHTML = s);
@@ -185,6 +186,71 @@ function dinnerCard(stats, byName, loserWho, today) {
       <div class="loser-f">${plural(lf, "falta", "faltas")}${tie ? " cada uno" : ""}</div>
       <div class="muted small">${finished ? (tie ? "Periodo cerrado: empate, cada uno paga su mitad." : "Periodo cerrado: paga la mitad de la cena.") : tie ? (loserWho.length === 2 ? "Empate: cada uno pagaría la mitad de la cena." : "Empate: pagarían entre ellos la cena entera.") : next ? (gap > 0 ? `Tiene ${plural(gap, "falta", "faltas")} más que ${esc(next.name)}.` : "") : ""}</div></div>
       <div class="dinner"><span>🍽️ Cena</span><b>${tie && loserWho.length > 2 ? "Toda" : "½"}</b><small>${finished ? (tie ? "cada uno" : "a pagar") : "si acabara hoy"}</small></div></button>`;
+}
+
+/* ---------------- Pretemporada: cuenta atrás y plantilla ---------------- */
+// Fecha a la que cuenta la tarjeta. En la demo (que ya está en temporada)
+// se puede previsualizar con CONFIG.PRESEASON_PREVIEW.
+function preseasonTarget(today) {
+  if (today < CONFIG.SEASON_START) return CONFIG.SEASON_START;
+  const pv = DEMO && CONFIG.PRESEASON_PREVIEW;
+  return pv && today < pv ? pv : null;
+}
+const cdBox = (n, l, k) => `<div class="cd-b"><b data-cd-${k}>${String(n).padStart(2, "0")}</b><small>${l}</small></div>`;
+
+function preseasonCard(today) {
+  const S = CONFIG.SEASON_START;
+  if (today === S) {
+    return `<div class="card ps-go"><span class="ps-go-e">🚀</span><div><b>¡Hoy arranca la temporada ${S.slice(0, 4)}!</b>
+      <span class="muted small">Desde hoy cada entreno cuenta y las faltas también. Que no seas tú el que paga la cena 💀</span></div></div>`;
+  }
+  const target = preseasonTarget(today);
+  if (!target) return "";
+  const ms = madridMidnightMs(target);
+  const c = countdownParts(ms);
+  const left = daysBetween(today, target);
+  const title = left <= 1 ? "¡Mañana empieza todo!" : `La temporada ${target.slice(0, 4)} arranca en`;
+  const { byName } = state.stats;
+  const squad = CONFIG.PLAYERS.map((n) => {
+    const p = state.players.find((x) => x.name === n);
+    const st = byName[n];
+    return { n, inApp: !!p?.has_pin, warm: st ? st.allTime : 0 };
+  });
+  const inside = squad.filter((x) => x.inApp).length;
+  const maxWarm = Math.max(0, ...squad.map((x) => x.warm));
+  const cells = squad.map((x) => {
+    const tag = !x.inApp ? `<em class="sq-off">😴 sin entrar</em>`
+      : x.warm ? `<em class="sq-warm ${x.warm === maxWarm ? "top" : ""}">🔥 ${x.warm}</em>` : `<em class="sq-in">✅ dentro</em>`;
+    return `<button class="sq ${x.inApp ? "" : "off"}" data-profile="${esc(x.n)}">${avatar(x.n, 46)}<span class="sq-n">${esc(x.n === state.me ? "Tú" : x.n)}</span>${tag}</button>`;
+  }).join("");
+  return `<div class="card preseason" data-cd="${ms}">
+    <div class="ps-top"><span class="ps-pill">Pretemporada</span><span class="muted xs">${esc(niceDay(target))}</span></div>
+    <h2 class="ps-title">${title}</h2>
+    <div class="cd">${cdBox(c.d, c.d === 1 ? "día" : "días", "d")}<i>:</i>${cdBox(c.h, "horas", "h")}<i>:</i>${cdBox(c.m, "min", "m")}<i>:</i>${cdBox(c.s, "seg", "s")}</div>
+    <p class="muted small ps-sub">Desde ese lunes, cada semana con menos de ${GOAL} entrenos suma faltas. Lo de ahora es calentamiento: suma entrenos pero no faltas.</p>
+    <div class="ps-h2"><b>La plantilla</b><span class="muted xs">${inside}/${squad.length} ya están dentro</span></div>
+    <div class="squad">${cells}</div>
+    <div class="ps-rules"><span>💪 ${GOAL} por semana</span><span>⚖️ Excusas a juicio</span><span>💀 El Loser paga media cena</span></div>
+    <button class="btn ghost wide sm" data-go="rules">📜 Repasar las normas</button>
+  </div>`;
+}
+
+// Un único reloj para la cuenta atrás (solo trabaja si la tarjeta está en pantalla)
+let cdTimer = null;
+function tickCountdown() {
+  const el = document.querySelector("[data-cd]");
+  if (!el) return;
+  const c = countdownParts(Number(el.dataset.cd));
+  if (c.total <= 0) { clearInterval(cdTimer); cdTimer = null; return renderHome(); }
+  for (const k of ["d", "h", "m", "s"]) {
+    const b = el.querySelector(`[data-cd-${k}]`);
+    const v = String(c[k]).padStart(2, "0");
+    if (b && b.textContent !== v) b.textContent = v;
+  }
+}
+function startCountdown() {
+  if (!document.querySelector("[data-cd]")) return;
+  if (!cdTimer) cdTimer = setInterval(tickCountdown, 1000);
 }
 
 // Días desde el último fichaje (null = nunca ha fichado)
