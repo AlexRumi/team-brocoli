@@ -11,7 +11,7 @@
 /*  - Muestra las notificaciones push y abre la pantalla que indican.  */
 /*  Si cambias la lista de archivos, sube el número de VERSION.        */
 /* ------------------------------------------------------------------ */
-const VERSION = "v3";
+const VERSION = "v4";
 const CACHE = `team-brocoli-${VERSION}`;
 
 // Rutas relativas a donde está este archivo: funcionan en https://usuario.github.io/repo/
@@ -30,6 +30,7 @@ const SHELL = [
   "icon-512.png",
   "icon-maskable.png",
   "apple-touch-icon.png",
+  "badge-96.png",
   "fonts/barlow-condensed-latin-600-normal.woff2",
   "fonts/barlow-condensed-latin-700-normal.woff2",
   "fonts/barlow-condensed-latin-800-normal.woff2",
@@ -102,7 +103,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification(d.title || "Team Brócoli", {
     body: d.body || "",
     icon: "icon-192.png",
-    badge: "icon-192.png",
+    badge: "badge-96.png",       // silueta blanca: Android la usa en la barra de estado
     tag: d.tag || undefined,       // un aviso del mismo tipo sustituye al anterior
     renotify: !!d.tag,
     data: { url: d.url || "./" },

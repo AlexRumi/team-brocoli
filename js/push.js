@@ -108,7 +108,7 @@ export async function testPush() {
   try {
     if (Notification.permission !== "granted") throw new Error("sin permiso");
     const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(no, 1500))]);
-    await reg.showNotification(title, { body, icon: "icon-192.png", badge: "icon-192.png", tag: "test", data: { url: "./?go=home" } });
+    await reg.showNotification(title, { body, icon: "icon-192.png", badge: "badge-96.png", tag: "test", data: { url: "./?go=home" } });
     toast("Aviso enviado: míralo en tus notificaciones", "good");
   } catch {
     toast(`🔔 ${title} — ${body}`, "good");
