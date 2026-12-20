@@ -11,7 +11,7 @@
 /*  - Muestra las notificaciones push y abre la pantalla que indican.  */
 /*  Si cambias la lista de archivos, sube el número de VERSION.        */
 /* ------------------------------------------------------------------ */
-const VERSION = "v2";
+const VERSION = "v3";
 const CACHE = `team-brocoli-${VERSION}`;
 
 // Rutas relativas a donde está este archivo: funcionan en https://usuario.github.io/repo/
@@ -78,7 +78,8 @@ self.addEventListener("fetch", (event) => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     try {
-      const res = await fetch(req);
+      // no-cache: pregunta siempre a GitHub si hay versión nueva (si no la hay, responde al momento)
+      const res = await fetch(req, { cache: "no-cache" });
       if (res.ok && res.type === "basic") cache.put(req, res.clone()).catch(() => {});
       return res;
     } catch (err) {
