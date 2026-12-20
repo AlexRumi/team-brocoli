@@ -7,6 +7,7 @@ import { esc, plural, joinNames, niceDay, shortDay, addMonths, monthShort, today
 import { icon } from "./icons.js";
 import { avatar, medalSvg, barChart } from "./ui.js";
 import { verdict, rankingFor, RANK_FILTERS, medalsFor, monthlyCounts } from "./stats.js";
+import { idleDays, NUDGE_MIN_DAYS, nudgedToday } from "./home.js";
 
 const vhead = (title, ic, back = false, extra = "") => `<header class="vhead">${back ? `<button class="icon-btn" data-back aria-label="Volver">${icon("back")}</button>` : ""}<h1>${ic ? `<span class="h-ic">${ic}</span>` : ""}${title}</h1>${extra}</header>`;
 export { vhead };
@@ -63,6 +64,15 @@ export function rankDelta(name) {
 }
 
 /* ---------------- Perfil personal ---------------- */
+// Botón del toque 🛋️: solo si lleva 3 días o más sin fichar (o nunca ha fichado)
+function nudgeBtn(name) {
+  const idle = idleDays(name);
+  if (idle !== null && idle < NUDGE_MIN_DAYS) return "";
+  const why = idle === null ? "Aún no ha fichado nunca" : `Lleva ${idle} días sin ir`;
+  if (nudgedToday(state.me, name)) return `<div class="nudge-box done"><button class="btn ghost sm" disabled>🛋️ Toque dado hoy</button><span class="muted xs">${why}. Mañana puedes volver a dárselo.</span></div>`;
+  return `<div class="nudge-box"><button class="btn nudge sm" data-nudge="${esc(name)}">🛋️ Dar un toque</button><span class="muted xs">${why}. Saldrá en el chat.</span></div>`;
+}
+
 export function renderProfile() {
   const name = state.profileName || state.me;
   const s = state.stats.byName[name];
@@ -95,7 +105,7 @@ export function renderProfile() {
       <h1 class="prof-name">${esc(name)}</h1>
       <div class="prof-sub"><span class="title-pill ${isLoser ? "red" : isRey ? "gold" : ""}">${esc(s.title)}</span><span class="prof-pos">${s.pos}.º en el ranking</span></div>
       ${s.badges.length ? `<div class="prof-badges">${s.badges.join(" ")}</div>` : ""}
-      ${mine ? `<button class="btn ghost sm" data-edit-avatar>${icon("userpen")} Cambiar avatar</button>` : ""}
+      ${mine ? `<button class="btn ghost sm" data-edit-avatar>${icon("userpen")} Cambiar avatar</button>` : nudgeBtn(name)}
     </div>
     <div class="kpi3">
       <div class="kpi">${icon("dumbbell", "green")}<span>Entrenamientos</span><b>${s.attendance}</b></div>

@@ -42,16 +42,19 @@ export async function ensureSeed(force = false) {
     { id: 4, player: B, body: "¿Alguien va mañana?", url: null, created_at: iso(40), reply_to: null, pinned_at: null, pinned_by: null },
     { id: 5, player: D, body: "Yo voy 🙋", url: null, created_at: iso(30), reply_to: 4, pinned_at: null, pinned_by: null },
     { id: 6, player: E, body: "Foto del gym 📸", url: imgs[1], created_at: iso(10), reply_to: null, pinned_at: null, pinned_by: null },
+    { id: 7, player: C, body: `🛋️ Toque para ${E}: lleva unos días sin pisar el gym. ¡Arriba!`, url: null, created_at: iso(45), reply_to: null, pinned_at: null, pinned_by: null },
   ];
   const reactions = [
     { message_id: 4, player: D, emoji: "👍" }, { message_id: 4, player: E, emoji: "👍" },
     { message_id: 6, player: B, emoji: "🔥" }, { message_id: 2, player: D, emoji: "😂" },
   ];
   const plans = [
-    { player: B, day: addDays(today, 1), created_at: iso(60), cancelled_at: null },
-    { player: D, day: addDays(today, 1), created_at: iso(30), cancelled_at: null },
-    { player: E, day: today, created_at: iso(300), cancelled_at: iso(120) },
+    { player: B, day: addDays(today, 1), at_time: "19:00", created_at: iso(60), cancelled_at: null },
+    { player: D, day: addDays(today, 1), at_time: "19:00", created_at: iso(30), cancelled_at: null },
+    { player: C, day: addDays(today, 1), at_time: "08:00", created_at: iso(20), cancelled_at: null },
+    { player: E, day: today, at_time: "20:00", created_at: iso(300), cancelled_at: iso(120) },
   ];
+  const nudges = [{ from_player: C, to_player: E, day: today, created_at: iso(45) }];
   const excuses = [{ id: "e1", player: E, day: addDays(today, -1), reason: "Me dolía la rodilla de tanto sofá", created_at: iso(130), appeal: null, appeal_at: null, votes: [{ voter: B, round: 1, accept: false }] }];
   const mon = mondayOf(today);
   const challenges = [
@@ -60,6 +63,6 @@ export async function ensureSeed(force = false) {
   ];
   const pins = {};
   for (const p of players) pins[p] = await sha256(p + ":1234");
-  const db = { pins, sessions: {}, avatars: {}, checkins, plans, excuses, kudos, messages, reactions, challenges };
+  const db = { pins, sessions: {}, avatars: {}, checkins, plans, nudges, excuses, kudos, messages, reactions, challenges };
   try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {}
 }

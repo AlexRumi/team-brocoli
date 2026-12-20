@@ -89,18 +89,21 @@ export async function makeSupabaseBackend() {
       try { await rpc("logout_session", { p_name: name, p_token: token, p_all: all }); } catch {}
     },
     async loadAll() {
-      const [checkins, plans, excuses, votes, kudos, challenges, chat] = await Promise.all([
+      const [checkins, plans, excuses, votes, kudos, challenges, chat, nudges] = await Promise.all([
         selectAll("checkins", "id,player,day,photo_path,created_at", "created_at"),
-        selectAll("plans", "player,day,created_at,cancelled_at"),
+        // at_time llega con migracion-v4; si aún no está, se cargan los planes sin hora
+        selectAll("plans", "player,day,created_at,cancelled_at,at_time").catch(() => selectAll("plans", "player,day,created_at,cancelled_at")),
         selectAll("excuses", "id,player,day,reason,created_at,appeal,appeal_at"),
         selectAll("excuse_votes", "excuse_id,voter,round,accept"),
         selectAll("kudos", "checkin_id,player"),
         v2 ? selectAll("challenges", "id,title,kind,target,week_start,created_by,created_at").catch(() => []) : [],
         loadMessages(),
+        selectAll("nudges", "from_player,to_player,day,created_at").catch(() => []),
       ]);
       return {
         checkins: checkins.map((r) => ({ ...r, url: pub(r.photo_path) })),
         plans,
+        nudges,
         excuses: excuses.map((e) => ({ ...e, votes: votes.filter((v) => v.excuse_id === e.id) })),
         kudos,
         challenges,
@@ -126,7 +129,22 @@ export async function makeSupabaseBackend() {
     },
     pinMessage: (name, tok, id, on) => rpc("pin_message", { p_name: name, p_pin: tok, p_id: id, p_on: on }),
     reactMessage: (name, tok, id, emoji, on) => rpc("react_message", { p_name: name, p_pin: tok, p_id: id, p_emoji: emoji, p_on: on }),
-    setPlan: (name, tok, day, going) => rpc("set_plan", { p_name: name, p_pin: tok, p_day: day, p_going: going }),
+    async setPlan(name, tok, day, going, time = null) {
+      const args = { p_name: name, p_pin: tok, p_day: day, p_going: going };
+      if (time) args.p_time = time; // sin hora funciona también con la versión anterior del SQL
+      try { await rpc("set_plan", args); }
+      catch (err) {
+        if (time && /set_plan|function|schema cache/i.test(err.message || "")) throw new Error("Falta ejecutar migracion-v4-hora-y-toques.sql en Supabase");
+        throw err;
+      }
+    },
+    async sendNudge(name, tok, to) {
+      try { await rpc("send_nudge", { p_name: name, p_pin: tok, p_to: to }); }
+      catch (err) {
+        if (/send_nudge|schema cache|Could not find the function/i.test(err.message || "")) throw new Error("Falta ejecutar migracion-v4-hora-y-toques.sql en Supabase");
+        throw err;
+      }
+    },
     addExcuse: (name, tok, day, reason) => rpc("add_excuse", { p_name: name, p_pin: tok, p_day: day, p_reason: reason }),
     deleteExcuse: (name, tok, id) => rpc("delete_excuse", { p_name: name, p_pin: tok, p_id: id }),
     voteExcuse: (name, tok, id, accept) => rpc("vote_excuse", { p_name: name, p_pin: tok, p_id: id, p_accept: accept }),
@@ -164,7 +182,7 @@ export async function makeSupabaseBackend() {
 // Imita en el móvil las mismas reglas que aplica la base de datos real
 export function makeDemoBackend() {
   const KEY = "brocoli-demo";
-  const empty = { pins: {}, sessions: {}, avatars: {}, styles: {}, checkins: [], plans: [], excuses: [], kudos: [], messages: [], reactions: [], challenges: [] };
+  const empty = { pins: {}, sessions: {}, avatars: {}, styles: {}, checkins: [], plans: [], nudges: [], excuses: [], kudos: [], messages: [], reactions: [], challenges: [] };
   const load = () => ({ ...empty, ...JSON.parse(localStorage.getItem(KEY) || "{}") });
   const save = (db) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { throw new Error("El móvil se ha quedado sin espacio para la demo"); } };
   const auth = async (name, tok) => {
@@ -204,7 +222,7 @@ export function makeDemoBackend() {
       const db = load();
       return {
         checkins: db.checkins.slice().sort((a, b) => b.created_at.localeCompare(a.created_at)),
-        plans: db.plans, excuses: db.excuses.map((e) => ({ votes: [], ...e })), kudos: db.kudos, challenges: db.challenges,
+        plans: db.plans, nudges: db.nudges || [], excuses: db.excuses.map((e) => ({ votes: [], ...e })), kudos: db.kudos, challenges: db.challenges,
         ...chat(db),
       };
     },
@@ -243,18 +261,33 @@ export function makeDemoBackend() {
       if (on) db.reactions.push({ message_id: id, player: name, emoji });
       save(db);
     },
-    async setPlan(name, tok, day, going) {
+    async setPlan(name, tok, day, going, time = null) {
       const db = await auth(name, tok);
       const today = todayStr();
       if (day !== today && day !== addDays(today, 1)) throw new Error("Solo puedes apuntarte para hoy o mañana");
+      if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error("Hora no válida");
       const pl = db.plans.find((p) => p.player === name && p.day === day);
       if (going) {
-        if (!pl) db.plans.push({ player: name, day, created_at: new Date().toISOString(), cancelled_at: null });
-        else pl.cancelled_at = null;
+        if (!pl) db.plans.push({ player: name, day, at_time: time || null, created_at: new Date().toISOString(), cancelled_at: null });
+        else { pl.cancelled_at = null; pl.at_time = time || null; }
       } else if (pl && !pl.cancelled_at) {
         if (day > today || Date.now() - new Date(pl.created_at) < 10 * 60000) db.plans = db.plans.filter((p) => p !== pl);
         else pl.cancelled_at = new Date().toISOString();
       }
+      save(db);
+    },
+    async sendNudge(name, tok, to) {
+      const db = await auth(name, tok);
+      const today = todayStr();
+      if (!to || to === name) throw new Error("No puedes darte un toque a ti mismo");
+      const last = db.checkins.filter((c) => c.player === to).map((c) => c.day).sort().pop();
+      const idle = last ? Math.round((new Date(today) - new Date(last)) / 86400000) : null;
+      if (idle !== null && idle < 3) throw new Error(`${to} fichó hace poco: solo se puede dar un toque a quien lleva 3 días sin ir`);
+      db.nudges = db.nudges || [];
+      if (db.nudges.some((n) => n.from_player === name && n.to_player === to && n.day === today)) throw new Error(`Ya le has dado un toque hoy a ${to}`);
+      db.nudges.push({ from_player: name, to_player: to, day: today, created_at: new Date().toISOString() });
+      const body = `🛋️ Toque para ${to}: ` + (idle === null ? "todavía no ha fichado nunca. ¡Arriba!" : `lleva ${idle} días sin pisar el gym. ¡Arriba!`);
+      db.messages.push({ id: Date.now(), player: name, body, url: null, created_at: new Date().toISOString(), reply_to: null, pinned_at: null, pinned_by: null });
       save(db);
     },
     async addExcuse(name, tok, day, reason) {

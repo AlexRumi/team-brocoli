@@ -21,6 +21,7 @@ export const state = {
   players: [],          // [{name, has_pin, avatar}]
   checkins: [],         // [{id, player, day, url, photo_path, created_at}]
   plans: [],
+  nudges: [],
   excuses: [],
   reactions: [],
   kudos: [],

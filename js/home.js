@@ -132,7 +132,7 @@ export function renderHome() {
     </button>
     <button class="link-btn" data-excuse>${icon("note")} Justificar una falta</button>`;
 
-  html(header + hello + newsAndAlerts(today) + nudge(me, today, left) + statsDuo + cta + weekCard + dinnerCard(stats, byName, loserWho, today)
+  html(header + hello + newsAndAlerts(today) + nudgesReceived(today) + nudge(me, today, left) + statsDuo + cta + weekCard + dinnerCard(stats, byName, loserWho, today)
     + plansCard(today) + challengeCard() + activityCard() + groupWeekCard() + nextMedalsCard(), $("#view-home"));
 }
 
@@ -187,6 +187,34 @@ function dinnerCard(stats, byName, loserWho, today) {
       <div class="dinner"><span>🍽️ Cena</span><b>${tie && loserWho.length > 2 ? "Toda" : "½"}</b><small>${finished ? (tie ? "cada uno" : "a pagar") : "si acabara hoy"}</small></div></button>`;
 }
 
+// Días desde el último fichaje (null = nunca ha fichado)
+export function idleDays(name, today = todayStr()) {
+  let last = null;
+  for (const c of state.checkins) if (c.player === name && (!last || c.day > last)) last = c.day;
+  return last ? daysBetween(last, today) : null;
+}
+export const NUDGE_MIN_DAYS = 3;
+export const canNudge = (name) => { const d = idleDays(name); return d === null || d >= NUDGE_MIN_DAYS; };
+export const nudgedToday = (from, to) => (state.nudges || []).some((n) => n.from_player === from && n.to_player === to && n.day === todayStr());
+
+// Aviso en Inicio cuando alguien te ha dado un toque hoy
+function nudgesReceived(today) {
+  const from = [...new Set((state.nudges || []).filter((n) => n.to_player === state.me && n.day === today).map((n) => n.from_player))];
+  if (!from.length) return "";
+  const me = state.stats.byName[state.me];
+  const going = state.plans.some((p) => p.player === state.me && p.day === today && !p.cancelled_at);
+  const idle = idleDays(state.me, today);
+  const txt = me?.didToday ? "Ya has fichado hoy: toque devuelto con creces 😎"
+    : idle === null ? "Todavía no has fichado ni una vez. El sofá te echa de menos… y ellos no."
+    : `Llevas ${idle} ${idle === 1 ? "día" : "días"} sin pisar el gym. Ellos lo han notado.`;
+  const btn = me?.didToday || going ? "" : `<button class="btn primary sm" data-plan-open="${today}">🙋 Me apunto hoy</button>`;
+  return `<div class="card nudge-in"><div class="ni-ic">🛋️</div><div class="ni-tx">
+    <b>${esc(joinNames(from))} ${from.length === 1 ? "te ha" : "te han"} dado un toque</b>
+    <span class="muted small">${esc(txt)}</span>${btn}</div></div>`;
+}
+
+const byTime = (a, b) => (a.at_time || "99") .localeCompare(b.at_time || "99");
+
 function plansCard(today) {
   const tomorrow = addDays(today, 1);
   const { byName } = state.stats;
@@ -197,19 +225,26 @@ function plansCard(today) {
     const going = list.filter((p) => !p.cancelled_at);
     const mine = going.find((p) => p.player === state.me);
     const meDone = byName[state.me]?.days.has(day);
-    const rows = list.slice().sort((a, b) => !!a.cancelled_at - !!b.cancelled_at || a.created_at.localeCompare(b.created_at)).map((p) => {
+    const rows = list.slice().sort((a, b) => !!a.cancelled_at - !!b.cancelled_at || byTime(a, b) || a.created_at.localeCompare(b.created_at)).map((p) => {
       const done = byName[p.player]?.days.has(day);
       const cls = done ? "done" : p.cancelled_at ? "cancel" : "";
-      return `<div class="pt-p ${cls}" data-profile="${esc(p.player)}">${avatar(p.player, 22)}<span>${esc(p.player === state.me ? "Tú" : p.player)}</span><em>${done ? "✅" : p.cancelled_at ? "👻" : ""}</em></div>`;
+      const time = p.at_time && !p.cancelled_at ? `<time>${esc(p.at_time)}</time>` : "";
+      return `<div class="pt-p ${cls}" data-profile="${esc(p.player)}">${avatar(p.player, 22)}<span class="pn">${esc(p.player === state.me ? "Tú" : p.player)}</span>${time}<em>${done ? "✅" : p.cancelled_at ? "👻" : ""}</em></div>`;
     }).join("");
+    // la hora con más gente (para "Me uno")
+    const counts = {};
+    for (const p of going) if (p.at_time && p.player !== state.me) counts[p.at_time] = (counts[p.at_time] || 0) + 1;
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
     const stack = going.slice(0, 4).map((p) => avatar(p.player, 28)).join("");
     const count = going.length
       ? `<div class="pt-stack">${stack}</div><div class="pt-n"><b>${going.length}</b> ${going.length === 1 ? "va" : "van"}</div>`
       : `<div class="pt-n">Nadie apuntado.<br>¿Abres tú? 👀</div>`;
     let btn;
     if (meDone) btn = `<button class="go-btn fichado" disabled>✅ Fichado</button>`;
-    else if (mine) btn = `<button class="go-btn on" data-plan="${day}" data-going="0" aria-pressed="true"><span>✅ Voy</span><small>Toca para bajarte</small></button>`;
-    else btn = `<button class="go-btn" data-plan="${day}" data-going="1" aria-pressed="false"><span class="gb-e">🙋</span>Me apunto</button>`;
+    else if (mine) btn = `<button class="go-btn on" data-plan-open="${day}" aria-pressed="true"><span>✅ Voy${mine.at_time ? ` · ${esc(mine.at_time)}` : ""}</span><small>Cambiar hora o bajarte</small></button>`;
+    else if (top) btn = `<button class="go-btn join" data-plan-set="${day}" data-time="${top[0]}"><span class="gb-e">🤝</span><span class="gb-t">Me uno<small>a las ${top[0]}</small></span></button>
+      <button class="link-btn pt-other" data-plan-open="${day}">Otra hora</button>`;
+    else btn = `<button class="go-btn" data-plan-open="${day}" aria-pressed="false"><span class="gb-e">🙋</span>Me apunto</button>`;
     return `<div class="pt ${mine || meDone ? "in" : ""}" data-pt="${day}">
       <div class="pt-h"><span class="pt-day">${label}</span><span class="pt-date">${esc(shortDay(day))}</span></div>
       <div class="pt-count">${count}</div>
@@ -219,6 +254,33 @@ function plansCard(today) {
   return `<div class="card plans"><div class="card-h"><h2>¿Quién va?</h2><span class="muted xs">👻 = se rajó el mismo día</span></div>
     <div class="plan-grid">${tile(today)}${tile(tomorrow)}</div>
     <p class="muted xs plans-foot">Tienes 10 minutos para deshacer un error al desapuntarte.</p></div>`;
+}
+
+// Hoja para elegir hora, unirse a alguien o bajarse
+export function openPlanSheet(day) {
+  const today = todayStr();
+  const isToday = day === today;
+  const going = state.plans.filter((p) => p.day === day && !p.cancelled_at);
+  const mine = going.find((p) => p.player === state.me);
+  const groups = {};
+  for (const p of going) if (p.at_time && p.player !== state.me) (groups[p.at_time] ||= []).push(p.player);
+  const joins = Object.entries(groups).sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([t, ps]) => `<button class="join-chip ${mine?.at_time === t ? "sel" : ""}" data-plan-set="${day}" data-time="${t}">
+      <span class="jc-av">${ps.slice(0, 3).map((n) => avatar(n, 26)).join("")}</span><span class="jc-tx"><b>${t}</b><small>con ${esc(joinNames(ps))}</small></span><span class="jc-go">Me uno</span></button>`).join("");
+  const nowH = hourMadrid();
+  const hours = [];
+  for (let h = 6; h <= 22; h++) if (!isToday || h > nowH) hours.push(`${String(h).padStart(2, "0")}:00`);
+  const chips = hours.map((t) => `<button class="hour-chip ${mine?.at_time === t ? "sel" : ""}" data-plan-set="${day}" data-time="${t}">${t}</button>`).join("");
+  openSheet(`<h2 class="sheet-title">${isToday ? "Hoy" : "Mañana"} · ${esc(shortDay(day))}</h2>
+    <p class="muted small">${mine ? "Cambia tu hora o bájate del plan." : "¿A qué hora vas? Así los demás se pueden unir."}</p>
+    ${joins ? `<h3 class="ps-h">🤝 Únete a alguien</h3><div class="join-list">${joins}</div>` : ""}
+    <h3 class="ps-h">🕐 Elige hora</h3>
+    ${chips ? `<div class="hour-grid">${chips}</div>` : `<p class="muted small">Ya es tarde para elegir hora, pero puedes apuntarte sin hora.</p>`}
+    <div class="ps-other"><input type="time" id="planTime" step="900" value="${esc(mine?.at_time || "")}" aria-label="Otra hora"><button class="btn ghost sm" data-plan-custom="${day}">Esta hora</button></div>
+    <button class="btn ${mine ? "ghost" : "primary"} wide" data-plan-set="${day}" data-time="">${mine && !mine.at_time ? "✅ " : ""}Voy, sin hora fija</button>
+    ${mine ? `<button class="btn danger wide" style="margin-top:8px" data-plan-leave="${day}">👻 Me bajo del plan</button>
+      <p class="muted xs center" style="margin-top:6px">${isToday ? "Si te bajas hoy después de 10 minutos, cuenta como rajada." : "Bajarse de mañana no cuenta como rajada."}</p>` : ""}
+    <button class="btn ghost wide" style="margin-top:8px" data-close-sheet>Cancelar</button>`, "tall");
 }
 
 function challengeCard() {
@@ -364,15 +426,23 @@ export async function submitExcuse(e) {
 }
 
 export async function onPlanClick(b) {
-  const day = b.dataset.plan, going = b.dataset.going === "1";
+  const day = b.dataset.planSet || b.dataset.planLeave || b.dataset.planCustom;
+  const going = !b.dataset.planLeave;
+  let time = b.dataset.time || null;
+  if (b.dataset.planCustom) {
+    time = $("#planTime")?.value || "";
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return toast("Elige una hora primero");
+  }
+  const wasIn = state.plans.some((p) => p.player === state.me && p.day === day && !p.cancelled_at);
   b.disabled = true;
   vibrate(going ? [12, 40, 18] : 10);
   try {
-    await state.backend.setPlan(state.me, state.token, day, going);
+    await state.backend.setPlan(state.me, state.token, day, going, time);
+    closeSheet();
     await app.refresh();
-    const nb = document.querySelector(`.go-btn[data-plan="${day}"]`);
+    const nb = document.querySelector(`[data-pt="${day}"] .go-btn`);
     nb?.classList.add("pop");
-    if (going) {
+    if (going && !wasIn) {
       const t = document.querySelector(`[data-pt="${day}"]`);
       if (t && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
         const fx = document.createElement("div");
@@ -381,8 +451,24 @@ export async function onPlanClick(b) {
         t.appendChild(fx);
         setTimeout(() => fx.remove(), 1200);
       }
-      toast("Apuntado. Ahora no te rajes 👀");
-    }
+      toast(time ? `Apuntado a las ${time}. Ahora no te rajes 👀` : "Apuntado. Ahora no te rajes 👀");
+    } else if (going) toast(time ? `Hora cambiada: ${time}` : "Ahora vas sin hora fija");
+    else toast("Te has bajado del plan 👻");
+  } catch (err) {
+    app.fail(err);
+    b.disabled = false;
+  }
+}
+
+// Toque 🛋️ desde el perfil de otro
+export async function onNudge(b) {
+  const to = b.dataset.nudge;
+  b.disabled = true;
+  vibrate([20, 60, 20]);
+  try {
+    await state.backend.sendNudge(state.me, state.token, to);
+    await app.refresh();
+    toast(`Toque enviado a ${to} 🛋️ Sale en el chat`, "good");
   } catch (err) {
     app.fail(err);
     b.disabled = false;
