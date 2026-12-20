@@ -71,7 +71,7 @@ export async function makeSupabaseBackend() {
     async players() {
       const rows = await rpc("player_status");
       v2 = rows.length ? "avatar_path" in rows[0] : v2;
-      return rows.map((p) => ({ name: p.name, has_pin: p.has_pin, avatar: pub(p.avatar_path) }));
+      return rows.map((p) => ({ name: p.name, has_pin: p.has_pin, avatar: pub(p.avatar_path), emoji: p.avatar_emoji || null, color: p.avatar_color || null }));
     },
     // -> {status, token, legacy}
     async login(name, pin) {
@@ -139,6 +139,16 @@ export async function makeSupabaseBackend() {
         if (old) await removeQuiet([old]);
       } catch (err) { if (path) await removeQuiet([path]); throw err; }
     },
+    // Avatar con emoji: guarda emoji y color y quita la foto si la había
+    async setAvatarStyle(name, tok, emoji, color) {
+      let old;
+      try { old = await rpc("set_avatar_style", { p_name: name, p_pin: tok, p_emoji: emoji, p_color: color }); }
+      catch (err) {
+        if (/set_avatar_style|function|schema cache/i.test(err.message || "")) throw new Error("Falta ejecutar migracion-v3-avatares.sql en Supabase");
+        throw err;
+      }
+      if (old) await removeQuiet([old]);
+    },
     createChallenge: (name, tok, c) => rpc("create_challenge", { p_name: name, p_pin: tok, p_title: c.title, p_kind: c.kind, p_target: c.target, p_week: c.week }),
     deleteChallenge: (name, tok, id) => rpc("delete_challenge", { p_name: name, p_pin: tok, p_id: id }),
     async cleanupOrphans() {
@@ -154,7 +164,7 @@ export async function makeSupabaseBackend() {
 // Imita en el móvil las mismas reglas que aplica la base de datos real
 export function makeDemoBackend() {
   const KEY = "brocoli-demo";
-  const empty = { pins: {}, sessions: {}, avatars: {}, checkins: [], plans: [], excuses: [], kudos: [], messages: [], reactions: [], challenges: [] };
+  const empty = { pins: {}, sessions: {}, avatars: {}, styles: {}, checkins: [], plans: [], excuses: [], kudos: [], messages: [], reactions: [], challenges: [] };
   const load = () => ({ ...empty, ...JSON.parse(localStorage.getItem(KEY) || "{}") });
   const save = (db) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { throw new Error("El móvil se ha quedado sin espacio para la demo"); } };
   const auth = async (name, tok) => {
@@ -170,7 +180,7 @@ export function makeDemoBackend() {
 
   return {
     v2: true,
-    async players() { const db = load(); return CONFIG.PLAYERS.map((name) => ({ name, has_pin: !!db.pins[name], avatar: db.avatars[name] || null })); },
+    async players() { const db = load(); return CONFIG.PLAYERS.map((name) => ({ name, has_pin: !!db.pins[name], avatar: db.avatars[name] || null, emoji: db.styles?.[name]?.emoji || null, color: db.styles?.[name]?.color || null })); },
     async login(name, pin) {
       if (!/^[0-9]{4}$/.test(pin)) return { status: "bad_pin" };
       const db = load();
@@ -297,6 +307,13 @@ export function makeDemoBackend() {
     async setAvatar(name, tok, blob) {
       const db = await auth(name, tok);
       if (blob) db.avatars[name] = await blobToDataURL(blob); else delete db.avatars[name];
+      save(db);
+    },
+    async setAvatarStyle(name, tok, emoji, color) {
+      const db = await auth(name, tok);
+      db.styles = db.styles || {};
+      db.styles[name] = { emoji, color };
+      delete db.avatars[name];
       save(db);
     },
     async createChallenge(name, tok, c) {

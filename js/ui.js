@@ -2,21 +2,40 @@
 /*  Componentes visuales reutilizables: avatares, medallas, gráficos,   */
 /*  hojas inferiores, celebraciones y la mascota.                       */
 /* ------------------------------------------------------------------ */
-import { state, avatarOf, playerIndex } from "./state.js";
+import { state, avatarOf, styleOf, playerIndex } from "./state.js";
 import { $, esc, vibrate } from "./util.js";
 
-// Colores fijos por jugador (se usan solo cuando no hay foto de perfil)
-const AV_COLORS = ["#7dc242", "#f5c542", "#4fb3d9", "#e5735b", "#b38cf0", "#56c9a0", "#e0a458", "#7f9cf5"];
+// Colores de fondo del avatar (el jugador puede elegir otro en su perfil)
+export const AV_COLORS = ["#7dc242", "#f5c542", "#4fb3d9", "#e5735b", "#b38cf0", "#56c9a0", "#e0a458", "#7f9cf5", "#f27fb2", "#9aa5b1"];
+// Emoji de serie de cada brócoli hasta que elija el suyo
+export const DEFAULT_EMOJIS = ["🦍", "🐻", "🦁", "🐺", "🐗", "🦬", "🐂", "🦏"];
+// Emojis para elegir en el perfil
+export const EMOJI_SETS = [
+  { name: "Bestias", list: ["🦍", "🐻", "🦁", "🐺", "🐗", "🦬", "🐂", "🦏", "🐯", "🦈", "🐊", "🦅", "🐲", "🦖", "🐙", "🦧"] },
+  { name: "Gym", list: ["💪", "🏋️", "🔥", "⚡", "🏆", "👑", "🥇", "🚀", "💯", "🎯", "🥊", "🏃", "🚴", "🧗", "⛹️", "🤸"] },
+  { name: "Brócoli y comida", list: ["🥦", "🥑", "🥩", "🍗", "🍳", "🥚", "🍌", "🥜", "🍕", "🍔", "🌮", "🍩", "🍺", "🧃", "☕", "🌶️"] },
+  { name: "Caras", list: ["😎", "🤠", "🥸", "🤓", "😤", "🤬", "😈", "👹", "💀", "👻", "🤡", "🤖", "👽", "🦸", "🥷", "🧌"] },
+];
+export const defaultEmoji = (name) => DEFAULT_EMOJIS[playerIndex(name) % DEFAULT_EMOJIS.length];
+export const defaultColor = (name) => AV_COLORS[playerIndex(name) % AV_COLORS.length];
+export const avatarLook = (name) => {
+  const st = styleOf(name);
+  return { emoji: st.emoji || defaultEmoji(name), color: /^#[0-9a-f]{6}$/i.test(st.color || "") ? st.color : defaultColor(name) };
+};
 
 export function avatar(name, size = 40, cls = "") {
   const url = avatarOf(name);
   const st = state.stats?.byName?.[name];
   const ring = st && state.stats.reyWho.includes(name) ? "gold" : st && state.stats.loserWho.includes(name) ? "red" : "";
-  const style = `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.42)}px`;
+  const style = `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.56)}px`;
   if (url) return `<span class="av ${ring} ${cls}" style="${style}"><img src="${esc(url)}" alt="" loading="lazy"></span>`;
-  const c = AV_COLORS[playerIndex(name) % AV_COLORS.length];
-  return `<span class="av ${ring} ${cls}" style="${style};--avc:${c}"><b>${esc((name || "?").charAt(0).toUpperCase())}</b></span>`;
+  const { emoji, color } = avatarLook(name);
+  return `<span class="av emo ${ring} ${cls}" style="${style};--avc:${color}" role="img" aria-label="${esc(name || "")}"><i>${esc(emoji)}</i></span>`;
 }
+
+// Avatar suelto (para el editor): emoji y color dados
+export const avatarPreview = (emoji, color, size = 96) =>
+  `<span class="av emo" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.56)}px;--avc:${color}"><i>${emoji}</i></span>`;
 
 // Mascota del Team Brócoli (logo del grupo, sin texto)
 export const mascot = (size = 44) => `<img class="mascot" src="mascot.webp" alt="" aria-hidden="true" height="${size}" style="height:${size}px;width:auto">`;

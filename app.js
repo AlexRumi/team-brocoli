@@ -16,7 +16,7 @@ import { renderChat, onChatClick, sendChat, onChatPhoto, clearChatPhoto, refresh
 import { renderGallery, openLightbox, openPhotoUrl, closeLightbox, lbStep, toggleKudos, deleteFromLightbox, bindSwipe } from "./js/gallery.js";
 import {
   renderMore, renderAchievements, openMedal, renderStats, renderChallenges, openNewChallenge, onChallengeKind, applyTemplate, submitChallenge,
-  deleteChallenge, renderHeatmap, openWrapped, wrStep, closeWrapped, renderRules, renderSettings, copyLink, downloadReminder, onAvatarChosen,
+  deleteChallenge, renderHeatmap, openWrapped, wrStep, closeWrapped, renderRules, renderSettings, copyLink, downloadReminder, onAvatarChosen, openAvatarEditor, avatarEditorPick, saveAvatarStyle,
 } from "./js/more.js";
 
 /* ------------------------------------------------------------------ */
@@ -259,7 +259,11 @@ async function onClick(e) {
     return openLightbox(b.dataset.photoId, list);
   }
   if ((b = q("[data-profile]"))) return openProfile(b.dataset.profile);
-  if ((b = q("[data-edit-avatar]"))) return pickFile((f) => onAvatarChosen(f));
+  if ((b = q("[data-edit-avatar]"))) return openAvatarEditor();
+  if ((b = q("[data-ae-emoji]"))) return avatarEditorPick("emoji", b.dataset.aeEmoji);
+  if ((b = q("[data-ae-color]"))) return avatarEditorPick("color", b.dataset.aeColor);
+  if ((b = q("[data-ae-save]"))) return saveAvatarStyle(b);
+  if ((b = q("[data-ae-photo]"))) return pickFile((f) => onAvatarChosen(f));
   if ((b = q("[data-avatar-remove]"))) return onAvatarChosen(null, true);
   if ((b = q("[data-go]"))) { closeSheet(); return go(b.dataset.go); }
   if ((b = q("[data-filter]"))) { state.galleryFilter = b.dataset.filter; return renderGallery(); }

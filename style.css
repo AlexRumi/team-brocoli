@@ -146,6 +146,10 @@ input[type="date"], input[type="time"] { color-scheme: dark; min-height: 46px; }
   box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--line); position: relative; }
 .av img { width: 100%; height: 100%; object-fit: cover; }
 .av b { font-family: var(--display); font-weight: 800; color: #0d0d0d; }
+.av.emo { background: var(--avc, #444);
+  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--avc) 62%, #2a2a2a) 0%, color-mix(in srgb, var(--avc) 26%, #0c0d0c) 100%); }
+.av.emo i { font-style: normal; line-height: 1; display: block; transform: translateY(.04em);
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .35)); }
 .av.gold { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--gold); }
 .av.red { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--red); }
 .chip .av, .pp .av, .chp .av { box-shadow: none; }
@@ -692,3 +696,79 @@ i.j { background: var(--gold); opacity: .8; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+
+/* ---------------- Editor de avatar (emoji + color) ---------------- */
+.av-edit { text-align: center; }
+.av-edit .ae-prev { display: grid; place-items: center; margin: 4px auto 6px; }
+.av-edit .ae-prev .av { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--green); animation: aePop .35s var(--ease); }
+@keyframes aePop { from { transform: scale(.82); } to { transform: none; } }
+.ae-sets { max-height: 38vh; overflow-y: auto; margin: 10px -4px 6px; padding: 0 4px; text-align: left; overscroll-behavior: contain; }
+.ae-set h3 { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 12px 2px 6px; font-family: inherit; }
+.ae-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.ae-grid button { aspect-ratio: 1; border: 0; border-radius: 12px; background: var(--surface-3); font-size: 1.45rem; cursor: pointer;
+  display: grid; place-items: center; padding: 0; transition: transform .15s var(--ease), background .15s; }
+.ae-grid button:active { transform: scale(.88); }
+.ae-grid button.sel { background: var(--green-soft); box-shadow: inset 0 0 0 2px var(--green); }
+.ae-colors { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 12px 0 14px; }
+.ae-colors button { width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--c); cursor: pointer; padding: 0;
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px transparent; transition: transform .15s var(--ease); }
+.ae-colors button.sel { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--text); transform: scale(1.08); }
+.ae-photo { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
+.ae-photo .btn { flex: 1; }
+
+/* ---------------- ¿Quién va? (Hoy / Mañana) ---------------- */
+.plans .card-h { margin-bottom: 4px; }
+.plan-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.pt { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 16px;
+  background: var(--surface-2); border: 1px solid var(--line); min-height: 196px; transition: border-color .25s, box-shadow .25s, background .25s; overflow: hidden; }
+.pt.in { border-color: rgba(139, 211, 70, .55); background: linear-gradient(180deg, rgba(139, 211, 70, .14), rgba(139, 211, 70, .03) 70%), var(--surface-2);
+  box-shadow: 0 0 0 1px rgba(139, 211, 70, .18), 0 10px 26px -14px rgba(139, 211, 70, .55); }
+.pt-h { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.pt-day { font-family: var(--display); font-weight: 800; font-size: 1.55rem; line-height: 1; letter-spacing: .02em; text-transform: uppercase; }
+.pt-date { font-size: .78rem; color: var(--muted); white-space: nowrap; }
+.pt-count { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.pt-stack { display: flex; }
+.pt-stack .av { margin-left: -8px; box-shadow: 0 0 0 2px var(--surface-2); }
+.pt.in .pt-stack .av { box-shadow: 0 0 0 2px #1d2a17; }
+.pt-stack .av:first-child { margin-left: 0; }
+.pt-n { font-size: .8rem; color: var(--muted); line-height: 1.15; }
+.pt-n b { color: var(--text); font-size: 1rem; font-family: var(--display); font-weight: 800; }
+.pt-list { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.pt-p { display: flex; align-items: center; gap: 6px; font-size: .82rem; font-weight: 600; min-width: 0; }
+.pt-p span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pt-p em { font-style: normal; margin-left: auto; font-size: .8rem; }
+.pt-p.done span { color: var(--green); }
+.pt-p.cancel { opacity: .6; } .pt-p.cancel span { text-decoration: line-through; color: #ffb3ab; }
+.pt-empty { font-size: .8rem; color: var(--muted); }
+.go-btn { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; padding: 8px 10px;
+  border-radius: 14px; border: 2px dashed rgba(139, 211, 70, .55); background: rgba(139, 211, 70, .06); color: var(--green); cursor: pointer;
+  font-family: var(--display); font-weight: 800; font-size: 1.15rem; letter-spacing: .04em; text-transform: uppercase;
+  transition: transform .15s var(--ease), background .2s, color .2s, border-color .2s; -webkit-user-select: none; user-select: none; }
+.go-btn .gb-e { font-size: 1.3rem; display: inline-block; }
+.go-btn:not(.on):not(:disabled) .gb-e { animation: wave 2.4s ease-in-out infinite; transform-origin: 70% 80%; }
+@keyframes wave { 0%, 60%, 100% { transform: rotate(0); } 70% { transform: rotate(-14deg); } 80% { transform: rotate(10deg); } 90% { transform: rotate(-6deg); } }
+.go-btn:active { transform: scale(.95); }
+.go-btn.on { border: 2px solid transparent; background: linear-gradient(180deg, #a2e35f, var(--green-2)); color: var(--green-ink);
+  box-shadow: 0 6px 18px -8px rgba(139, 211, 70, .9), inset 0 1px 0 rgba(255, 255, 255, .35); flex-direction: column; gap: 0; }
+.go-btn.on small { font-family: Inter, system-ui, sans-serif; font-weight: 600; font-size: .66rem; letter-spacing: 0; text-transform: none; opacity: .75; }
+.go-btn.fichado { border: 2px solid rgba(139, 211, 70, .35); background: var(--green-soft); color: var(--green); cursor: default; }
+.go-btn:disabled { opacity: .7; }
+.go-btn.pop { animation: goPop .45s var(--ease); }
+@keyframes goPop { 0% { transform: scale(.9); } 45% { transform: scale(1.06); } 100% { transform: none; } }
+.pt .burst { position: absolute; inset: 0; pointer-events: none; }
+.pt .burst i { position: absolute; left: 50%; bottom: 34px; font-style: normal; font-size: 1.1rem; animation: burst .9s ease-out forwards; }
+@keyframes burst { from { opacity: 1; transform: translate(-50%, 0) scale(.6); } to { opacity: 0; transform: translate(calc(-50% + var(--dx)), -110px) scale(1.15) rotate(var(--rot)); } }
+.plans-foot { margin: 10px 2px 0; }
+@media (max-width: 350px) { .plan-grid { grid-template-columns: 1fr; } .pt { min-height: 0; } }
+@media (prefers-reduced-motion: reduce) { .go-btn .gb-e, .go-btn.pop, .pt .burst i, .av-edit .ae-prev .av { animation: none !important; } }
+
+.prof-av[data-edit-avatar] { cursor: pointer; }
+.prof-edit { position: absolute; right: 2px; bottom: 2px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--surface-3); border: 2px solid var(--bg); font-size: .95rem; }
+.go-btn { white-space: nowrap; font-size: 1.08rem; gap: 6px; }
+.go-btn .gb-e { font-size: 1.2rem; }
+.pt-p .av, .pt-p .av.gold, .pt-p .av.red { box-shadow: none; }
+.pt-stack .av.gold, .pt-stack .av.red { box-shadow: 0 0 0 2px var(--surface-2); }
+.ae-colors { gap: 7px; flex-wrap: nowrap; }
+.ae-colors button { width: 27px; height: 27px; }

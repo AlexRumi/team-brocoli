@@ -3,7 +3,7 @@
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
 import { state, app, GOAL, DEMO, KEYS } from "./state.js";
-import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, parseDay, daysBetween, niceDay, shortDay, hourMadrid, ago, compressImage, dayOfTs, toast } from "./util.js";
+import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, parseDay, daysBetween, niceDay, shortDay, hourMadrid, ago, compressImage, dayOfTs, toast, vibrate } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, mascot, progress, openSheet, closeSheet, celebrate, medalPopup } from "./ui.js";
 import { verdict, juiciosToVote, medalsFor, challengeProgress, CHALLENGE_KINDS } from "./stats.js";
@@ -190,21 +190,35 @@ function dinnerCard(stats, byName, loserWho, today) {
 function plansCard(today) {
   const tomorrow = addDays(today, 1);
   const { byName } = state.stats;
-  return `<div class="card plans"><div class="card-h"><h2>¿Quién va?</h2><span class="muted xs">Si te bajas el mismo día: 👻</span></div>
-    ${[today, tomorrow].map((day) => {
-      const label = day === today ? "Hoy" : "Mañana";
-      const list = state.plans.filter((p) => p.day === day);
-      const mine = list.find((p) => p.player === state.me && !p.cancelled_at);
-      const people = list.map((p) => {
-        const done = byName[p.player]?.days.has(day);
-        const cls = done ? "done" : p.cancelled_at ? "cancel" : "";
-        return `<span class="pp ${cls}">${avatar(p.player, 22)}${esc(p.player)}${done ? " ✅" : p.cancelled_at ? " 👻" : ""}</span>`;
-      }).join("");
-      return `<div class="plan-day"><div class="pd-head"><div><b>${label}</b> <span class="muted small">${esc(shortDay(day))}</span></div>
-        <button class="btn sm ${mine ? "on" : "ghost"}" data-plan="${day}" data-going="${mine ? "0" : "1"}">${mine ? "🙋 Voy · quitar" : `🙋 ${label} voy`}</button></div>
-        <div class="pd-people">${people || '<span class="muted small">Nadie apuntado</span>'}</div></div>`;
-    }).join("")}
-    <p class="muted xs">Tienes 10 minutos para deshacer un error al desapuntarte.</p></div>`;
+  const tile = (day) => {
+    const isToday = day === today;
+    const label = isToday ? "Hoy" : "Mañana";
+    const list = state.plans.filter((p) => p.day === day);
+    const going = list.filter((p) => !p.cancelled_at);
+    const mine = going.find((p) => p.player === state.me);
+    const meDone = byName[state.me]?.days.has(day);
+    const rows = list.slice().sort((a, b) => !!a.cancelled_at - !!b.cancelled_at || a.created_at.localeCompare(b.created_at)).map((p) => {
+      const done = byName[p.player]?.days.has(day);
+      const cls = done ? "done" : p.cancelled_at ? "cancel" : "";
+      return `<div class="pt-p ${cls}" data-profile="${esc(p.player)}">${avatar(p.player, 22)}<span>${esc(p.player === state.me ? "Tú" : p.player)}</span><em>${done ? "✅" : p.cancelled_at ? "👻" : ""}</em></div>`;
+    }).join("");
+    const stack = going.slice(0, 4).map((p) => avatar(p.player, 28)).join("");
+    const count = going.length
+      ? `<div class="pt-stack">${stack}</div><div class="pt-n"><b>${going.length}</b> ${going.length === 1 ? "va" : "van"}</div>`
+      : `<div class="pt-n">Nadie apuntado.<br>¿Abres tú? 👀</div>`;
+    let btn;
+    if (meDone) btn = `<button class="go-btn fichado" disabled>✅ Fichado</button>`;
+    else if (mine) btn = `<button class="go-btn on" data-plan="${day}" data-going="0" aria-pressed="true"><span>✅ Voy</span><small>Toca para bajarte</small></button>`;
+    else btn = `<button class="go-btn" data-plan="${day}" data-going="1" aria-pressed="false"><span class="gb-e">🙋</span>Me apunto</button>`;
+    return `<div class="pt ${mine || meDone ? "in" : ""}" data-pt="${day}">
+      <div class="pt-h"><span class="pt-day">${label}</span><span class="pt-date">${esc(shortDay(day))}</span></div>
+      <div class="pt-count">${count}</div>
+      <div class="pt-list">${rows || ""}</div>
+      ${btn}</div>`;
+  };
+  return `<div class="card plans"><div class="card-h"><h2>¿Quién va?</h2><span class="muted xs">👻 = se rajó el mismo día</span></div>
+    <div class="plan-grid">${tile(today)}${tile(tomorrow)}</div>
+    <p class="muted xs plans-foot">Tienes 10 minutos para deshacer un error al desapuntarte.</p></div>`;
 }
 
 function challengeCard() {
@@ -350,11 +364,25 @@ export async function submitExcuse(e) {
 }
 
 export async function onPlanClick(b) {
+  const day = b.dataset.plan, going = b.dataset.going === "1";
   b.disabled = true;
+  vibrate(going ? [12, 40, 18] : 10);
   try {
-    await state.backend.setPlan(state.me, state.token, b.dataset.plan, b.dataset.going === "1");
+    await state.backend.setPlan(state.me, state.token, day, going);
     await app.refresh();
-    if (b.dataset.going === "1") toast("Apuntado. Ahora no te rajes 👀");
+    const nb = document.querySelector(`.go-btn[data-plan="${day}"]`);
+    nb?.classList.add("pop");
+    if (going) {
+      const t = document.querySelector(`[data-pt="${day}"]`);
+      if (t && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const fx = document.createElement("div");
+        fx.className = "burst";
+        fx.innerHTML = ["💪", "🥦", "🔥", "💪", "🥦"].map((e, i) => `<i style="--dx:${(i - 2) * 22}px;--rot:${(i - 2) * 14}deg;animation-delay:${i * 40}ms">${e}</i>`).join("");
+        t.appendChild(fx);
+        setTimeout(() => fx.remove(), 1200);
+      }
+      toast("Apuntado. Ahora no te rajes 👀");
+    }
   } catch (err) {
     app.fail(err);
     b.disabled = false;

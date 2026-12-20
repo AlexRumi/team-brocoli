@@ -6,7 +6,7 @@ import { CONFIG } from "../config.js";
 import { state, app, GOAL, DEMO } from "./state.js";
 import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, niceDay, shortDay, monthName, monthShort, addMonths, parseDay, dowIndex, compressImage, toast, vibrate } from "./util.js";
 import { icon } from "./icons.js";
-import { avatar, medalSvg, barChart, hBars, progress, openSheet, closeSheet } from "./ui.js";
+import { avatar, avatarLook, avatarPreview, AV_COLORS, EMOJI_SETS, medalSvg, barChart, hBars, progress, openSheet, closeSheet } from "./ui.js";
 import { vhead } from "./ranking.js";
 import { medalsFor, yearSummary, monthlyCounts, challengeProgress, CHALLENGE_KINDS, wrappedData, heatLevel } from "./stats.js";
 import { RULES_HTML } from "./rules-text.js";
@@ -345,9 +345,8 @@ export function welcomeUrl() { return appUrl() + "bienvenida.html"; }
 export function renderSettings() {
   const v2 = state.backend.v2;
   $("#view-settings").innerHTML = `${vhead("Configuración", icon("gear"), true)}
-    <div class="card set-profile">${avatar(state.me, 64)}<div><b>${esc(state.me)}</b><span class="muted small">Foto de perfil</span>
-      <div class="row-btns"><label class="btn primary sm">${icon("camera")} Cambiar<input type="file" accept="image/*" id="avatarInput" hidden></label>
-      ${state.players.find((p) => p.name === state.me)?.avatar ? `<button class="btn ghost sm" data-avatar-remove>Quitar</button>` : ""}</div></div></div>
+    <div class="card set-profile">${avatar(state.me, 64)}<div><b>${esc(state.me)}</b><span class="muted small">Tu avatar: un emoji o una foto</span>
+      <div class="row-btns"><button class="btn primary sm" data-edit-avatar>😎 Cambiar avatar</button></div></div></div>
     ${v2 ? "" : '<p class="nudge">Falta ejecutar <b>migracion-v2.sql</b> en Supabase: hasta entonces la foto de perfil, los retos, responder y fijar mensajes no están disponibles, y la app te pedirá el PIN cada vez que la abras.</p>'}
     <div class="card"><h2>⏰ Recordatorio diario</h2>
       <p class="muted small">Añade un aviso diario al calendario de tu móvil para no olvidarte de fichar los días que vas. No hace falta tener la app abierta.</p>
@@ -418,7 +417,50 @@ export async function onAvatarChosen(file, remove = false) {
     const blob = remove ? null : await compressImage(file, 400, true);
     await state.backend.setAvatar(state.me, state.token, blob);
     state.players = await state.backend.players();
+    closeSheet();
     app.renderAll();
-    toast(remove ? "Foto quitada" : "Foto de perfil actualizada 📸", "good");
+    toast(remove ? "Foto quitada: vuelves a tu emoji" : "Foto de perfil actualizada 📸", "good");
   } catch (err) { app.fail(err); }
+}
+
+/* ---------------- Editor de avatar: emoji + color ---------------- */
+let avDraft = null;
+export function openAvatarEditor() {
+  avDraft = { ...avatarLook(state.me) };
+  renderAvatarEditor();
+}
+function renderAvatarEditor() {
+  const hasPhoto = !!state.players.find((p) => p.name === state.me)?.avatar;
+  const { emoji, color } = avDraft;
+  openSheet(`<div class="av-edit">
+    <h2 class="sheet-title">Tu avatar</h2>
+    <div class="ae-prev" id="aePrev">${avatarPreview(emoji, color, 96)}</div>
+    <p class="muted xs">${hasPhoto ? "Ahora mismo usas una foto. Si guardas un emoji, sustituye a la foto." : "Elige tu emoji y el color de fondo."}</p>
+    <div class="ae-colors">${AV_COLORS.map((c) => `<button type="button" class="${c === color ? "sel" : ""}" style="--c:${c}" data-ae-color="${c}" aria-label="Color ${c}"></button>`).join("")}</div>
+    <div class="ae-sets">${EMOJI_SETS.map((set) => `<div class="ae-set"><h3>${esc(set.name)}</h3><div class="ae-grid">${set.list.map((e) => `<button type="button" class="${e === emoji ? "sel" : ""}" data-ae-emoji="${e}">${e}</button>`).join("")}</div></div>`).join("")}</div>
+    <button class="btn primary wide" data-ae-save>Guardar avatar</button>
+    <div class="ae-photo"><button type="button" class="btn ghost sm" data-ae-photo>${icon("camera")} Usar una foto</button>${hasPhoto ? '<button type="button" class="btn ghost sm" data-avatar-remove>Quitar foto</button>' : ""}</div>
+    <button class="btn ghost wide" style="margin-top:10px" data-close-sheet>Cancelar</button></div>`, "tall");
+}
+export function avatarEditorPick(kind, value) {
+  if (!avDraft) return;
+  avDraft[kind] = value;
+  vibrate(8);
+  $("#aePrev").innerHTML = avatarPreview(avDraft.emoji, avDraft.color, 96);
+  const attr = kind === "emoji" ? "data-ae-emoji" : "data-ae-color";
+  document.querySelectorAll(`[${attr}]`).forEach((b) => b.classList.toggle("sel", b.getAttribute(attr) === value));
+}
+export async function saveAvatarStyle(btn) {
+  if (!avDraft) return;
+  btn.disabled = true;
+  try {
+    await state.backend.setAvatarStyle(state.me, state.token, avDraft.emoji, avDraft.color);
+    state.players = await state.backend.players();
+    closeSheet();
+    app.renderAll();
+    toast(`Nuevo avatar: ${avDraft.emoji}`, "good");
+  } catch (err) {
+    btn.disabled = false;
+    app.fail(err);
+  }
 }

@@ -91,11 +91,11 @@ export function renderProfile() {
   el.innerHTML = `
     ${vhead("", "", true, mine ? `<button class="icon-btn" data-go="settings" aria-label="Configuración">${icon("gear")}</button>` : "")}
     <div class="prof-hero ${isRey ? "rey" : ""} ${isLoser ? "loser" : ""}">
-      <div class="prof-av">${avatar(name, 112)}${isRey ? '<span class="prof-crown">👑</span>' : isLoser ? '<span class="prof-crown">💀</span>' : ""}</div>
+      <div class="prof-av" ${mine ? "data-edit-avatar role=\"button\" aria-label=\"Cambiar avatar\"" : ""}>${avatar(name, 112)}${mine ? '<span class="prof-edit">✏️</span>' : ""}${isRey ? '<span class="prof-crown">👑</span>' : isLoser ? '<span class="prof-crown">💀</span>' : ""}</div>
       <h1 class="prof-name">${esc(name)}</h1>
       <div class="prof-sub"><span class="title-pill ${isLoser ? "red" : isRey ? "gold" : ""}">${esc(s.title)}</span><span class="prof-pos">${s.pos}.º en el ranking</span></div>
       ${s.badges.length ? `<div class="prof-badges">${s.badges.join(" ")}</div>` : ""}
-      ${mine ? `<button class="btn ghost sm" data-edit-avatar>${icon("userpen")} Cambiar foto</button>` : ""}
+      ${mine ? `<button class="btn ghost sm" data-edit-avatar>${icon("userpen")} Cambiar avatar</button>` : ""}
     </div>
     <div class="kpi3">
       <div class="kpi">${icon("dumbbell", "green")}<span>Entrenamientos</span><b>${s.attendance}</b></div>

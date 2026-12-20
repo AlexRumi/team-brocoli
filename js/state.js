@@ -50,6 +50,7 @@ export const state = {
 
 export const playerIndex = (name) => Math.max(0, state.players.findIndex((p) => p.name === name));
 export const avatarOf = (name) => state.players.find((p) => p.name === name)?.avatar || null;
+export const styleOf = (name) => { const p = state.players.find((x) => x.name === name); return { emoji: p?.emoji || null, color: p?.color || null }; };
 
 // Funciones globales que registra app.js (evita dependencias circulares)
 export const app = { refresh: null, renderAll: null, go: null, back: null, fail: null, openProfile: null, openLightbox: null };
