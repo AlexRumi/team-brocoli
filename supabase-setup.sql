@@ -1,0 +1,747 @@
+-- =================================================================
+--  TEAM BRÓCOLI · BASE DE DATOS (dentro del proyecto de Hall of Bets)
+--  Todo va en su propia sección ("schema") llamada brocoli y las fotos
+--  en el almacén brocoli-fotos. No toca nada de Hall of Bets.
+--  Pega TODO esto en Supabase > SQL Editor > New query y pulsa Run.
+--  Se puede ejecutar más de una vez sin romper nada.
+--  Después: Project Settings > Data API > Exposed schemas > añade "brocoli".
+-- =================================================================
+
+create schema if not exists brocoli;
+grant usage on schema brocoli to anon, authenticated;
+
+create extension if not exists pgcrypto with schema extensions;
+
+-- Jugadores (el PIN se guarda cifrado y nadie puede leerlo)
+create table if not exists brocoli.players (
+  name       text primary key,
+  pin_hash   text,
+  created_at timestamptz not null default now()
+);
+
+-- Fichajes: uno por persona y día, siempre con foto
+create table if not exists brocoli.checkins (
+  id         uuid primary key default gen_random_uuid(),
+  player     text not null references brocoli.players(name) on delete cascade,
+  day        date not null,
+  photo_path text not null,
+  created_at timestamptz not null default now(),
+  unique (player, day)
+);
+
+alter table brocoli.players  enable row level security;
+alter table brocoli.checkins enable row level security;
+
+-- Nadie toca las tablas directamente: solo se lee checkins y el resto va por funciones
+revoke all on brocoli.players  from anon, authenticated;
+revoke all on brocoli.checkins from anon, authenticated;
+grant select on brocoli.checkins to anon, authenticated;
+
+-- Todo el mundo puede VER los fichajes; solo se crean/borran con PIN
+drop policy if exists "todos ven fichajes" on brocoli.checkins;
+create policy "todos ven fichajes" on brocoli.checkins
+  for select to anon, authenticated using (true);
+
+-- Los brócolis (cambia los nombres aquí si hace falta)
+insert into brocoli.players (name) values
+  ('Alex'), ('Fran'), ('Rúben'), ('John'), ('Greg')
+on conflict (name) do nothing;
+
+-- ---------- Funciones ----------
+
+drop function if exists brocoli.player_status();
+create function brocoli.player_status()
+returns table (name text, has_pin boolean)
+language sql security definer set search_path = brocoli
+as $$
+  select p.name, p.pin_hash is not null from brocoli.players p order by p.created_at, p.name;
+$$;
+
+create or replace function brocoli._pin_ok(p_name text, p_pin text)
+returns boolean
+language sql security definer set search_path = brocoli, extensions
+as $$
+  select exists (
+    select 1 from brocoli.players
+    where name = p_name and pin_hash is not null
+      and pin_hash = extensions.crypt(p_pin, pin_hash)
+  );
+$$;
+
+-- La primera vez que alguien entra, el PIN que escriba queda como suyo
+create or replace function brocoli.login_player(p_name text, p_pin text)
+returns text
+language plpgsql security definer set search_path = brocoli, extensions
+as $$
+declare h text;
+begin
+  if p_pin is null or p_pin !~ '^[0-9]{4}$' then return 'bad_pin'; end if;
+  select pin_hash into h from brocoli.players where name = p_name;
+  if not found then return 'unknown'; end if;
+  if h is null then
+    update brocoli.players set pin_hash = extensions.crypt(p_pin, extensions.gen_salt('bf'))
+     where name = p_name;
+    return 'created';
+  end if;
+  if h = extensions.crypt(p_pin, h) then return 'ok'; end if;
+  return 'wrong';
+end;
+$$;
+
+create or replace function brocoli.add_checkin(p_name text, p_pin text, p_day date, p_photo_path text)
+returns uuid
+language plpgsql security definer set search_path = brocoli
+as $$
+declare
+  today  date := (now() at time zone 'Europe/Madrid')::date;
+  new_id uuid;
+begin
+  if not brocoli._pin_ok(p_name, p_pin) then raise exception 'PIN incorrecto'; end if;
+  if p_day is null or p_day not in (today, today - 1) then
+    raise exception 'Solo se puede fichar hoy o ayer';
+  end if;
+  if p_photo_path is null or length(p_photo_path) < 5 then
+    raise exception 'Falta la foto';
+  end if;
+  insert into brocoli.checkins (player, day, photo_path)
+  values (p_name, p_day, p_photo_path)
+  returning id into new_id;
+  return new_id;
+exception when unique_violation then
+  raise exception 'Ya fichaste ese día';
+end;
+$$;
+
+drop function if exists brocoli.delete_checkin(text, text, uuid);
+create function brocoli.delete_checkin(p_name text, p_pin text, p_id uuid)
+returns void
+language plpgsql security definer set search_path = brocoli
+as $$
+begin
+  if not brocoli._pin_ok(p_name, p_pin) then raise exception 'PIN incorrecto'; end if;
+  delete from brocoli.checkins where id = p_id and player = p_name;
+end;
+$$;
+
+revoke all on function brocoli._pin_ok(text, text) from public, anon, authenticated;
+grant execute on function brocoli.player_status()                        to anon, authenticated;
+grant execute on function brocoli.login_player(text, text)               to anon, authenticated;
+grant execute on function brocoli.add_checkin(text, text, date, text)    to anon, authenticated;
+grant execute on function brocoli.delete_checkin(text, text, uuid)       to anon, authenticated;
+
+-- ---------- Chat ----------
+create table if not exists brocoli.messages (
+  id         bigint generated always as identity primary key,
+  player     text not null references brocoli.players(name) on delete cascade,
+  body       text not null default '',
+  created_at timestamptz not null default now()
+);
+alter table brocoli.messages add column if not exists photo_path text;
+alter table brocoli.messages drop constraint if exists messages_body_check;
+alter table brocoli.messages add constraint messages_body_check
+  check (length(body) <= 500 and (length(body) >= 1 or photo_path is not null));
+alter table brocoli.messages enable row level security;
+revoke all on brocoli.messages from anon, authenticated;
+grant select on brocoli.messages to anon, authenticated;
+drop policy if exists "todos leen el chat" on brocoli.messages;
+create policy "todos leen el chat" on brocoli.messages for select to anon, authenticated using (true);
+
+drop function if exists brocoli.send_message(text, text, text);
+drop function if exists brocoli.send_message(text, text, text, text, bigint);
+create or replace function brocoli.send_message(p_name text, p_pin text, p_body text, p_photo_path text default null)
+returns void
+language plpgsql security definer set search_path = brocoli
+as $$
+begin
+  if not brocoli._pin_ok(p_name, p_pin) then raise exception 'PIN incorrecto'; end if;
+  if length(trim(coalesce(p_body, ''))) = 0 and p_photo_path is null then raise exception 'Mensaje vacío'; end if;
+  insert into brocoli.messages (player, body, photo_path)
+  values (p_name, left(trim(coalesce(p_body, '')), 500), p_photo_path);
+end;
+$$;
+
+-- Reacciones a mensajes
+create table if not exists brocoli.message_reactions (
+  message_id bigint not null references brocoli.messages(id) on delete cascade,
+  player     text not null references brocoli.players(name) on delete cascade,
+  emoji      text not null check (emoji in ('👍','😂','💪','🔥','😮','👎','🥦')),
+  created_at timestamptz not null default now(),
+  primary key (message_id, player, emoji)
+);
+alter table brocoli.message_reactions enable row level security;
+revoke all on brocoli.message_reactions from anon, authenticated;
+grant select on brocoli.message_reactions to anon, authenticated;
+drop policy if exists "todos ven reacciones" on brocoli.message_reactions;
+create policy "todos ven reacciones" on brocoli.message_reactions for select to anon, authenticated using (true);
+
+create or replace function brocoli.react_message(p_name text, p_pin text, p_id bigint, p_emoji text, p_on boolean)
+returns void
+language plpgsql security definer set search_path = brocoli
+as $$
+begin
+  if not brocoli._pin_ok(p_name, p_pin) then raise exception 'PIN incorrecto'; end if;
+  if p_on then
+    insert into brocoli.message_reactions (message_id, player, emoji) values (p_id, p_name, p_emoji) on conflict do nothing;
+  else
+    delete from brocoli.message_reactions where message_id = p_id and player = p_name and emoji = p_emoji;
+  end if;
+end;
+$$;
+
+-- ---------- "Hoy voy": planes y cancelaciones ----------
+create table if not exists brocoli.plans (
+  player       text not null references brocoli.players(name) on delete cascade,
+  day          date not null,
+  created_at   timestamptz not null default now(),
+  cancelled_at timestamptz,
+  primary key (player, day)
+);
+alter table brocoli.plans enable row level security;
+revoke all on brocoli.plans from anon, authenticated;
+grant select on brocoli.plans to anon, authenticated;
+drop policy if exists "todos ven los planes" on brocoli.plans;
+create policy "todos ven los planes" on brocoli.plans for select to anon, authenticated using (true);
+
+-- p_going = true: me apunto. false: me desapunto.
+-- Desapuntarse cuenta como cancelación si es el mismo día y han pasado
+-- más de 10 minutos desde que te apuntaste (los 10 min son para errores).
+create or replace function brocoli.set_plan(p_name text, p_pin text, p_day date, p_going boolean)
+returns void
+language plpgsql security definer set search_path = brocoli
+as $$
+declare
+  today date := (now() at time zone 'Europe/Madrid')::date;
+  pl    brocoli.plans;
+begin
+  if not brocoli._pin_ok(p_name, p_pin) then raise exception 'PIN incorrecto'; end if;
+  if p_day is null or p_day not in (today, today + 1) then
+    raise exception 'Solo puedes apuntarte para hoy o mañana';
+  end if;
+  select * into pl from brocoli.plans where player = p_name and day = p_day;
+  if p_going then
+    if not found then
+      insert into brocoli.plans (player, day) values (p_name, p_day);
+    elsif pl.cancelled_at is not null then
+      update brocoli.plans set cancelled_at = null where player = p_name and day = p_day;
+    end if;
+  else
+    if not found or pl.cancelled_at is not null then return; end if;
+    if p_day > today or now() - pl.created_at < interval '10 minutes' then
+      delete from brocoli.plans where player = p_name and day = p_day;
+    else
+      update brocoli.plans set cancelled_at = now() where player = p_name and day = p_day;
+    end if;
+  end if;
+end;
+$$;
+
+grant execute on function brocoli.send_message(text, text, text, text)   to anon, authenticated;
+grant execute on function brocoli.react_message(text, text, bigint, text, boolean) to anon, authenticated;
+grant execute on function brocoli.set_plan(text, text, date, boolean)     to anon, authenticated;
+
+-- ---------- Faltas justificadas: juicio en el chat ----------
+-- Cada justificación se vota (aceptar / rechazar) durante 48 h. Si sale
+-- rechazada, el acusado tiene UN recurso: escribe su alegato y se vota otra vez.
+create table if not exists brocoli.excuses (
+  id         uuid primary key default gen_random_uuid(),
+  player     text not null references brocoli.players(name) on delete cascade,
+  day        date not null,
+  reason     text not null check (length(reason) between 3 and 200),
+  created_at timestamptz not null default now(),
+  unique (player, day)
+);
+alter table brocoli.excuses add column if not exists appeal    text;
+alter table brocoli.excuses add column if not exists appeal_at timestamptz;
+drop function if exists brocoli.reject_excuse(text, text, uuid, boolean);
+drop table if exists brocoli.excuse_rejections;
+create table if not exists brocoli.excuse_votes (
+  excuse_id  uuid not null references brocoli.excuses(id) on delete cascade,
+  voter      text not null references brocoli.players(name) on delete cascade,
+  round      smallint not null check (round in (1, 2)),
+  accept     boolean not null,
+  created_at timestamptz not null default now(),
+  primary key (excuse_id, voter, round)
+);
+-- "Ánimos" 💪 en las fotos de los demás
+create table if not exists brocoli.kudos (
+  checkin_id uuid not null references brocoli.checkins(id) on delete cascade,
+  player     text not null references brocoli.players(name) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (checkin_id, player)
+);
+
+alter table brocoli.excuses           enable row level security;
+alter table brocoli.excuse_votes      enable row level security;
+alter table brocoli.kudos             enable row level security;
+revoke all on brocoli.excuses, brocoli.excuse_votes, brocoli.kudos from anon, authenticated;
+grant select on brocoli.excuses, brocoli.excuse_votes, brocoli.kudos to anon, authenticated;
+drop policy if exists "todos ven justificaciones" on brocoli.excuses;
+create policy "todos ven justificaciones" on brocoli.excuses for select to anon, authenticated using (true);
+drop policy if exists "todos ven votos" on brocoli.excuse_votes;
+create policy "todos ven votos" on brocoli.excuse_votes for select to anon, authenticated using (true);
+drop policy if exists "todos ven animos" on brocoli.kudos;
+create policy "todos ven animos" on brocoli.kudos for select to anon, authenticated using (true);
+
+create or replace view brocoli.message_counts with (security_invoker = true) as
+  select player, count(*)::int as n from brocoli.messages group by player;
+grant select on brocoli.message_counts to anon, authenticated;
+
+create or replace function brocoli.add_excuse(p_name text, p_pin text, p_day date, p_reason text)
+returns void
+language plpgsql security definer set search_path = brocoli
+as $$
+declare today date := (now() at time zone 'Europe/Madrid')::date;
+begin
+  if not brocoli._pin_ok(p_name, p_pin) then raise exception 'PIN incorrecto'; end if;
+  if p_day is null or p_day < today - 1 or p_day > today + 14 then
+    raise exception 'Solo se puede justificar desde ayer hasta dentro de 14 días';
+  end if;
+  if length(trim(coalesce(p_reason, ''))) < 3 then raise exception 'Explica el motivo'; end if;
+  insert into brocoli.excuses (player, day, reason) values (p_name, p_day, left(trim(p_reason), 200));
+exception when unique_violation then
+  raise exception 'Ya hay una justificación para ese día';
+end;
+$$;
+
+create or replace function brocoli.delete_excuse(p_name text, p_pin text, p_id uuid)
+returns void
+language plpgsql security definer set search_path = brocoli
+as $$
+begin
+  if not brocoli._pin_ok(p_name, p_pin) then raise exception 'PIN incorrecto'; end if;
+  delete from brocoli.excuses where id = p_id and player = p_name;
+end;
+$$;
+
+create or replace function brocoli.vote_excuse(p_name text, p_pin text, p_id uuid, p_accept boolean)
+returns void
+language plpgsql security definer set search_path = brocoli
+as $$
+declare ex brocoli.excuses; r smallint; started timestamptz;
+begin
+  if not brocoli._pin_ok(p_name, p_pin) then raise exception 'PIN incorrecto'; end if;
+  select * into ex from brocoli.excuses where id = p_id;
+  if not found then raise exception 'Ese juicio no existe'; end if;
+  if ex.player = p_name then raise exception 'No puedes votar en tu propio juicio'; end if;
+  r := case when ex.appeal_at is null then 1 else 2 end;
+  started := coalesce(ex.appeal_at, ex.created_at);
+  if now() > started + interval '48 hours' then raise exception 'La votación ya está cerrada'; end if;
+  if exists (select 1 from brocoli.excuse_votes where excuse_id = p_id and voter = p_name and round = r) then
+    raise exception 'Ya has votado. El voto es definitivo';
+  end if;
+  insert into brocoli.excuse_votes (excuse_id, voter, round, accept) values (p_id, p_name, r, p_accept);
+end;
+$$;
+
+create or replace function brocoli.appeal_excuse(p_name text, p_pin text, p_id uuid, p_text text)
+returns void
+language plpgsql security definer set search_path = brocoli
+as $$
+declare ex brocoli.excuses; acc int; rej int;
+begin
+  if not brocoli._pin_ok(p_name, p_pin) then raise exception 'PIN incorrecto'; end if;
+  select * into ex from brocoli.excuses where id = p_id and player = p_name;
+  if not found then raise exception 'Solo el acusado puede recurrir'; end if;
+  if ex.appeal_at is not null then raise exception 'Ya usaste tu recurso'; end if;
+  select count(*) filter (where accept), count(*) filter (where not accept) into acc, rej
+    from brocoli.excuse_votes where excuse_id = p_id and round = 1;
+  if rej <= acc then raise exception 'Tu justificación no está rechazada'; end if;
+  if length(trim(coalesce(p_text, ''))) < 5 then raise exception 'Escribe tu alegato'; end if;
+  update brocoli.excuses set appeal = left(trim(p_text), 500), appeal_at = now() where id = p_id;
+end;
+$$;
+
+create or replace function brocoli.give_kudos(p_name text, p_pin text, p_checkin uuid, p_on boolean)
+returns void
+language plpgsql security definer set search_path = brocoli
+as $$
+begin
+  if not brocoli._pin_ok(p_name, p_pin) then raise exception 'PIN incorrecto'; end if;
+  if exists (select 1 from brocoli.checkins where id = p_checkin and player = p_name) then
+    raise exception 'No vale darte ánimos a ti mismo';
+  end if;
+  if p_on then
+    insert into brocoli.kudos (checkin_id, player) values (p_checkin, p_name) on conflict do nothing;
+  else
+    delete from brocoli.kudos where checkin_id = p_checkin and player = p_name;
+  end if;
+end;
+$$;
+
+grant execute on function brocoli.add_excuse(text, text, date, text)        to anon, authenticated;
+grant execute on function brocoli.delete_excuse(text, text, uuid)           to anon, authenticated;
+grant execute on function brocoli.vote_excuse(text, text, uuid, boolean)    to anon, authenticated;
+grant execute on function brocoli.appeal_excuse(text, text, uuid, text)     to anon, authenticated;
+grant execute on function brocoli.give_kudos(text, text, uuid, boolean)     to anon, authenticated;
+
+-- ---------- Almacén de fotos ----------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('brocoli-fotos', 'brocoli-fotos', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do nothing;
+
+drop policy if exists "brocoli: brocolis suben fotos" on storage.objects;
+create policy "brocoli: brocolis suben fotos" on storage.objects
+  for insert to anon, authenticated with check (bucket_id = 'brocoli-fotos');
+
+-- =================================================================
+--  V2 · Rediseño + seguridad (incluido aquí para instalaciones nuevas;
+--  si ya tenías la app, basta con ejecutar migracion-v2.sql)
+-- =================================================================
+
+
+-- -----------------------------------------------------------------
+-- 1. SESIONES: el móvil guarda un token aleatorio, nunca el PIN
+-- -----------------------------------------------------------------
+create table if not exists brocoli.sessions (
+  token_hash text primary key,                 -- sha256 del token; el token en claro no se guarda
+  player     text not null references brocoli.players(name) on delete cascade,
+  created_at timestamptz not null default now(),
+  last_used  timestamptz not null default now()
+);
+create index if not exists sessions_player on brocoli.sessions(player);
+alter table brocoli.sessions enable row level security;
+revoke all on brocoli.sessions from anon, authenticated;
+
+-- Intentos fallidos de PIN (para frenar a quien intente adivinarlo)
+create table if not exists brocoli.login_attempts (
+  player text not null,
+  at     timestamptz not null default now()
+);
+create index if not exists login_attempts_player_at on brocoli.login_attempts(player, at);
+alter table brocoli.login_attempts enable row level security;
+revoke all on brocoli.login_attempts from anon, authenticated;
+
+-- Foto de perfil
+alter table brocoli.players add column if not exists avatar_path text;
+
+-- Comprueba el PIN con límite de intentos.
+-- Devuelve: ok | created | wrong | bad_pin | unknown | locked
+create or replace function brocoli._pin_check(p_name text, p_pin text)
+returns text
+language plpgsql security definer set search_path = brocoli, extensions
+as $$
+declare h text; f15 int; f24 int;
+begin
+  if p_pin is null or p_pin !~ '^[0-9]{4}$' then return 'bad_pin'; end if;
+  select pin_hash into h from brocoli.players where name = p_name;
+  if not found then return 'unknown'; end if;
+  select count(*) filter (where at > now() - interval '15 minutes'), count(*)
+    into f15, f24
+    from brocoli.login_attempts where player = p_name and at > now() - interval '24 hours';
+  if f15 >= 5 or f24 >= 20 then return 'locked'; end if;
+  if h is null then
+    update brocoli.players set pin_hash = extensions.crypt(p_pin, extensions.gen_salt('bf')) where name = p_name;
+    return 'created';
+  end if;
+  if h = extensions.crypt(p_pin, h) then
+    delete from brocoli.login_attempts where player = p_name;
+    return 'ok';
+  end if;
+  insert into brocoli.login_attempts (player) values (p_name);
+  delete from brocoli.login_attempts where at < now() - interval '7 days';
+  return 'wrong';
+end;
+$$;
+
+-- A partir de ahora TODAS las acciones (fichar, votar, chat…) se validan
+-- con el token de sesión. Un PIN de 4 cifras ya no sirve aquí, así que
+-- no se puede adivinar probando desde estas funciones.
+create or replace function brocoli._pin_ok(p_name text, p_pin text)
+returns boolean
+language plpgsql security definer set search_path = brocoli, extensions
+as $$
+declare h text; lu timestamptz;
+begin
+  if p_name is null or p_pin is null or length(p_pin) < 40 then return false; end if;
+  h := encode(extensions.digest(p_pin, 'sha256'), 'hex');
+  select last_used into lu from brocoli.sessions
+   where token_hash = h and player = p_name and last_used > now() - interval '180 days';
+  if not found then return false; end if;
+  if lu < now() - interval '1 hour' then
+    update brocoli.sessions set last_used = now() where token_hash = h;
+  end if;
+  return true;
+end;
+$$;
+
+-- Entrar: devuelve {"status": "...", "token": "..."}
+create or replace function brocoli.login_session(p_name text, p_pin text)
+returns json
+language plpgsql security definer set search_path = brocoli, extensions
+as $$
+declare st text; tok text;
+begin
+  st := brocoli._pin_check(p_name, p_pin);
+  if st not in ('ok', 'created') then return json_build_object('status', st); end if;
+  tok := encode(extensions.gen_random_bytes(32), 'hex');
+  insert into brocoli.sessions (token_hash, player) values (encode(extensions.digest(tok, 'sha256'), 'hex'), p_name);
+  delete from brocoli.sessions where last_used < now() - interval '180 days';
+  return json_build_object('status', st, 'token', tok);
+end;
+$$;
+
+create or replace function brocoli.logout_session(p_name text, p_token text, p_all boolean default false)
+returns void
+language plpgsql security definer set search_path = brocoli, extensions
+as $$
+begin
+  if not brocoli._pin_ok(p_name, p_token) then return; end if;
+  if p_all then
+    delete from brocoli.sessions where player = p_name;
+  else
+    delete from brocoli.sessions where token_hash = encode(extensions.digest(p_token, 'sha256'), 'hex');
+  end if;
+end;
+$$;
+
+-- La función antigua sigue existiendo (por si alguien tiene la app vieja
+-- abierta) pero ahora también tiene límite de intentos.
+create or replace function brocoli.login_player(p_name text, p_pin text)
+returns text
+language plpgsql security definer set search_path = brocoli, extensions
+as $$
+declare st text;
+begin
+  st := brocoli._pin_check(p_name, p_pin);
+  return case when st = 'locked' then 'wrong' else st end;
+end;
+$$;
+
+drop function if exists brocoli.player_status();
+create function brocoli.player_status()
+returns table (name text, has_pin boolean, avatar_path text)
+language sql security definer set search_path = brocoli
+as $$
+  select p.name, p.pin_hash is not null, p.avatar_path from brocoli.players p order by p.created_at, p.name;
+$$;
+
+revoke all on function brocoli._pin_check(text, text) from public, anon, authenticated;
+revoke all on function brocoli._pin_ok(text, text)    from public, anon, authenticated;
+grant execute on function brocoli.player_status()                          to anon, authenticated;
+grant execute on function brocoli.login_session(text, text)                to anon, authenticated;
+grant execute on function brocoli.logout_session(text, text, boolean)      to anon, authenticated;
+grant execute on function brocoli.login_player(text, text)                 to anon, authenticated;
+
+-- -----------------------------------------------------------------
+-- 2. FOTOS: solo rutas válidas, comprobación al fichar y limpieza
+-- -----------------------------------------------------------------
+update storage.buckets
+   set file_size_limit = 5242880, allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp']
+ where id = 'brocoli-fotos';
+
+-- Solo se suben .jpg a carpetas con el formato de la app
+drop policy if exists "brocoli: brocolis suben fotos" on storage.objects;
+create policy "brocoli: brocolis suben fotos" on storage.objects
+  for insert to anon, authenticated
+  with check (bucket_id = 'brocoli-fotos' and name ~ '^((chat|avatars)/)?[a-z0-9-]+/[a-z0-9-]+\.jpg$');
+
+-- ¿Alguna tabla usa esta foto?
+create or replace function brocoli._photo_in_use(p_path text)
+returns boolean
+language sql stable security definer set search_path = brocoli
+as $$
+  select exists (select 1 from brocoli.checkins where photo_path = p_path)
+      or exists (select 1 from brocoli.messages where photo_path = p_path)
+      or exists (select 1 from brocoli.players  where avatar_path = p_path);
+$$;
+grant execute on function brocoli._photo_in_use(text) to anon, authenticated;
+
+-- Solo se pueden borrar fotos que ya no usa nadie (huérfanas)
+drop policy if exists "brocoli: borrar fotos huerfanas" on storage.objects;
+create policy "brocoli: borrar fotos huerfanas" on storage.objects
+  for delete to anon, authenticated
+  using (bucket_id = 'brocoli-fotos' and not brocoli._photo_in_use(name));
+drop policy if exists "brocoli: ver fotos huerfanas" on storage.objects;
+create policy "brocoli: ver fotos huerfanas" on storage.objects
+  for select to anon, authenticated
+  using (bucket_id = 'brocoli-fotos' and not brocoli._photo_in_use(name));
+
+-- Lista de fotos huérfanas de más de un día (la app las limpia sola)
+create or replace function brocoli.orphan_photos()
+returns setof text
+language sql stable security definer set search_path = brocoli
+as $$
+  select o.name from storage.objects o
+   where o.bucket_id = 'brocoli-fotos' and o.created_at < now() - interval '1 day'
+     and not brocoli._photo_in_use(o.name)
+   order by o.created_at limit 50;
+$$;
+grant execute on function brocoli.orphan_photos() to anon, authenticated;
+
+create or replace function brocoli._photo_exists(p_path text)
+returns boolean
+language sql stable security definer set search_path = brocoli
+as $$
+  select exists (select 1 from storage.objects where bucket_id = 'brocoli-fotos' and name = p_path);
+$$;
+revoke all on function brocoli._photo_exists(text) from public, anon, authenticated;
+
+-- Fichar: además de lo de siempre, la foto tiene que existir y no estar usada
+create or replace function brocoli.add_checkin(p_name text, p_pin text, p_day date, p_photo_path text)
+returns uuid
+language plpgsql security definer set search_path = brocoli
+as $$
+declare
+  today  date := (now() at time zone 'Europe/Madrid')::date;
+  new_id uuid;
+begin
+  if not brocoli._pin_ok(p_name, p_pin) then raise exception 'Sesión caducada: vuelve a entrar con tu PIN'; end if;
+  if p_day is null or p_day not in (today, today - 1) then
+    raise exception 'Solo se puede fichar hoy o ayer';
+  end if;
+  if p_photo_path is null or length(p_photo_path) < 5 or p_photo_path ~ '^(chat|avatars)/' then
+    raise exception 'Falta la foto';
+  end if;
+  if not brocoli._photo_exists(p_photo_path) then raise exception 'La foto no se ha subido bien. Prueba otra vez'; end if;
+  if brocoli._photo_in_use(p_photo_path) then raise exception 'Esa foto ya está usada'; end if;
+  insert into brocoli.checkins (player, day, photo_path)
+  values (p_name, p_day, p_photo_path)
+  returning id into new_id;
+  return new_id;
+exception when unique_violation then
+  raise exception 'Ya fichaste ese día';
+end;
+$$;
+
+-- Borrar fichaje: devuelve la ruta de la foto para que la app la elimine
+drop function if exists brocoli.delete_checkin(text, text, uuid);
+create function brocoli.delete_checkin(p_name text, p_pin text, p_id uuid)
+returns text
+language plpgsql security definer set search_path = brocoli
+as $$
+declare path text;
+begin
+  if not brocoli._pin_ok(p_name, p_pin) then raise exception 'Sesión caducada: vuelve a entrar con tu PIN'; end if;
+  delete from brocoli.checkins where id = p_id and player = p_name returning photo_path into path;
+  return path;
+end;
+$$;
+grant execute on function brocoli.delete_checkin(text, text, uuid) to anon, authenticated;
+
+-- Foto de perfil: devuelve la anterior para borrarla
+create or replace function brocoli.set_avatar(p_name text, p_pin text, p_path text)
+returns text
+language plpgsql security definer set search_path = brocoli
+as $$
+declare old text;
+begin
+  if not brocoli._pin_ok(p_name, p_pin) then raise exception 'Sesión caducada: vuelve a entrar con tu PIN'; end if;
+  if p_path is not null and (p_path !~ '^avatars/' or not brocoli._photo_exists(p_path)) then
+    raise exception 'Foto no válida';
+  end if;
+  select avatar_path into old from brocoli.players where name = p_name;
+  update brocoli.players set avatar_path = p_path where name = p_name;
+  return old;
+end;
+$$;
+grant execute on function brocoli.set_avatar(text, text, text) to anon, authenticated;
+
+-- -----------------------------------------------------------------
+-- 3. CHAT: responder a mensajes y mensajes fijados
+-- -----------------------------------------------------------------
+alter table brocoli.messages add column if not exists reply_to  bigint references brocoli.messages(id) on delete set null;
+alter table brocoli.messages add column if not exists pinned_at timestamptz;
+alter table brocoli.messages add column if not exists pinned_by text;
+
+drop function if exists brocoli.send_message(text, text, text);
+drop function if exists brocoli.send_message(text, text, text, text);
+create or replace function brocoli.send_message(p_name text, p_pin text, p_body text, p_photo_path text default null, p_reply_to bigint default null)
+returns void
+language plpgsql security definer set search_path = brocoli
+as $$
+begin
+  if not brocoli._pin_ok(p_name, p_pin) then raise exception 'Sesión caducada: vuelve a entrar con tu PIN'; end if;
+  if length(trim(coalesce(p_body, ''))) = 0 and p_photo_path is null then raise exception 'Mensaje vacío'; end if;
+  if p_photo_path is not null and (p_photo_path !~ '^chat/' or not brocoli._photo_exists(p_photo_path)) then
+    raise exception 'La foto no se ha subido bien. Prueba otra vez';
+  end if;
+  if p_reply_to is not null and not exists (select 1 from brocoli.messages where id = p_reply_to) then
+    p_reply_to := null;
+  end if;
+  insert into brocoli.messages (player, body, photo_path, reply_to)
+  values (p_name, left(trim(coalesce(p_body, '')), 500), p_photo_path, p_reply_to);
+end;
+$$;
+grant execute on function brocoli.send_message(text, text, text, text, bigint) to anon, authenticated;
+
+create or replace function brocoli.pin_message(p_name text, p_pin text, p_id bigint, p_on boolean)
+returns void
+language plpgsql security definer set search_path = brocoli
+as $$
+begin
+  if not brocoli._pin_ok(p_name, p_pin) then raise exception 'Sesión caducada: vuelve a entrar con tu PIN'; end if;
+  update brocoli.messages
+     set pinned_at = case when p_on then now() else null end,
+         pinned_by = case when p_on then p_name else null end
+   where id = p_id;
+end;
+$$;
+grant execute on function brocoli.pin_message(text, text, bigint, boolean) to anon, authenticated;
+
+-- -----------------------------------------------------------------
+-- 4. RETOS SEMANALES (no cambian faltas ni premios: son por diversión)
+-- -----------------------------------------------------------------
+create table if not exists brocoli.challenges (
+  id         uuid primary key default gen_random_uuid(),
+  title      text not null check (length(title) between 3 and 80),
+  kind       text not null check (kind in ('each', 'all', 'total', 'duel', 'streak')),
+  target     int  not null check (target between 1 and 99),
+  week_start date not null check (extract(isodow from week_start) = 1),
+  created_by text not null references brocoli.players(name) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table brocoli.challenges enable row level security;
+revoke all on brocoli.challenges from anon, authenticated;
+grant select on brocoli.challenges to anon, authenticated;
+drop policy if exists "todos ven retos" on brocoli.challenges;
+create policy "todos ven retos" on brocoli.challenges for select to anon, authenticated using (true);
+
+create or replace function brocoli.create_challenge(p_name text, p_pin text, p_title text, p_kind text, p_target int, p_week date)
+returns uuid
+language plpgsql security definer set search_path = brocoli
+as $$
+declare
+  today date := (now() at time zone 'Europe/Madrid')::date;
+  mon   date := today - (extract(isodow from today)::int - 1);
+  new_id uuid;
+begin
+  if not brocoli._pin_ok(p_name, p_pin) then raise exception 'Sesión caducada: vuelve a entrar con tu PIN'; end if;
+  if p_week is null or p_week not in (mon, mon + 7) then raise exception 'El reto es para esta semana o la siguiente'; end if;
+  if length(trim(coalesce(p_title, ''))) < 3 then raise exception 'Ponle un nombre al reto'; end if;
+  if (select count(*) from brocoli.challenges where week_start = p_week) >= 5 then
+    raise exception 'Ya hay 5 retos esa semana';
+  end if;
+  insert into brocoli.challenges (title, kind, target, week_start, created_by)
+  values (left(trim(p_title), 80), p_kind, greatest(1, least(99, coalesce(p_target, 1))), p_week, p_name)
+  returning id into new_id;
+  return new_id;
+end;
+$$;
+
+create or replace function brocoli.delete_challenge(p_name text, p_pin text, p_id uuid)
+returns void
+language plpgsql security definer set search_path = brocoli
+as $$
+declare today date := (now() at time zone 'Europe/Madrid')::date;
+begin
+  if not brocoli._pin_ok(p_name, p_pin) then raise exception 'Sesión caducada: vuelve a entrar con tu PIN'; end if;
+  delete from brocoli.challenges
+   where id = p_id and created_by = p_name
+     and (week_start > today or created_at > now() - interval '1 hour');
+  if not found then raise exception 'Solo quien lo creó puede borrarlo, y antes de que empiece'; end if;
+end;
+$$;
+grant execute on function brocoli.create_challenge(text, text, text, text, int, date) to anon, authenticated;
+grant execute on function brocoli.delete_challenge(text, text, uuid)                  to anon, authenticated;
+
+-- -----------------------------------------------------------------
+-- 5. Mensajes de error coherentes en el resto de funciones
+--    (mismas reglas; solo cambia el texto si la sesión no vale)
+-- -----------------------------------------------------------------
+-- Las funciones de juicios, planes, reacciones y ánimos no cambian:
+-- siguen llamando a _pin_ok, que ahora valida el token de sesión.
+
+-- Para resetear el PIN de alguien que lo olvide (cierra también sus sesiones):
+--   update brocoli.players set pin_hash = null where name = 'Greg';
+--   delete from brocoli.sessions where player = 'Greg';
+--   delete from brocoli.login_attempts where player = 'Greg';

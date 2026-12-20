@@ -10,6 +10,11 @@ export const CONFIG = {
   SUPABASE_URL: "",
   SUPABASE_KEY: "", // la clave "publishable" (sb_publishable_...) o la "anon"
 
+  // Team Brócoli vive dentro del proyecto de Hall of Bets, en su propia
+  // sección ("schema") y con su propio almacén de fotos. No cambiar.
+  SUPABASE_SCHEMA: "brocoli",
+  PHOTO_BUCKET: "brocoli-fotos",
+
   // Los brócolis. Deben coincidir con los nombres del archivo setup.sql
   PLAYERS: ["Alex", "Fran", "Rúben", "John", "Greg"],
 

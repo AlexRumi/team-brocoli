@@ -14,8 +14,11 @@ const missingFn = (msg) => /Could not find the function|does not exist|PGRST202|
 
 export async function makeSupabaseBackend() {
   const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
-  const sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, { auth: { persistSession: false } });
-  const bucket = sb.storage.from("fotos");
+  const sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
+    auth: { persistSession: false },
+    db: { schema: CONFIG.SUPABASE_SCHEMA || "public" }, // sección propia dentro del proyecto de Supabase
+  });
+  const bucket = sb.storage.from(CONFIG.PHOTO_BUCKET || "fotos");
   const pub = (p) => (p ? bucket.getPublicUrl(p).data.publicUrl : null);
   const check = ({ data, error }) => {
     if (error) { const m = error.message || String(error); throw AUTH_RE.test(m) ? new AuthError("Tu sesión ha caducado. Vuelve a entrar con tu PIN.") : new Error(m); }
