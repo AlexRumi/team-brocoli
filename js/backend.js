@@ -167,6 +167,11 @@ export async function makeSupabaseBackend() {
       }
       if (old) await removeQuiet([old]);
     },
+    async savePush(name, tok, sub, prefs) {
+      try { await rpc("save_push", { p_name: name, p_pin: tok, p_endpoint: sub.endpoint, p_p256dh: sub.keys.p256dh, p_auth: sub.keys.auth, p_prefs: prefs }); }
+      catch (err) { if (missingFn(err.message)) throw new Error("Falta ejecutar migracion-v5-push.sql en Supabase"); throw err; }
+    },
+    deletePush: (name, tok, endpoint) => rpc("delete_push", { p_name: name, p_pin: tok, p_endpoint: endpoint }),
     createChallenge: (name, tok, c) => rpc("create_challenge", { p_name: name, p_pin: tok, p_title: c.title, p_kind: c.kind, p_target: c.target, p_week: c.week }),
     deleteChallenge: (name, tok, id) => rpc("delete_challenge", { p_name: name, p_pin: tok, p_id: id }),
     async cleanupOrphans() {
@@ -365,6 +370,8 @@ export function makeDemoBackend() {
       db.challenges = db.challenges.filter((x) => x !== c);
       save(db);
     },
+    async savePush(name, tok) { await auth(name, tok); },
+    async deletePush(name, tok) { await auth(name, tok); },
     async cleanupOrphans() { return 0; },
   };
 }

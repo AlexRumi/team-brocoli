@@ -18,6 +18,7 @@ import {
   renderMore, renderAchievements, openMedal, renderStats, renderChallenges, openNewChallenge, onChallengeKind, applyTemplate, submitChallenge,
   deleteChallenge, renderHeatmap, openWrapped, wrStep, closeWrapped, renderRules, renderSettings, copyLink, downloadReminder, onAvatarChosen, openAvatarEditor, avatarEditorPick, saveAvatarStyle,
 } from "./js/more.js";
+import { setPushOn, setPushPref, refreshPush, testPush, clearPushLocal } from "./js/push.js";
 
 /* ------------------------------------------------------------------ */
 /*  Navegación                                                          */
@@ -155,6 +156,7 @@ function fail(err) {
 async function logout(remote = true, all = false) {
   if (remote && state.me && state.token) await state.backend.logout(state.me, state.token, all);
   localStorage.removeItem(KEYS.session);
+  clearPushLocal();
   clearInterval(chatTimer);
   state.me = state.token = null;
   state.stats = null;
@@ -204,7 +206,14 @@ async function enterApp() {
   buildNews();
   localStorage.setItem(KEYS.lastVisit, new Date().toISOString());
   go("home");
+  const qs = new URLSearchParams(location.search);
+  if (qs.has("go") || qs.has("juicio")) {
+    openDeepLink(location.href);
+    qs.delete("go"); qs.delete("juicio");
+    history.replaceState(history.state, "", location.pathname + (qs.toString() ? "?" + qs : ""));
+  }
   openingNotices();
+  refreshPush();
   clearInterval(chatTimer);
   // El chat se actualiza solo: cada 8 s si está abierto, cada ~1 min si no
   let tick = 0;
@@ -288,6 +297,7 @@ async function onClick(e) {
     try { localStorage.clear(); } catch {}
     return location.reload();
   }
+  if ((b = q("[data-push-test]"))) return testPush();
   if ((b = q("#remBtn"))) return downloadReminder();
   if ((b = q("#copyLink"))) return copyLink();
   if ((b = q("#logoutBtn"))) return logout(true);
@@ -306,6 +316,23 @@ function onChange(e) {
   if (t.id === "statsYear") { state.statsYear = t.value; return renderStats(); }
   if (t.id === "heatYear") { state.heatYear = t.value; return renderHeatmap(); }
   if (t.id === "chKind") return onChallengeKind();
+  if (t.matches("[data-push-on]")) return pushToggle(t, () => setPushOn(t.checked));
+  if (t.matches("[data-push-kind]")) return pushToggle(t, () => setPushPref(t.dataset.pushKind, t.checked));
+}
+
+async function pushToggle(t, fn) {
+  t.disabled = true;
+  try { await fn(); } catch (err) { fail(err); }
+  if (state.view === "settings") renderSettings();
+}
+
+// Abrir la pantalla que indica el aviso: ./?go=chat&juicio=ID
+function openDeepLink(href) {
+  let url;
+  try { url = new URL(href, location.href); } catch { return; }
+  const view = url.searchParams.get("go"), juicio = url.searchParams.get("juicio");
+  if (juicio) gotoJuicio(juicio);
+  else if (view && view !== state.view) go(view);
 }
 
 function onSubmit(e) {
@@ -379,6 +406,10 @@ Object.assign(app, { refresh, renderAll, go, back, fail, openProfile, openLightb
 async function init() {
   buildChrome();
   bindEvents();
+  // Aviso pulsado con la app ya abierta: el service worker nos dice adónde ir
+  navigator.serviceWorker?.addEventListener("message", (e) => {
+    if (e.data?.type === "open" && state.me) { closeSheet(); openDeepLink(e.data.url); }
+  });
   $("#demoBanner").hidden = !DEMO;
   try {
     if (DEMO && CONFIG.DEMO_SAMPLE_DATA) {

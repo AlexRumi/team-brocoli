@@ -8,9 +8,10 @@
 /*    y fotos siempre se piden en directo y necesitan internet.        */
 /*  - Siempre intenta la red primero: al subir cambios a GitHub Pages  */
 /*    los móviles cogen la versión nueva sin hacer nada.               */
+/*  - Muestra las notificaciones push y abre la pantalla que indican.  */
 /*  Si cambias la lista de archivos, sube el número de VERSION.        */
 /* ------------------------------------------------------------------ */
-const VERSION = "v1";
+const VERSION = "v2";
 const CACHE = `team-brocoli-${VERSION}`;
 
 // Rutas relativas a donde está este archivo: funcionan en https://usuario.github.io/repo/
@@ -40,6 +41,7 @@ const SHELL = [
   "js/home.js",
   "js/icons.js",
   "js/more.js",
+  "js/push.js",
   "js/ranking.js",
   "js/rules-text.js",
   "js/state.js",
@@ -89,5 +91,34 @@ self.addEventListener("fetch", (event) => {
       }
       throw err;
     }
+  })());
+});
+
+/* ---------------- Notificaciones push ---------------- */
+self.addEventListener("push", (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch { d = { body: event.data && event.data.text() }; }
+  event.waitUntil(self.registration.showNotification(d.title || "Team Brócoli", {
+    body: d.body || "",
+    icon: "icon-192.png",
+    badge: "icon-192.png",
+    tag: d.tag || undefined,       // un aviso del mismo tipo sustituye al anterior
+    renotify: !!d.tag,
+    data: { url: d.url || "./" },
+  }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || "./", self.registration.scope).href;
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const win = wins.find((w) => w.url.startsWith(self.registration.scope));
+    if (win) {
+      await win.focus();
+      win.postMessage({ type: "open", url });
+      return;
+    }
+    await self.clients.openWindow(url);
   })());
 });

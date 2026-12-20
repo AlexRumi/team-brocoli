@@ -27,6 +27,10 @@ export const CONFIG = {
   // Cada día justificado baja el mínimo de esa semana en 1.
   WEEKLY_GOAL: 3,
 
+  // Notificaciones push: la clave PÚBLICA VAPID (la privada solo va en
+  // los secretos de la Edge Function brocoli-push). Vacía = sin avisos.
+  VAPID_PUBLIC_KEY: "",
+
   // Solo para la demo: carga datos de ejemplo cuando no hay Supabase. En la app real, false.
   DEMO_SAMPLE_DATA: false,
 

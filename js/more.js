@@ -10,6 +10,7 @@ import { avatar, avatarLook, avatarPreview, AV_COLORS, EMOJI_SETS, medalSvg, bar
 import { vhead } from "./ranking.js";
 import { medalsFor, yearSummary, monthlyCounts, challengeProgress, CHALLENGE_KINDS, wrappedData, heatLevel } from "./stats.js";
 import { RULES_HTML } from "./rules-text.js";
+import { PUSH_KINDS, pushStatus, pushSettings } from "./push.js";
 
 const playerChips = (cur, attr, extra = []) => `<div class="chips scroll-x">${[...extra, ...state.players.map((p) => ({ key: p.name, label: p.name, av: true }))]
   .map((o) => `<button class="chip ${cur === o.key ? "active" : ""}" ${attr}="${esc(o.key)}">${o.av ? avatar(o.key, 22) : ""}${esc(o.label)}</button>`).join("")}</div>`;
@@ -22,7 +23,7 @@ const TILES = [
   { view: "heatmap", ic: "calendar", t: "Calendario", d: "Mapa de calor del año", cls: "green" },
   { wrapped: true, ic: "gift", t: "Wrapped", d: "El resumen del año", cls: "gold" },
   { view: "rules", ic: "book", t: "Normas", d: "Reglamento oficial", cls: "" },
-  { view: "settings", ic: "gear", t: "Configuración", d: "Foto, recordatorio, sesión", cls: "" },
+  { view: "settings", ic: "gear", t: "Configuración", d: "Avatar, avisos, sesión", cls: "" },
 ];
 export function renderMore() {
   const me = state.stats.byName[state.me];
@@ -348,6 +349,7 @@ export function renderSettings() {
     <div class="card set-profile">${avatar(state.me, 64)}<div><b>${esc(state.me)}</b><span class="muted small">Tu avatar: un emoji o una foto</span>
       <div class="row-btns"><button class="btn primary sm" data-edit-avatar>😎 Cambiar avatar</button></div></div></div>
     ${v2 ? "" : '<p class="nudge">Falta ejecutar <b>migracion-v2.sql</b> en Supabase: hasta entonces la foto de perfil, los retos, responder y fijar mensajes no están disponibles, y la app te pedirá el PIN cada vez que la abras.</p>'}
+    ${pushCardHtml()}
     <div class="card"><h2>⏰ Recordatorio diario</h2>
       <p class="muted small">Añade un aviso diario al calendario de tu móvil para no olvidarte de fichar los días que vas. No hace falta tener la app abierta.</p>
       <label class="field">Hora <input type="time" id="remTime" value="${esc(CONFIG.REMINDER_TIME || "21:30")}"></label>
@@ -364,6 +366,21 @@ export function renderSettings() {
     <p class="muted xs center">Team Brócoli · v2.0${DEMO ? " · modo demo" : ""}</p>`;
   qrDone = false;
   renderQr();
+}
+
+const sw = (attr, on, extra = "") => `<label class="switch"><input type="checkbox" ${attr} ${on ? "checked" : ""} ${extra}><span></span></label>`;
+function pushCardHtml() {
+  const st = pushStatus();
+  const head = `<h2>🔔 Notificaciones</h2>`;
+  if (st === "ios-install") return `<div class="card">${head}<p class="muted small">En iPhone los avisos solo llegan con la app instalada: pulsa <b>Compartir</b> y luego <b>Añadir a pantalla de inicio</b>, ábrela desde ahí y vuelve aquí.</p></div>`;
+  if (st === "unsupported") return `<div class="card">${head}<p class="muted small">Este navegador no admite notificaciones. Prueba con Chrome o instalando la app.</p></div>`;
+  if (st === "denied") return `<div class="card">${head}<p class="muted small">Has bloqueado los avisos de Team Brócoli. Actívalos en los ajustes del navegador o del móvil y vuelve aquí.</p></div>`;
+  if (st === "not-configured") return `<div class="card">${head}<p class="muted small">Las notificaciones aún no están configuradas en el servidor.</p></div>`;
+  const { on, prefs } = pushSettings();
+  return `<div class="card push-card">${head}
+    <div class="set-row"><div><b>Activar en este móvil</b><span class="muted xs">Te avisamos aunque la app esté cerrada</span></div>${sw("data-push-on", on)}</div>
+    <div class="push-kinds ${on ? "" : "off"}">${PUSH_KINDS.map((k) => `<div class="set-row"><div><b>${esc(k.t)}</b><span class="muted xs">${esc(k.d)}</span></div>${sw(`data-push-kind="${k.key}"`, prefs[k.key], on ? "" : "disabled")}</div>`).join("")}</div>
+    ${DEMO ? `<button class="btn ghost wide" data-push-test>Probar notificación</button>` : ""}</div>`;
 }
 
 function renderQr() {
