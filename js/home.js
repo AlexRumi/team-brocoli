@@ -196,7 +196,17 @@ function preseasonTarget(today) {
   const pv = DEMO && CONFIG.PRESEASON_PREVIEW;
   return pv && today < pv ? pv : null;
 }
-const cdBox = (n, l, k) => `<div class="cd-b"><b data-cd-${k}>${String(n).padStart(2, "0")}</b><small>${l}</small></div>`;
+const cdBox = (n, l, k, pad = true) => `<div class="cd-b"><b data-cd-${k}>${pad ? String(n).padStart(2, "0") : n}</b><small>${l}</small></div>`;
+// Abierta o cerrada (se recuerda en este móvil; por defecto, compacta)
+const PS_KEY = "brocoli-preseason-open";
+const psOpen = () => { try { return localStorage.getItem(PS_KEY) === "1"; } catch { return false; } };
+export function togglePreseason() {
+  try { localStorage.setItem(PS_KEY, psOpen() ? "0" : "1"); } catch {}
+  const el = document.getElementById("preseasonCard");
+  if (!el) return renderHome();
+  el.outerHTML = preseasonCard(todayStr());
+  document.getElementById("preseasonCard")?.classList.add("ps-anim");
+}
 
 function preseasonCard(today) {
   const S = CONFIG.SEASON_START;
@@ -223,15 +233,23 @@ function preseasonCard(today) {
       : x.warm ? `<em class="sq-warm ${x.warm === maxWarm ? "top" : ""}">🔥 ${x.warm}</em>` : `<em class="sq-in">✅ dentro</em>`;
     return `<button class="sq ${x.inApp ? "" : "off"}" data-profile="${esc(x.n)}">${avatar(x.n, 46)}<span class="sq-n">${esc(x.n === state.me ? "Tú" : x.n)}</span>${tag}</button>`;
   }).join("");
-  return `<div class="card preseason" data-cd="${ms}">
+  if (!psOpen()) {
+    return `<div class="card preseason compact" data-cd="${ms}" id="preseasonCard">
+      <div class="psc-l"><span class="ps-pill">Pretemporada</span>
+        <div class="psc-cd"><b data-cd-d>${c.d}</b><small>d</small><b data-cd-h>${String(c.h).padStart(2, "0")}</b><small>h</small><b data-cd-m>${String(c.m).padStart(2, "0")}</b><small>m</small><b data-cd-s>${String(c.s).padStart(2, "0")}</b><small>s</small></div>
+        <span class="muted xs">${left <= 1 ? "¡Mañana empieza todo!" : `temporada ${target.slice(0, 4)} · ${inside}/${squad.length} dentro`}</span></div>
+      <button class="psc-more" data-ps-toggle aria-expanded="false">Ver más<span>▾</span></button>
+    </div>`;
+  }
+  return `<div class="card preseason" data-cd="${ms}" id="preseasonCard">
     <div class="ps-top"><span class="ps-pill">Pretemporada</span><span class="muted xs">${esc(niceDay(target))}</span></div>
     <h2 class="ps-title">${title}</h2>
-    <div class="cd">${cdBox(c.d, c.d === 1 ? "día" : "días", "d")}<i>:</i>${cdBox(c.h, "horas", "h")}<i>:</i>${cdBox(c.m, "min", "m")}<i>:</i>${cdBox(c.s, "seg", "s")}</div>
+    <div class="cd">${cdBox(c.d, c.d === 1 ? "día" : "días", "d", false)}<i>:</i>${cdBox(c.h, "horas", "h")}<i>:</i>${cdBox(c.m, "min", "m")}<i>:</i>${cdBox(c.s, "seg", "s")}</div>
     <p class="muted small ps-sub">Desde ese lunes, cada semana con menos de ${GOAL} entrenos suma faltas. Lo de ahora es calentamiento: suma entrenos pero no faltas.</p>
     <div class="ps-h2"><b>La plantilla</b><span class="muted xs">${inside}/${squad.length} ya están dentro</span></div>
     <div class="squad">${cells}</div>
     <div class="ps-rules"><span>💪 ${GOAL} por semana</span><span>⚖️ Excusas a juicio</span><span>💀 El Loser paga media cena</span></div>
-    <button class="btn ghost wide sm" data-go="rules">📜 Repasar las normas</button>
+    <div class="ps-foot"><button class="btn ghost sm" data-go="rules">📜 Ver normas</button><button class="btn ghost sm" data-ps-toggle aria-expanded="true">Ver menos ▴</button></div>
   </div>`;
 }
 
@@ -244,7 +262,7 @@ function tickCountdown() {
   if (c.total <= 0) { clearInterval(cdTimer); cdTimer = null; return renderHome(); }
   for (const k of ["d", "h", "m", "s"]) {
     const b = el.querySelector(`[data-cd-${k}]`);
-    const v = String(c[k]).padStart(2, "0");
+    const v = k === "d" ? String(c.d) : String(c[k]).padStart(2, "0");
     if (b && b.textContent !== v) b.textContent = v;
   }
 }

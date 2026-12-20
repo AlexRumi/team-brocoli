@@ -10,7 +10,7 @@ import { icon } from "./js/icons.js";
 import { makeSupabaseBackend, makeDemoBackend } from "./js/backend.js";
 import { computeStats, medalsFor } from "./js/stats.js";
 import { avatar, mascot, openSheet, closeSheet } from "./js/ui.js";
-import { renderHome, openBell, openCheckin, onPhotoChosen, submitCheckin, openExcuse, submitExcuse, onPlanClick, openPlanSheet, onNudge, buildNews } from "./js/home.js";
+import { renderHome, openBell, openCheckin, onPhotoChosen, submitCheckin, openExcuse, submitExcuse, onPlanClick, openPlanSheet, onNudge, togglePreseason, buildNews } from "./js/home.js";
 import { renderRanking, renderProfile, rankDelta } from "./js/ranking.js";
 import { renderChat, onChatClick, sendChat, onChatPhoto, clearChatPhoto, refreshChat, gotoJuicio, onJuicioSubmit, markChatSeen, updateChatBadge, scrollChatBottom } from "./js/chat.js";
 import { renderGallery, openLightbox, openPhotoUrl, closeLightbox, lbStep, toggleKudos, deleteFromLightbox, bindSwipe } from "./js/gallery.js";
@@ -251,6 +251,7 @@ async function onClick(e) {
   if ((b = q("[data-plan-open]"))) return openPlanSheet(b.dataset.planOpen);
   if ((b = q("[data-plan-set], [data-plan-leave], [data-plan-custom]"))) return onPlanClick(b);
   if ((b = q("[data-nudge]"))) return onNudge(b);
+  if ((b = q("[data-ps-toggle]"))) return togglePreseason();
   if ((b = q("[data-news-x]"))) { state.news = ""; return renderHome(); }
   if ((b = q("[data-rank]"))) { state.rankFilter = b.dataset.rank; return renderRanking(); }
   if ((b = q("[data-medals]"))) { state.medalsFor = b.dataset.medals; return go("achievements"); }
