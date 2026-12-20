@@ -29,7 +29,7 @@ export const CONFIG = {
 
   // Notificaciones push: la clave PÚBLICA VAPID (la privada solo va en
   // los secretos de la Edge Function brocoli-push). Vacía = sin avisos.
-  VAPID_PUBLIC_KEY: "",
+  VAPID_PUBLIC_KEY: "BAGngPF9IQsgsqlJTkRcqepFY8UrOBnhcZ8boBBvFEVKzdqFUDgSyAt2T0rXO99s9Y6Y89phdgY1_y3NFCwzqBg",
 
   // Solo para la demo: carga datos de ejemplo cuando no hay Supabase. En la app real, false.
   DEMO_SAMPLE_DATA: false,
