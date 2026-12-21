@@ -4,10 +4,11 @@
 import { state, app } from "./state.js";
 import { $, esc, joinNames, niceDay, toast } from "./util.js";
 import { avatar } from "./ui.js";
+import { canReport } from "./trials.js";
 
 /* ---------------- Vista ampliada ---------------- */
 export function openLightbox(id, list) {
-  const all = list || (state.checkins.filter((c) => c.url || String(c.id) === String(id)).sort((a, b) => b.day.localeCompare(a.day)));
+  const all = list || (state.allCheckins.filter((c) => c.url || String(c.id) === String(id)).sort((a, b) => b.day.localeCompare(a.day)));
   const i = all.findIndex((c) => String(c.id) === String(id));
   if (i < 0) return;
   state.lightbox = { list: all, i };
@@ -18,6 +19,7 @@ export function openLightbox(id, list) {
 
 export function openPhotoUrl(url, info) {
   state.lightbox = null;
+  if ($("#lbReport")) $("#lbReport").hidden = true;
   $("#lbImg").src = url;
   $("#lbInfo").innerHTML = esc(info || "");
   $("#lbDelete").hidden = $("#lbKudos").hidden = $("#lbPrev").hidden = $("#lbNext").hidden = true;
@@ -43,6 +45,10 @@ function showLb() {
   const mine = givers.includes(state.me);
   kb.textContent = mine ? "💪 Ánimo dado · quitar" : "💪 Dar ánimo";
   kb.className = "btn " + (mine ? "ghost" : "primary");
+  let rep = $("#lbReport");
+  if (!rep) { rep = document.createElement("button"); rep.id = "lbReport"; rep.className = "btn ghost"; rep.textContent = "Denunciar"; $(".lb-actions").append(rep); }
+  rep.hidden = !canReport(c);
+  rep.dataset.report = c.id;
 }
 
 export function lbStep(d) {

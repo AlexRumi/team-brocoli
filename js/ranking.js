@@ -6,7 +6,7 @@ import { state, GOAL } from "./state.js";
 import { esc, plural, joinNames, niceDay, shortDay, addMonths, monthShort, todayStr } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, medalSvg, barChart } from "./ui.js";
-import { verdict, rankingFor, RANK_FILTERS, medalsFor, monthlyCounts } from "./stats.js";
+import { verdict, trialVerdict, rankingFor, RANK_FILTERS, medalsFor, monthlyCounts } from "./stats.js";
 import { moteOf, betTitles } from "./bets.js";
 import { idleDays, NUDGE_MIN_DAYS, nudgedToday } from "./home.js";
 
@@ -92,6 +92,7 @@ export function renderProfile() {
   const weeks = s.weeks.slice().reverse().slice(0, 26);
   const activity = [
     ...state.checkins.filter((c) => c.player === name).map((c) => ({ day: c.day, text: "✅ Asistencia" })),
+    ...state.trials.filter((t) => t.player === name && trialVerdict(t).status === "guilty").map((t) => ({ day: t.day, text: "⚖️ Fichaje anulado en juicio" })),
     ...state.excuses.filter((e) => e.player === name).map((e) => {
       const st = verdict(e).status;
       return { day: e.day, text: `⚖️ ${st === "rejected" ? "Excusa rechazada 👻" : st === "pending" ? "Excusa en juicio" : "Justificada"}: ${e.reason}` };

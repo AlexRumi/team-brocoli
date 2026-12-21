@@ -2,6 +2,7 @@
 /*  Apuestas en modo DEMO: imita las reglas de migracion-v10-apuestas.  */
 /*  Aquí siempre se puede apostar y la semana se puede simular.         */
 /* ------------------------------------------------------------------ */
+import { trialVerdict } from "./stats.js";
 import { todayStr, addDays, mondayOf, uid } from "./util.js";
 
 const C7 = [1, 7, 21, 35, 35, 21, 7, 1];
@@ -54,6 +55,8 @@ function openWeek(db, players, mon) {
 }
 
 const balance = (bt, p) => sum(bt.grants.filter((g) => g.player === p).map((g) => g.amount)) + sum(bt.bets.filter((b) => b.player === p).map((b) => b.payout - b.stake)) + sum(bt.porra.filter((o) => o.player === p).map((o) => o.prize));
+// 100 puntos del denunciante al acusado cuando sale inocente
+const fines = (db, p) => 100 * sum((db.trials || []).filter((t) => (t.player === p || t.accuser === p) && trialVerdict(t).status === "innocent").map((t) => (t.player === p ? 1 : -1)));
 const settled = (bt, w) => !!bt.weeks.find((x) => x.week === w)?.settled_at;
 const net = (bt, p, from, to) => sum(bt.bets.filter((b) => b.player === p && b.week >= from && b.week <= to && settled(bt, b.week)).map((b) => b.payout - b.stake)) + sum(bt.porra.filter((o) => o.player === p && o.week >= from && o.week <= to).map((o) => o.prize));
 
@@ -134,7 +137,7 @@ export function betsState(db, players, me) {
     weeks: bt.weeks.filter((w) => w.week >= since).sort((a, b) => b.week.localeCompare(a.week)),
     markets: bt.markets.filter((m) => m.week >= since),
     bets: bt.bets.filter(vis).reverse(), porra: bt.porra.filter(vis),
-    table: players.map((player) => ({ player, balance: balance(bt, player) + (player === me ? 0 : sum(bt.bets.filter((b) => b.player === player && b.status === "open").map((b) => b.stake))), month: net(bt, player, mondayOf(mon.slice(0, 7) + "-01"), mon), played: [...bt.bets, ...bt.porra].some((x) => x.player === player && x.week === mon) })),
+    table: players.map((player) => ({ player, balance: balance(bt, player) + fines(db, player) + (player === me ? 0 : sum(bt.bets.filter((b) => b.player === player && b.status === "open").map((b) => b.stake))), month: net(bt, player, mondayOf(mon.slice(0, 7) + "-01"), mon), played: [...bt.bets, ...bt.porra].some((x) => x.player === player && x.week === mon) })),
     power: bt.powers.at(-1) || null,
   });
 }
@@ -142,7 +145,7 @@ export function betsState(db, players, me) {
 export function placeBet(db, players, me, legs, stake) {
   const week = ensure(db, players), bt = db.bt;
   if (!(stake >= 10)) throw new Error("Lo mínimo son 10 puntos");
-  if (stake > balance(bt, me)) throw new Error("No tienes tantos puntos");
+  if (stake > balance(bt, me) + fines(db, me)) throw new Error("No tienes tantos puntos");
   bt.bets.push({ id: uid(), player: me, week, stake, odds: check(bt, week, me, legs), legs, status: "open", payout: 0 });
 }
 export function cancelBet(db, me, id) { db.bt.bets = db.bt.bets.filter((b) => !(b.id === id && b.player === me && b.status === "open")); }

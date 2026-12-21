@@ -19,6 +19,9 @@ export const state = {
   me: null,
   token: null,          // token de sesión (o el PIN solo en memoria si falta la migración)
   players: [],          // [{name, has_pin, avatar}]
+  allCheckins: [],      // todos, también los anulados en un juicio
+  trials: [],           // juicios a fichajes [{id, checkin_id, player, accuser, day, kind, reason, votes}]
+  hasTrials: false,     // ¿está la migración v11?
   checkins: [],         // [{id, player, day, url, photo_path, created_at}]
   plans: [],
   nudges: [],

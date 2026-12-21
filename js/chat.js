@@ -5,7 +5,8 @@ import { state, app, REACTIONS, DEMO, KEYS } from "./state.js";
 import { $, esc, todayStr, dayOfTs, niceDay, shortDay, timeFmt, whenFmt, compressImage, toast, addDays, keepDrafts } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, mascot } from "./ui.js";
-import { verdict, juiciosToVote, medalsFor, SUMMARY_TAG } from "./stats.js";
+import { verdict, juiciosToVote, trialsToVote, medalsFor, SUMMARY_TAG } from "./stats.js";
+import { trialCard, trialInChat, onTrialClick } from "./trials.js";
 import { BETS_TAG, moteOf } from "./bets.js";
 
 function juicioCard(e) {
@@ -63,8 +64,9 @@ export function renderChat() {
   const medalEvents = [];
   for (const p of state.players) for (const m of medalsFor(p.name)) if (m.done && m.at && m.at >= from) medalEvents.push({ kind: "ev", created_at: m.at, cls: "medal", text: `🏅 ${p.name} ha desbloqueado «${m.name}»` });
   const events = [
-    ...state.checkins.filter((c) => c.created_at >= from).map((c) => ({ kind: "ev", created_at: c.created_at, text: `💪 ${c.player} ha fichado${c.day !== dayOfTs(c.created_at) ? " (el de ayer)" : ""}${c.photo_day && c.photo_day !== c.day ? ` · 📅 foto del ${shortDay(c.photo_day)}` : ""}`, cls: c.photo_day && c.photo_day !== c.day ? "suspect" : "", photoId: c.id })),
+    ...state.allCheckins.filter((c) => c.created_at >= from).map((c) => ({ kind: "ev", created_at: c.created_at, text: `💪 ${c.player} ha fichado${c.day !== dayOfTs(c.created_at) ? " (el de ayer)" : ""}${c.photo_day && c.photo_day !== c.day ? ` · 📅 foto del ${shortDay(c.photo_day)}` : ""}`, cls: c.photo_day && c.photo_day !== c.day ? "suspect" : "", photoId: c.id })),
     ...medalEvents,
+    ...state.trials.filter((t) => trialInChat(t, from)).map((t) => ({ kind: "trial", t, created_at: t.appeal_at || t.created_at })),
     ...state.excuses.map((e) => ({ kind: "juicio", e, created_at: e.appeal_at && e.appeal_at > e.created_at ? e.appeal_at : e.created_at }))
       .filter((x) => x.created_at >= from || verdict(x.e).status === "pending" || (x.e.player === state.me && verdict(x.e).status === "rejected" && !x.e.appeal_at)),
   ];
@@ -77,6 +79,7 @@ export function renderChat() {
     if (sep) prevAuthor = null;
     lastDay = d;
     if (m.kind === "ev") { prevAuthor = null; return `${sep}<div class="chat-event ${m.cls || ""}" ${m.photoId ? `data-photo-id="${esc(m.photoId)}"` : ""}>${esc(m.text)} · ${esc(timeFmt.format(new Date(m.created_at)))}</div>`; }
+    if (m.kind === "trial") { prevAuthor = null; return sep + trialCard(m.t); }
     if (m.kind === "juicio") { prevAuthor = null; return sep + juicioCard(m.e); }
     if (m.body && (m.body.startsWith(SUMMARY_TAG) || m.body.startsWith(BETS_TAG))) { prevAuthor = null; return `${sep}<div class="chat-summary"><div class="cs-h">${mascot(28)}<b>Team Brócoli</b><span>${esc(timeFmt.format(new Date(m.created_at)))}</span></div><div class="cs-body">${esc(m.body)}</div></div>`; }
     const mine = m.player === state.me;
@@ -112,7 +115,7 @@ export function unreadCount() {
 }
 
 export function updateChatBadge() {
-  const n = juiciosToVote().length + unreadCount();
+  const n = juiciosToVote().length + trialsToVote().length + unreadCount();
   const dot = document.querySelector("#chatDot");
   if (!dot) return;
   dot.textContent = n > 9 ? "9+" : String(n);
@@ -165,6 +168,7 @@ export async function onChatClick(e) {
     catch (err) { app.fail(err); }
     return;
   }
+  if (await onTrialClick(t)) return;
   if (await onJuicioClick(e)) return;
   const m = t.closest("[data-msg]");
   if (m && !t.closest("button, textarea, input, form, a")) {
@@ -283,7 +287,7 @@ export async function onJuicioSubmit(e) {
   const btn = form.querySelector(".btn.primary");
   btn.disabled = true;
   try {
-    await state.backend.appealExcuse(state.me, state.token, form.dataset.jappealForm, form.querySelector("textarea").value);
+    await state.backend[form.dataset.trial === undefined ? "appealExcuse" : "appealTrial"](state.me, state.token, form.dataset.jappealForm, form.querySelector("textarea").value);
     state.appealOpen = null;
     await app.refresh();
     toast("Recurso presentado. Que el jurado se apiade de ti 🙏");

@@ -1,13 +1,14 @@
 /* ------------------------------------------------------------------ */
 /*  INICIO: centro de operaciones de cada brócoli                       */
 /* ------------------------------------------------------------------ */
+import { trialAlerts } from "./trials.js";
 import { storiesBar } from "./stories.js";
 import { CONFIG } from "../config.js";
 import { state, app, GOAL, DEMO, KEYS } from "./state.js";
 import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, parseDay, daysBetween, niceDay, shortDay, hourMadrid, ago, compressImage, dayOfTs, toast, vibrate, madridMidnightMs, countdownParts, photoDay } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, mascot, progress, openSheet, closeSheet, celebrate, medalPopup } from "./ui.js";
-import { verdict, juiciosToVote, medalsFor, challengeProgress, CHALLENGE_KINDS, weeklySummary } from "./stats.js";
+import { verdict, juiciosToVote, trialsToVote, medalsFor, challengeProgress, CHALLENGE_KINDS, weeklySummary } from "./stats.js";
 
 const WD = ["L", "M", "X", "J", "V", "S", "D"];
 
@@ -54,6 +55,7 @@ export function bellItems() {
   const since = state.lastVisit || new Date(Date.now() - 86400000).toISOString();
   const items = [];
   for (const e of juiciosToVote()) items.push({ kind: "vote", ts: e.created_at, html: `<b>${esc(e.player)}</b> quiere justificar el ${esc(niceDay(e.day))}. Falta tu voto.`, juicio: e.id });
+  for (const t of trialsToVote()) items.push({ kind: "vote", ts: t.created_at, html: `<b>${esc(t.accuser)}</b> denuncia el fichaje de <b>${esc(t.player)}</b>. Falta tu voto.`, juicio: t.id });
   for (const ev of activityEvents(since).filter((x) => x.who !== state.me)) items.push({ kind: ev.kind, ts: ev.ts, html: `${ev.emoji} <b>${esc(ev.who)}</b> ${esc(ev.text)}` });
   const msgs = state.messages.filter((m) => m.created_at > since && m.player !== state.me).length;
   if (msgs) items.push({ kind: "chat", ts: new Date().toISOString(), html: `💬 ${plural(msgs, "mensaje nuevo", "mensajes nuevos")} en el chat` });
@@ -141,7 +143,7 @@ export function renderHome() {
 const html = (s, el) => (el.innerHTML = s);
 
 function newsAndAlerts(today) {
-  const alerts = [];
+  const alerts = trialAlerts();
   for (const e of juiciosToVote().sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     const v = verdict(e);
     alerts.push({ id: e.id, cls: "", text: `<b>${v.round === 2 ? "Recurso" : "Juicio"} en curso:</b> ${esc(e.player)} ${v.round === 2 ? "recurre" : "justifica"} la falta del ${esc(niceDay(e.day))}. Falta tu voto.`, btn: "Votar" });

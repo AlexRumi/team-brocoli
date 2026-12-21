@@ -6,6 +6,7 @@
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
 import { JUDGE_MS } from "./state.js";
+import { trialVerdict } from "./stats.js";
 import { todayStr, addDays, mondayOf, slug, uid, randName, sha256, randomToken, blobToDataURL } from "./util.js";
 
 export class AuthError extends Error { constructor(m) { super(m); this.auth = true; } }
@@ -68,6 +69,13 @@ export async function makeSupabaseBackend() {
     ]);
     return excuses.map((e) => ({ ...e, votes: votes.filter((v) => v.excuse_id === e.id) }));
   };
+  let hasTrials = false; // migración v11
+  const loadTrials = async () => {
+    const { data, error } = await sb.from("trials").select("id,checkin_id,player,accuser,day,kind,reason,created_at,appeal,appeal_at,votes:trial_votes(voter,round,guilty)");
+    if (error && missingFn(error.message)) return [];
+    hasTrials = true;
+    return check({ data, error });
+  };
   let hasStories = false; // llega con la migración v9
   const loadStories = async () => {
     try {
@@ -106,7 +114,7 @@ export async function makeSupabaseBackend() {
       try { await rpc("logout_session", { p_name: name, p_token: token, p_all: all }); } catch {}
     },
     async loadAll() {
-      const [checkins, plans, excuses, kudos, challenges, chat, nudges, stories] = await Promise.all([
+      const [checkins, plans, excuses, kudos, challenges, chat, nudges, stories, trials] = await Promise.all([
         loadCheckins(),
         // at_time llega con migracion-v4; si aún no está, se cargan los planes sin hora
         selectAll("plans", "player,day,created_at,cancelled_at,at_time").catch(() => selectAll("plans", "player,day,created_at,cancelled_at")),
@@ -116,9 +124,11 @@ export async function makeSupabaseBackend() {
         loadMessages(),
         selectAll("nudges", "from_player,to_player,day,created_at").catch(() => []),
         loadStories(),
+        loadTrials(),
       ]);
       return {
-        checkins,
+        allCheckins: checkins,
+        trials, hasTrials,
         plans,
         nudges,
         stories,
@@ -130,8 +140,8 @@ export async function makeSupabaseBackend() {
     },
     loadMessages,
     async loadGame() {
-      const [checkins, excuses, stories] = await Promise.all([loadCheckins(), loadExcuses(), loadStories()]);
-      return { checkins, excuses, stories };
+      const [allCheckins, excuses, stories, trials] = await Promise.all([loadCheckins(), loadExcuses(), loadStories(), loadTrials()]);
+      return { allCheckins, excuses, stories, trials, hasTrials };
     },
     // Directo: avisa de qué tabla ha cambiado. onStatus(true) solo cuando la base de datos confirma
     // que envía cambios (sin la migración v8 el canal conecta, pero no llega nada).
@@ -139,7 +149,7 @@ export async function makeSupabaseBackend() {
       let active = true;
       const status = (on) => { if (active) onStatus(on); };
       const ch = sb.channel(`brocoli-directo-${++liveN}`);
-      for (const table of ["messages", "message_reactions", "checkins", "excuses", "excuse_votes", ...(hasStories ? ["stories"] : [])])
+      for (const table of ["messages", "message_reactions", "checkins", "excuses", "excuse_votes", ...(hasStories ? ["stories"] : []), ...(hasTrials ? ["trials", "trial_votes"] : [])])
         ch.on("postgres_changes", { event: "*", schema: CONFIG.SUPABASE_SCHEMA || "public", table }, () => active && onChange(table));
       ch.on("system", {}, (p) => { if (p?.extension === "postgres_changes") status(p.status === "ok"); });
       ch.subscribe((s) => { if (s !== "SUBSCRIBED") status(false); });
@@ -226,6 +236,10 @@ export async function makeSupabaseBackend() {
       try { return await rpc("post_weekly_summary", { p_name: name, p_pin: tok, p_week: week, p_body: body }); }
       catch (err) { if (missingFn(err.message)) return false; throw err; }
     },
+    openTrial: (name, tok, checkin, kind, reason) => rpc("open_trial", { p_name: name, p_pin: tok, p_checkin: checkin, p_kind: kind, p_reason: reason }),
+    voteTrial: (name, tok, id, guilty) => rpc("vote_trial", { p_name: name, p_pin: tok, p_id: id, p_guilty: guilty }),
+    appealTrial: (name, tok, id, text) => rpc("appeal_trial", { p_name: name, p_pin: tok, p_id: id, p_text: text }),
+    deleteTrial: (name, tok, id) => rpc("delete_trial", { p_name: name, p_pin: tok, p_id: id }),
     // Apuestas (migración v10)
     async loadBets(name, tok) {
       try { return await rpc("bets_state", { p_name: name, p_pin: tok }); }
@@ -261,6 +275,7 @@ export function makeDemoBackend() {
   };
   // Las fotos duran 24 h (en la app real las quita la base de datos)
   const fresh = (r) => Date.now() - Date.parse(r.created_at) < 86400000;
+  const held = (db, c) => (db.trials || []).some((t) => { const st = t.checkin_id === c.id && trialVerdict(t).status; return st === "pending" || (st === "guilty" && !t.appeal_at && Date.now() - Date.parse(t.created_at) < 96 * 3600000); });
   const bets = async (name, tok, fn) => {
     const db = await auth(name, tok);
     const out = fn(await import("./demo-bets.js"), db, CONFIG.PLAYERS);
@@ -299,13 +314,14 @@ export function makeDemoBackend() {
       const db = load();
       return {
         stories: (db.stories || []).filter(fresh),
-        checkins: db.checkins.map((c) => (fresh(c) ? c : { ...c, url: null })).sort((a, b) => b.created_at.localeCompare(a.created_at)),
+        trials: db.trials || [], hasTrials: true,
+        allCheckins: db.checkins.map((c) => (fresh(c) || held(db, c) ? c : { ...c, url: null })).sort((a, b) => b.created_at.localeCompare(a.created_at)),
         plans: db.plans, nudges: db.nudges || [], excuses: db.excuses.map((e) => ({ votes: [], ...e })), kudos: db.kudos, challenges: db.challenges,
         ...chat(db),
       };
     },
     async loadMessages() { return chat(load()); },
-    async loadGame() { const { checkins, excuses, stories } = await this.loadAll(); return { checkins, excuses, stories }; },
+    async loadGame() { const { allCheckins, excuses, stories, trials } = await this.loadAll(); return { allCheckins, excuses, stories, trials }; },
     // Directo simulado: otra pestaña del mismo navegador cambia los datos de la demo
     subscribe(onChange, onStatus) {
       const fn = (e) => { if (e.key === KEY) { onChange("messages"); onChange("checkins"); } };
@@ -324,6 +340,7 @@ export function makeDemoBackend() {
     async deleteCheckin(name, tok, id) {
       const db = await auth(name, tok);
       db.checkins = db.checkins.filter((c) => !(c.id === id && c.player === name));
+      db.trials = (db.trials || []).filter((t) => t.checkin_id !== id);
       db.kudos = db.kudos.filter((k) => db.checkins.some((c) => c.id === k.checkin_id));
       save(db);
     },
@@ -444,6 +461,39 @@ export function makeDemoBackend() {
       db.styles = db.styles || {};
       db.styles[name] = { emoji, color };
       delete db.avatars[name];
+      save(db);
+    },
+    async openTrial(name, tok, id, kind, reason) {
+      const db = await auth(name, tok);
+      const c = db.checkins.find((x) => x.id === id);
+      if (!c) throw new Error("Ese fichaje ya no existe");
+      if (c.player === name) throw new Error("No puedes denunciarte a ti mismo");
+      if (!fresh(c)) throw new Error("Solo se puede denunciar durante las primeras 24 horas");
+      if (kind === "otro" && reason.length < 3) throw new Error("Explica el motivo");
+      if (db.trials.some((t) => t.checkin_id === id)) throw new Error("Ese fichaje ya ha pasado por un juicio");
+      db.trials.push({ id: uid(), checkin_id: id, player: c.player, accuser: name, day: c.day, kind, reason: reason || null, created_at: new Date().toISOString(), appeal: null, appeal_at: null, votes: [] });
+      save(db);
+    },
+    async voteTrial(name, tok, id, guilty) {
+      const db = await auth(name, tok), t = db.trials.find((x) => x.id === id), round = t?.appeal_at ? 2 : 1;
+      if (!t) throw new Error("Ese juicio no existe");
+      if (name === t.player || name === t.accuser) throw new Error("En este juicio no puedes votar");
+      if (trialVerdict(t).status !== "pending") throw new Error("La votación ya está cerrada");
+      if (t.votes.some((v) => v.voter === name && v.round === round)) throw new Error("Ya has votado. El voto es definitivo");
+      t.votes.push({ voter: name, round, guilty });
+      save(db);
+    },
+    async appealTrial(name, tok, id, text) {
+      const db = await auth(name, tok), t = db.trials.find((x) => x.id === id && x.player === name);
+      if (!t || t.appeal_at || trialVerdict(t).status !== "guilty") throw new Error("No puedes recurrir este juicio");
+      if (!text || text.trim().length < 5) throw new Error("Escribe tu alegato");
+      Object.assign(t, { appeal: text.trim().slice(0, 500), appeal_at: new Date().toISOString() });
+      save(db);
+    },
+    async deleteTrial(name, tok, id) {
+      const db = await auth(name, tok);
+      if (db.trials.some((t) => t.id === id && t.votes.length)) throw new Error("Ya no se puede retirar");
+      db.trials = db.trials.filter((t) => !(t.id === id && t.accuser === name));
       save(db);
     },
     loadBets: (name, tok) => bets(name, tok, (m, db, pl) => m.betsState(db, pl, name)),

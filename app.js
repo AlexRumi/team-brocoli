@@ -19,6 +19,7 @@ import {
   deleteChallenge, renderHeatmap, openWrapped, wrStep, closeWrapped, renderRules, renderSettings, copyLink, downloadReminder, onAvatarChosen, openAvatarEditor, avatarEditorPick, saveAvatarStyle,
 } from "./js/more.js";
 import { openStories, closeStories, storiesOpen, step as storyStep, pickStories, sendStories } from "./js/stories.js";
+import { openReport, submitReport } from "./js/trials.js";
 import { renderBets, loadBets, clearBets, onBetsClick, slipWin, submitPower } from "./js/bets.js";
 import { startLive, stopLive } from "./js/live.js";
 import { setPushOn, setPushPref, refreshPush, testPush, clearPushLocal } from "./js/push.js";
@@ -262,6 +263,7 @@ async function onClick(e) {
   if ((b = q("[data-news-x]"))) { state.news = ""; return renderHome(); }
   if ((b = q("[data-rank]"))) { state.rankFilter = b.dataset.rank; return renderRanking(); }
   if ((b = q("[data-medals]"))) { state.medalsFor = b.dataset.medals; return go("achievements"); }
+  if ((b = q("[data-report]"))) { const id = b.dataset.report; closeLightbox(); return openReport(id); }
   if ((b = q("[data-story-add]"))) return pickStories();
   if ((b = q("[data-story-send]"))) return sendStories(b);
   if ((b = q("[data-story]"))) return openStories(b.dataset.story);
@@ -350,6 +352,7 @@ function onSubmit(e) {
   const f = e.target;
   if (f.id === "checkinForm") return submitCheckin(e);
   if (f.id === "excuseForm") return submitExcuse(e);
+  if (f.id === "reportForm") return submitReport(e);
   if (f.id === "powerForm") return submitPower(e);
   if (f.id === "chForm") return submitChallenge(e);
   if (f.id === "pinForm") return submitLogin(e);
@@ -416,7 +419,7 @@ function buildChrome() {
 /* ------------------------------------------------------------------ */
 /*  Arranque                                                            */
 /* ------------------------------------------------------------------ */
-Object.assign(app, { refresh, renderAll, go, back, fail, openProfile, openLightbox, openPhotoUrl, rankDelta });
+Object.assign(app, { gotoJuicio, refresh, renderAll, go, back, fail, openProfile, openLightbox, openPhotoUrl, rankDelta });
 
 async function init() {
   buildChrome();

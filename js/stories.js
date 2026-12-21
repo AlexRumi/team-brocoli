@@ -5,6 +5,7 @@
 import { state, app, DEMO } from "./state.js";
 import { $, esc, plural, ago, shortDay, joinNames, compressImage, toast } from "./util.js";
 import { icon } from "./icons.js";
+import { canReport, openReport, trialOf } from "./trials.js";
 import { avatar, openSheet, closeSheet } from "./ui.js";
 
 const DAY_MS = 86400000;
@@ -24,7 +25,7 @@ function markSeen(s) {
 function groups() {
   const from = Date.now() - DAY_MS;
   const all = [
-    ...state.checkins.filter((c) => c.url).map((c) => ({ key: "c" + c.id, id: c.id, checkin: c, player: c.player, url: c.url, created_at: c.created_at })),
+    ...state.allCheckins.filter((c) => c.url).map((c) => ({ key: "c" + c.id, id: c.id, checkin: c, player: c.player, url: c.url, created_at: c.created_at })),
     ...(state.stories || []).map((s) => ({ key: "s" + s.id, id: s.id, player: s.player, url: s.url, created_at: s.created_at })),
   ].filter((s) => Date.parse(s.created_at) > from).sort((a, b) => a.created_at.localeCompare(b.created_at));
   return state.players.map((p) => {
@@ -107,6 +108,11 @@ function build() {
     e.stopPropagation();
     if (e.target.closest("[data-x]")) return closeStories();
     if (e.target.closest("[data-kudos]")) return kudos();
+    if (e.target.closest("[data-rep], [data-trial]")) {
+      const { id } = v.gs[v.g].list[v.i], t = trialOf(id);
+      closeStories();
+      return t ? app.gotoJuicio(t.id) : openReport(id);
+    }
     if (e.target.closest("[data-del]")) return del(e.target.closest("[data-del]"));
     const dx = e.clientX - x0;
     if (Math.abs(dx) > 50) return jump(dx < 0 ? 1 : -1); // deslizar: otra persona
@@ -171,7 +177,8 @@ function foot() {
   const mine = givers.includes(state.me);
   $(".sv-foot", el).innerHTML = `${givers.length ? `<p>💪 ${esc(joinNames(givers))}</p>` : ""}
     ${s.player === state.me ? `<button class="btn ghost" data-del>${s.checkin ? "Borrar fichaje" : "Borrar foto"}</button>`
-      : s.checkin ? `<button class="btn ${mine ? "ghost" : "primary"}" data-kudos>${mine ? "💪 Ánimo dado · quitar" : "💪 Dar ánimo"}</button>` : ""}`;
+      : s.checkin ? `<button class="btn ${mine ? "ghost" : "primary"}" data-kudos>${mine ? "💪 Ánimo dado · quitar" : "💪 Dar ánimo"}</button>` : ""}
+    ${s.checkin && trialOf(s.id) ? '<button class="btn ghost" data-trial>Ver juicio</button>' : s.checkin && canReport(s.checkin) ? '<button class="btn ghost" data-rep>Denunciar</button>' : ""}`;
 }
 
 // La historia se queda parada mientras se guarda algo

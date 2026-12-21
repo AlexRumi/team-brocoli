@@ -38,8 +38,29 @@ export function juiciosToVote() {
   });
 }
 
+// Juicio a un fichaje: no votan ni el acusado ni quien denuncia. El empate es inocente.
+export function trialVerdict(t) {
+  const need = Math.floor((state.players.length - 2) / 2) + 1;
+  const round = (n) => {
+    const vs = (t.votes || []).filter((v) => v.round === n), guilty = vs.filter((v) => v.guilty), innocent = vs.filter((v) => !v.guilty);
+    const endsAt = new Date(Date.parse(n === 1 ? t.created_at : t.appeal_at) + JUDGE_MS);
+    const res = guilty.length >= need ? "guilty" : innocent.length >= need ? "innocent" : Date.now() <= endsAt.getTime() ? "pending" : guilty.length > innocent.length ? "guilty" : "innocent";
+    return { res, guilty, innocent, need, endsAt };
+  };
+  const r1 = round(1), cur = t.appeal_at ? round(2) : r1;
+  return { status: cur.res, round: t.appeal_at ? 2 : 1, cur, r1 };
+}
+export const trialsToVote = () => state.trials.filter((t) => {
+  if (t.player === state.me || t.accuser === state.me) return false;
+  const v = trialVerdict(t);
+  return v.status === "pending" && ![...v.cur.guilty, ...v.cur.innocent].some((x) => x.voter === state.me);
+});
+
 /* ---------------- Estadísticas oficiales (sin cambios de reglas) ---------------- */
 export function computeStats() {
+  // Un fichaje declarado culpable no cuenta en ningún sitio
+  const annulled = new Set(state.trials.filter((t) => trialVerdict(t).status === "guilty").map((t) => t.checkin_id));
+  state.checkins = state.allCheckins.filter((c) => !annulled.has(c.id));
   const today = todayStr();
   const yesterday = addDays(today, -1);
   const start = CONFIG.SEASON_START, end = CONFIG.SEASON_END;
@@ -97,7 +118,8 @@ export function computeStats() {
       pct: required ? Math.round((100 * achieved) / required) : null,
       total: inSeason, allTime: days.size, week, weekJ, streak, bestStreak,
       cancels: cancels.length, comeback, kudosGiven, kudosReceived, messages, motivation: kudosGiven + messages,
-      didToday: days.has(today), didYesterday: days.has(yesterday),
+      // ya fichado aunque se lo hayan anulado: solo hay un fichaje por día
+      didToday: state.allCheckins.some((c) => c.player === name && c.day === today), didYesterday: state.allCheckins.some((c) => c.player === name && c.day === yesterday),
     };
   });
 

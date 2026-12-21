@@ -3,7 +3,7 @@
 /*  DEMO_SAMPLE_DATA: true). No se usan nunca con Supabase.              */
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
-import { todayStr, addDays, mondayOf, sha256 } from "./util.js";
+import { todayStr, dayOfTs, addDays, mondayOf, sha256 } from "./util.js";
 
 const KEY = "brocoli-demo";
 
@@ -15,11 +15,31 @@ export async function ensureSeed(force = false) {
     return [[B, 200, 3], [B, 190, 5], [C, 95, 7], [D, 20, 8], [D, 15, 2]]
       .map(([player, min, i], n) => ({ id: "s" + n, player, url: `demo/f${i}.jpg`, created_at: new Date(Date.now() - min * 60000).toISOString() }));
   };
+  // Dos juicios: uno para votar y otro en el que Alex es culpable y puede recurrir
+  const sampleTrials = (db) => {
+    const [A, B, C, D, E] = CONFIG.PLAYERS;
+    const ago = (h) => new Date(Date.now() - h * 3600000).toISOString();
+    const checkin = (player, h, i, old) => {
+      const day = dayOfTs(ago(h));
+      db.checkins = db.checkins.filter((c) => !(c.player === player && c.day === day));
+      const c = { id: `t-${player}`, player, day, photo_day: old ? addDays(day, -old) : null, url: `demo/f${i}.jpg`, created_at: ago(h) };
+      db.checkins.push(c);
+      return c;
+    };
+    const trial = (c, accuser, kind, reason, h, votes) => ({ id: `tr-${c.player}`, checkin_id: c.id, player: c.player, accuser, day: c.day, kind, reason, created_at: ago(h), appeal: null, appeal_at: null, votes: votes.map((voter) => ({ voter, round: 1, guilty: true })) });
+    db.trials = [
+      trial(checkin(D, 5, 4, 12), C, "antigua", "Esa camiseta la tiró en noviembre", 4, [B]),
+      trial(checkin(A, 9, 6, 0), B, "gym", null, 8, [C, E]),
+    ];
+    return db;
+  };
   try {
     const old = localStorage.getItem(KEY);
     if (!force && old) {
       const db = JSON.parse(old);
-      if (!db.stories) localStorage.setItem(KEY, JSON.stringify({ ...db, stories: sampleStories() })); // demo de antes de las stories
+      if (!db.stories) db.stories = sampleStories(); // demos guardadas de versiones anteriores
+      if (!db.trials) sampleTrials(db);
+      localStorage.setItem(KEY, JSON.stringify(db));
       return;
     }
   } catch { return; }
@@ -76,5 +96,6 @@ export async function ensureSeed(force = false) {
   const pins = {};
   for (const p of players) pins[p] = await sha256(p + ":1234");
   const db = { pins, sessions: {}, avatars: {}, stories: sampleStories(), checkins, plans, nudges, excuses, kudos, messages, reactions, challenges };
+  sampleTrials(db);
   try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {}
 }

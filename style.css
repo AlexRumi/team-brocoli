@@ -974,3 +974,10 @@ i.j { background: var(--gold); opacity: .8; }
 #view-bets .btn[data-bt-sim] { margin-top: 6px; }
 .lv-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); cursor: pointer; } .card-h + .lv-row { border-top: 0; }
 .lv-row div { display: grid; flex: 1; } .lv-row small, .tk-leg small { color: var(--muted); font-size: .78rem; } .tk-leg small { display: block; } .lv-row em { font-style: normal; font-family: var(--display); font-weight: 700; font-size: 1.6rem; }
+
+/* ---------- Juicios a fichajes ---------- */
+.j-head > span { flex: 1; } .tr-b { display: flex; gap: 12px; align-items: center; margin: 10px 0; } .tr-b img { width: 74px; height: 98px; object-fit: cover; border-radius: 10px; cursor: pointer; flex: none; } .tr-b .j-reason { margin: 0 0 4px; }
+.sv-old { color: var(--gold); font-weight: 700; } .sv-foot .btn + .btn { margin-left: 8px; }
+.rp-c { display: flex; align-items: center; gap: 12px; } .rp-c img { width: 66px; height: 88px; object-fit: cover; border-radius: 10px; } .rp-c b { display: block; }
+.rp-k { display: grid; gap: 8px; margin: 14px 0; } .rp-k label { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 14px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); cursor: pointer; } .rp-k label:has(:checked) { border-color: var(--red); background: var(--red-soft); } .rp-k input { width: 18px; height: 18px; accent-color: var(--red); }
+.rp-warn { font-size: .88rem; color: var(--muted); } .rp-warn b { color: var(--gold); }
