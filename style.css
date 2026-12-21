@@ -972,3 +972,5 @@ i.j { background: var(--gold); opacity: .8; }
 .bt-power.off { background: var(--gold-soft); border-color: rgba(245, 197, 66, .35); color: var(--text); } .bt-power.off b { color: var(--gold); }
 .mote { color: var(--gold); font-weight: 600; font-style: normal; }
 #view-bets .btn[data-bt-sim] { margin-top: 6px; }
+.lv-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); cursor: pointer; } .card-h + .lv-row { border-top: 0; }
+.lv-row div { display: grid; flex: 1; } .lv-row small, .tk-leg small { color: var(--muted); font-size: .78rem; } .tk-leg small { display: block; } .lv-row em { font-style: normal; font-family: var(--display); font-weight: 700; font-size: 1.6rem; }

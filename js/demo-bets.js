@@ -169,6 +169,12 @@ export function finishPower(db) {
   db.messages.forEach((m) => { if (m.body?.startsWith("👑 Sentencia para ")) m.pinned_at = m.pinned_by = null; });
 }
 
+// Solo demo: enseña la sección como se ve de miércoles a domingo (y vuelta)
+export function toggleClosed(db, players) {
+  const mon = ensure(db, players), w = db.bt.weeks.find((x) => x.week === mon);
+  w.closes_at = new Date(Date.parse(w.closes_at) > Date.now() ? Date.now() - 1000 : Date.parse(addDays(mon, 7)) - 3600001).toISOString();
+}
+
 // Solo demo: inventa cómo acaba la semana, paga y empieza otra
 export function simulateWeek(db, players, me) {
   const mon = ensure(db, players), bt = db.bt;

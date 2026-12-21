@@ -452,6 +452,7 @@ export function makeDemoBackend() {
     savePorra: (name, tok, guess) => bets(name, tok, (m, db, pl) => m.savePorra(db, pl, name, guess)),
     usePower: (name, tok, kind, text, target) => bets(name, tok, (m, db) => m.usePower(db, name, kind, text, target)),
     finishPower: (name, tok) => bets(name, tok, (m, db) => m.finishPower(db)),
+    toggleBetsClosed: (name, tok) => bets(name, tok, (m, db, pl) => m.toggleClosed(db, pl)),
     simulateWeek: (name, tok) => bets(name, tok, (m, db, pl) => m.simulateWeek(db, pl, name)),
     async createChallenge(name, tok, c) {
       const db = await auth(name, tok);

@@ -10,7 +10,7 @@ import { vhead } from "./ranking.js";
 
 export const BETS_TAG = "🎰 Apuestas";
 const TITLES = { tahur: ["🎰", "El Tahúr"], freno: ["🎲", "El Sin Freno"], arruinado: ["💸", "El Arruinado"], vidente: ["🔮", "El Vidente"], gallina: ["🐔", "El Gallina"] };
-const TABS = [["bet", "Apostar"], ["mine", "Boletos"], ["porra", "Porra"], ["table", "Tabla"]];
+const TABS = [["bet", "Apostar"], ["mine", "Apuestas"], ["porra", "Porra"], ["table", "Tabla"]];
 const pts = (n) => `${Number(n).toLocaleString("es-ES", { useGrouping: "always" })}`;
 const od = (n) => Number(n).toFixed(2).replace(".", ",");
 
@@ -58,9 +58,9 @@ export function renderBets() {
   el.innerHTML = `${vhead("Apuestas", icon("ticket", "green"), false, `<span class="bt-bal"><b>${pts(me().balance)}</b> puntos</span>`)}
     ${powerCard()}
     <p class="bt-when ${isOpen() ? "open" : ""}">${isOpen() ? (DEMO ? "Abiertas. En la app real se cierran el martes a las 23:59" : "Abiertas hasta el martes a las 23:59") : cur() ? `Cerradas. Se pagan a partir del ${esc(shortDay(addDays(B().week, 8)))}` : "Abren el lunes"}</p>
-    <div class="seg sm" role="tablist">${TABS.map(([k, t]) => `<button role="tab" class="${tab === k ? "active" : ""}" data-bt-tab="${k}">${t}</button>`).join("")}</div>
+    <div class="seg sm" role="tablist">${TABS.map(([k, t]) => [k, k === "bet" && cur() && !isOpen() ? "En juego" : t]).map(([k, t]) => `<button role="tab" class="${tab === k ? "active" : ""}" data-bt-tab="${k}">${t}</button>`).join("")}</div>
     ${{ bet: betTab, mine: mineTab, porra: porraTab, table: tableTab }[tab]()}
-    ${DEMO ? `<button class="btn ghost wide" data-bt-sim>Simular el final de la semana (solo demo)</button>` : ""}
+    ${DEMO ? `<button class="btn ghost wide" data-bt-closed>${isOpen() ? "Ver cómo queda de miércoles a domingo" : "Volver a lunes y martes"} (solo demo)</button><button class="btn ghost wide" data-bt-sim>Simular el final de la semana (solo demo)</button>` : ""}
     ${slip.size && tab === "bet" && isOpen() ? slipBar() : ""}`;
 }
 
@@ -73,6 +73,7 @@ function betTab() {
   const ms = B().markets.filter((m) => m.week === B().week);
   if (!ms.length) return '<p class="muted center empty">Esta semana ya no se puede apostar. Las próximas apuestas abren el lunes.</p>';
   const of = (k) => ms.filter((m) => m.kind === k);
+  if (!isOpen()) return liveTab(of("total")[0]);
   const names = { falla: "Falla", cumple: "Cumple", mas: "Más de 3", cero: "No va nunca" };
   const duels = of("duelo").filter((_, i) => i % 2 === 0);
   return `${of("falla").map(({ a }) => `<div class="card bt-pl"><div class="bt-h">${avatar(a, 32)}<b>${esc(a)}</b>${a === state.me ? '<span class="muted xs">contra ti no vale</span>' : ""}</div>
@@ -80,6 +81,36 @@ function betTab() {
     <div class="card"><div class="card-h"><h2>¿Quién irá más días?</h2></div><div class="odds three">${of("mvp").map((m) => oddBtn(m, esc(m.a))).join("")}</div><p class="muted xs">Si empatan, ganan todos los empatados.</p></div>
     <div class="card"><div class="card-h"><h2>Duelos</h2><span class="muted xs">quién va más días</span></div>${duels.map((m) => `<div class="odds duel">${oddBtn(m, esc(m.a))}${oddBtn(market(`duelo:${m.b}:${m.a}`), esc(m.b))}</div>`).join("")}<p class="muted xs">Si empatan, se devuelven los puntos.</p></div>
     <div class="card"><div class="card-h"><h2>El grupo</h2></div><div class="odds one">${of("total").map((m) => oddBtn(m, `Más de ${m.line} entrenos entre todos`)).join("")}</div></div>`;
+}
+
+// De miércoles a domingo: cómo va la semana, con los fichajes que ya tiene la app
+const done = (n) => state.stats.byName[n]?.week || 0;
+const goal = (n) => Math.max(0, 3 - (state.stats.byName[n]?.weekJ || 0));
+
+function liveTab(total) {
+  const rows = state.players.map((p) => p.name).sort((a, b) => done(b) - done(a));
+  const sum = rows.reduce((a, n) => a + done(n), 0);
+  const mine = B().bets.filter((b) => b.week === B().week && b.player === state.me);
+  const risk = mine.reduce((a, b) => a + b.stake, 0);
+  const all = B().bets.filter((b) => b.week === B().week).sort((a, b) => b.odds - a.odds)[0];
+  return `<div class="card"><div class="card-h"><h2>Cómo va la semana</h2><span class="muted xs">${plural(sum, "entreno", "entrenos")} entre todos</span></div>
+      ${rows.map((n) => `<div class="lv-row" data-profile="${esc(n)}">${avatar(n, 34)}<div><b>${esc(n)}</b><small>${done(n) >= goal(n) ? "Semana cumplida" : `Le ${goal(n) - done(n) === 1 ? "falta 1" : `faltan ${goal(n) - done(n)}`} para cumplir`}</small></div><em>${done(n)}</em></div>`).join("")}
+      ${total ? `<p class="muted small">Para acertar «${esc(total.label)}» ${sum > total.line ? "ya se ha llegado" : `faltan ${total.line + 1 - sum}`}.</p>` : ""}</div>
+    ${mine.length ? `<h3 class="sec-h">Tus apuestas · ${pts(risk)} en juego</h3>${mine.map(ticket).join("")}` : '<p class="muted center empty">Esta semana no has apostado. Las próximas abren el lunes.</p>'}
+    ${all && all.player !== state.me ? `<h3 class="sec-h">La apuesta más loca del grupo</h3>${ticket(all)}` : ""}`;
+}
+
+// Cómo va una selección con lo fichado hasta ahora: [texto, "won"|"lost"|""] (sin contar juicios pendientes)
+function progressOf(m) {
+  const n = m.a && done(m.a), says = (x) => `${x} lleva ${done(x)}`;
+  if (m.kind === "falla") return [says(m.a), n >= goal(m.a) ? "lost" : ""];
+  if (m.kind === "cumple") return [says(m.a), n >= goal(m.a) ? "won" : ""];
+  if (m.kind === "mas") return [says(m.a), n > m.line ? "won" : ""];
+  if (m.kind === "cero") return [says(m.a), n > 0 ? "lost" : ""];
+  if (m.kind === "duelo") return [`${done(m.a)} a ${done(m.b)}`, ""];
+  if (m.kind === "mvp") return [says(m.a), ""];
+  const t = state.players.reduce((a, p) => a + done(p.name), 0);
+  return [`Van ${t}`, t > m.line ? "won" : ""];
 }
 
 /* ---------------- Boleto ---------------- */
@@ -94,12 +125,12 @@ function comboError() {
 const combo = () => slip.size > 1 && mode === "combo" && !comboError();
 
 function slipBar() {
-  return `<button class="slip-bar" data-bt-slip><span class="sb-n">${slip.size}</span><b>${slip.size === 1 ? "Ver boleto" : comboError() ? "Por separado" : `Combinada a ${od(comboOdds())}`}</b><span>${slip.size === 1 ? od(legs()[0].odds) : "Ver boleto"}</span></button>`;
+  return `<button class="slip-bar" data-bt-slip><span class="sb-n">${slip.size}</span><b>${slip.size === 1 ? "Ver apuesta" : comboError() ? "Por separado" : `Combinada a ${od(comboOdds())}`}</b><span>${slip.size === 1 ? od(legs()[0].odds) : "Ver apuesta"}</span></button>`;
 }
 
 function openSlip() {
   const err = slip.size > 1 ? comboError() : "";
-  openSheet(`<h2 class="sheet-title">Tu boleto</h2>
+  openSheet(`<h2 class="sheet-title">Tu apuesta</h2>
     <div class="slip-legs">${legs().map((m) => `<div><span>${esc(m.label)}</span><b>${od(m.odds)}</b><button type="button" class="icon-btn sm" data-bt-rm="${esc(m.key)}" aria-label="Quitar">${icon("x")}</button></div>`).join("")}</div>
     ${slip.size > 1 ? (err ? `<p class="muted small">${err} Van por separado.</p>` : `<div class="seg sm"><button type="button" class="${combo() ? "active" : ""}" data-bt-mode="combo">Combinada</button><button type="button" class="${combo() ? "" : "active"}" data-bt-mode="single">Por separado</button></div>`) : ""}
     <label class="field">${slip.size > 1 && !combo() ? "Puntos en cada una" : "Puntos"} <input id="betStake" type="number" inputmode="numeric" min="10" step="1" value="${stake}"></label>
@@ -143,7 +174,7 @@ function ticket(b) {
   const open = b.week === B().week && isOpen();
   const st = { open: "En juego", won: `+${pts(b.payout - b.stake)}`, lost: `−${pts(b.stake)}`, void: "Devuelta" }[b.status];
   return `<div class="card tk ${b.status}"><div class="tk-h">${b.player === state.me ? "" : avatar(b.player, 26)}<b>${b.player === state.me ? (b.legs.length > 1 ? "Combinada" : "Sencilla") : esc(b.player)}</b><span class="tk-st">${st}</span></div>
-    ${b.legs.map((k) => { const m = market(k, b.week); return m ? `<div class="tk-leg ${m.result || ""}"><i>${m.result === "won" ? icon("check") : m.result === "lost" ? icon("x") : ""}</i><span>${esc(m.label)}</span><b>${od(m.odds)}</b></div>` : ""; }).join("")}
+    ${b.legs.map((k) => { const m = market(k, b.week); if (!m) return ""; const live = b.status === "open" && !open; const [txt, now] = live ? progressOf(m) : ["", m.result]; return `<div class="tk-leg ${now || ""}"><i>${now === "won" ? icon("check") : now === "lost" ? icon("x") : ""}</i><span>${esc(m.label)}${txt ? `<small>${esc(txt)}</small>` : ""}</span><b>${od(m.odds)}</b></div>`; }).join("")}
     <div class="tk-f"><span>${pts(b.stake)} puntos a ${od(b.odds)}${b.status === "open" ? ` · cobras ${pts(Math.round(b.stake * b.odds))}` : ""}</span>${open && b.player === state.me ? `<button class="link danger" data-bt-cancel="${esc(b.id)}">Retirar</button>` : ""}</div></div>`;
 }
 
@@ -153,9 +184,9 @@ function mineTab() {
     if (!bs.length) return "";
     const mine = bs.filter((b) => b.player === state.me), rest = bs.filter((b) => b.player !== state.me);
     return `<h3 class="sec-h">${w.week === B().week ? "Esta semana" : `Semana ${esc(range(w.week))}`}</h3>${mine.map(ticket).join("") || '<p class="muted small">No apostaste.</p>'}
-      ${rest.length ? `<details class="card fold"><summary><h2>Boletos de los demás (${rest.length})</h2>${icon("chevron")}</summary>${rest.map(ticket).join("")}</details>` : ""}`;
+      ${rest.length ? `<details class="card fold"><summary><h2>Apuestas de los demás (${rest.length})</h2>${icon("chevron")}</summary>${rest.map(ticket).join("")}</details>` : ""}`;
   }).join("");
-  return `${out || '<p class="muted center empty">Aún no has apostado nada.</p>'}${isOpen() ? '<p class="muted xs">Los boletos de los demás se ven cuando se cierran las apuestas.</p>' : ""}`;
+  return `${out || '<p class="muted center empty">Aún no has apostado nada.</p>'}${isOpen() ? '<p class="muted xs">Las apuestas de los demás se ven el miércoles, cuando se cierra el plazo.</p>' : ""}`;
 }
 
 /* ---------------- Porra ---------------- */
@@ -250,6 +281,7 @@ export function onBetsClick(t) {
   if (q("[data-bt-power]")) { openPower(); return true; }
   if ((b = q("[data-bt-pk]"))) { openPower(b.dataset.btPk); return true; }
   if ((b = q("[data-bt-done]"))) { act(b, () => state.backend.finishPower(state.me, state.token), "Sentencia cumplida", true); return true; }
+  if ((b = q("[data-bt-closed]"))) { slip.clear(); tab = "bet"; act(b, () => state.backend.toggleBetsClosed(state.me, state.token), isOpen() ? "Así se ve de miércoles a domingo" : "Apuestas abiertas otra vez"); return true; }
   if ((b = q("[data-bt-sim]"))) { slip.clear(); guess = null; tab = "table"; act(b, () => state.backend.simulateWeek(state.me, state.token), "Semana terminada y pagada", true); return true; }
   return false;
 }
