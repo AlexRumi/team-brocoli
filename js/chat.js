@@ -2,7 +2,7 @@
 /*  CHAT: mensajes, respuestas, fijados, reacciones, juicios y eventos  */
 /* ------------------------------------------------------------------ */
 import { state, app, REACTIONS, DEMO, KEYS } from "./state.js";
-import { $, esc, todayStr, dayOfTs, niceDay, shortDay, timeFmt, whenFmt, compressImage, toast, addDays } from "./util.js";
+import { $, esc, todayStr, dayOfTs, niceDay, shortDay, timeFmt, whenFmt, compressImage, toast, addDays, keepDrafts } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, mascot } from "./ui.js";
 import { verdict, juiciosToVote, medalsFor, SUMMARY_TAG } from "./stats.js";
@@ -98,7 +98,8 @@ export function renderChat() {
       ${open ? `<div class="m-actions ${mine ? "mine" : ""}"><div class="m-picker">${REACTIONS.map((emo) => `<button type="button" data-react="${esc(m.id)}" data-emoji="${emo}">${emo}</button>`).join("")}</div>
         ${v2 ? `<div class="m-acts"><button type="button" data-reply="${esc(m.id)}">${icon("reply")} Responder</button><button type="button" data-pin="${esc(m.id)}" data-on="${m.pinned_at ? "0" : "1"}">${icon("pin")} ${m.pinned_at ? "Desfijar" : "Fijar"}</button></div>` : ""}</div>` : ""}`;
   }).join("");
-  $("#chatList").innerHTML = items.length ? html : '<div class="empty-mascot"><img src="mascot.webp" alt=""></div><p class="muted center empty-chat">Nadie ha dicho nada aún. Empieza tú: ¿quién va hoy? 🥦</p>';
+  const list = $("#chatList");
+  keepDrafts(list, () => (list.innerHTML = items.length ? html : '<div class="empty-mascot"><img src="mascot.webp" alt=""></div><p class="muted center empty-chat">Nadie ha dicho nada aún. Empieza tú: ¿quién va hoy? 🥦</p>'));
   renderReplyBar();
   updateChatBadge();
 }
@@ -220,9 +221,17 @@ export function clearChatPhoto() {
   $("#chatPreview").hidden = true;
 }
 
-export async function refreshChat(force = false) {
+// Cada parte lleva su turno: si llega tarde una respuesta antigua, no pisa a la nueva
+const turn = { chat: 0, game: 0 };
+export async function refreshChat(force = false, { chat = true, game = false } = {}) {
+  const t = { chat: chat && ++turn.chat, game: game && ++turn.game };
+  const [c, g] = await Promise.all([chat ? state.backend.loadMessages() : null, game ? state.backend.loadGame() : null]);
+  if (!state.me) return;
+  const newChat = c && t.chat === turn.chat, newGame = g && t.game === turn.game;
+  if (!newChat && !newGame) return;
   const nearBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 120;
-  const { messages, messageCounts, reactions, pinnedMessage } = await state.backend.loadMessages();
+  if (newGame) Object.assign(state, g);
+  const { messages, messageCounts, reactions, pinnedMessage } = newChat ? c : state;
   const changed = force || messages.length !== state.messages.length || messages.at(-1)?.id !== state.messages.at(-1)?.id
     || reactions.length !== state.reactions.length || (pinnedMessage?.id ?? null) !== (state.pinnedMessage?.id ?? null);
   Object.assign(state, { messages, messageCounts, reactions, pinnedMessage });

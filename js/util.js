@@ -4,6 +4,25 @@
 export const $ = (s, root = document) => root.querySelector(s);
 export const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 
+// Vuelve a pintar sin perder lo que se está escribiendo (los avisos en directo repintan en cualquier momento)
+export function keepDrafts(root, render) {
+  const drafts = $$("textarea, input:not([type=file], [type=checkbox], [type=radio])", root).map((el) => {
+    const form = el.closest("[data-jappeal-form]");
+    const sel = el.id ? "#" + CSS.escape(el.id) : form ? `[data-jappeal-form="${CSS.escape(form.dataset.jappealForm)}"] textarea` : null;
+    return { sel, value: el.value, dirty: el.value !== el.defaultValue, focus: el === document.activeElement, start: el.selectionStart, end: el.selectionEnd };
+  }).filter((d) => d.sel && (d.dirty || d.focus));
+  render();
+  for (const d of drafts) {
+    const el = $(d.sel, root);
+    if (!el) continue;
+    if (d.dirty && el.value !== d.value) el.value = d.value;
+    if (d.focus && el !== document.activeElement) {
+      el.focus({ preventScroll: true });
+      if (d.start != null) el.setSelectionRange(d.start, d.end);
+    }
+  }
+}
+
 const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" });
 export const timeFmt = new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit" });
 export const hourMadrid = () => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hourCycle: "h23" }).format(new Date()));

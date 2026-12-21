@@ -60,6 +60,15 @@ export async function makeSupabaseBackend() {
       reactions,
     };
   };
+  const loadCheckins = async () => (await selectAll("checkins", "*", "created_at")).map((r) => ({ ...r, url: pub(r.photo_path) }));
+  const loadExcuses = async () => {
+    const [excuses, votes] = await Promise.all([
+      selectAll("excuses", "id,player,day,reason,created_at,appeal,appeal_at"),
+      selectAll("excuse_votes", "excuse_id,voter,round,accept"),
+    ]);
+    return excuses.map((e) => ({ ...e, votes: votes.filter((v) => v.excuse_id === e.id) }));
+  };
+  let liveN = 0;
   const upload = async (path, blob) => {
     check(await bucket.upload(path, blob, { contentType: "image/jpeg", upsert: false }));
     return path;
@@ -89,28 +98,43 @@ export async function makeSupabaseBackend() {
       try { await rpc("logout_session", { p_name: name, p_token: token, p_all: all }); } catch {}
     },
     async loadAll() {
-      const [checkins, plans, excuses, votes, kudos, challenges, chat, nudges] = await Promise.all([
-        selectAll("checkins", "*", "created_at"),
+      const [checkins, plans, excuses, kudos, challenges, chat, nudges] = await Promise.all([
+        loadCheckins(),
         // at_time llega con migracion-v4; si aún no está, se cargan los planes sin hora
         selectAll("plans", "player,day,created_at,cancelled_at,at_time").catch(() => selectAll("plans", "player,day,created_at,cancelled_at")),
-        selectAll("excuses", "id,player,day,reason,created_at,appeal,appeal_at"),
-        selectAll("excuse_votes", "excuse_id,voter,round,accept"),
+        loadExcuses(),
         selectAll("kudos", "checkin_id,player"),
         v2 ? selectAll("challenges", "id,title,kind,target,week_start,created_by,created_at").catch(() => []) : [],
         loadMessages(),
         selectAll("nudges", "from_player,to_player,day,created_at").catch(() => []),
       ]);
       return {
-        checkins: checkins.map((r) => ({ ...r, url: pub(r.photo_path) })),
+        checkins,
         plans,
         nudges,
-        excuses: excuses.map((e) => ({ ...e, votes: votes.filter((v) => v.excuse_id === e.id) })),
+        excuses,
         kudos,
         challenges,
         ...chat,
       };
     },
     loadMessages,
+    async loadGame() {
+      const [checkins, excuses] = await Promise.all([loadCheckins(), loadExcuses()]);
+      return { checkins, excuses };
+    },
+    // Directo: avisa de qué tabla ha cambiado. onStatus(true) solo cuando la base de datos confirma
+    // que envía cambios (sin la migración v8 el canal conecta, pero no llega nada).
+    subscribe(onChange, onStatus) {
+      let active = true;
+      const status = (on) => { if (active) onStatus(on); };
+      const ch = sb.channel(`brocoli-directo-${++liveN}`);
+      for (const table of ["messages", "message_reactions", "checkins", "excuses", "excuse_votes"])
+        ch.on("postgres_changes", { event: "*", schema: CONFIG.SUPABASE_SCHEMA || "public", table }, () => active && onChange(table));
+      ch.on("system", {}, (p) => { if (p?.extension === "postgres_changes") status(p.status === "ok"); });
+      ch.subscribe((s) => { if (s !== "SUBSCRIBED") status(false); });
+      return () => { active = false; sb.removeChannel(ch).catch(() => {}); };
+    },
     async addCheckin(name, tok, day, blob, photoDay) {
       const path = await upload(`${slug(name)}/${day}-${randName()}.jpg`, blob);
       const args = { p_name: name, p_pin: tok, p_day: day, p_photo_path: path };
@@ -240,6 +264,14 @@ export function makeDemoBackend() {
       };
     },
     async loadMessages() { return chat(load()); },
+    async loadGame() { const { checkins, excuses } = await this.loadAll(); return { checkins, excuses }; },
+    // Directo simulado: otra pestaña del mismo navegador cambia los datos de la demo
+    subscribe(onChange, onStatus) {
+      const fn = (e) => { if (e.key === KEY) { onChange("messages"); onChange("checkins"); } };
+      window.addEventListener("storage", fn);
+      onStatus(true);
+      return () => window.removeEventListener("storage", fn);
+    },
     async addCheckin(name, tok, day, blob, photoDay) {
       const db = await auth(name, tok);
       const today = todayStr();

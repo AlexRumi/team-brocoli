@@ -5,7 +5,7 @@
 /* ================================================================== */
 import { CONFIG } from "./config.js";
 import { state, app, DEMO, KEYS } from "./js/state.js";
-import { $, esc, toast, todayStr } from "./js/util.js";
+import { $, esc, toast, todayStr, keepDrafts } from "./js/util.js";
 import { icon } from "./js/icons.js";
 import { makeSupabaseBackend, makeDemoBackend } from "./js/backend.js";
 import { computeStats, medalsFor, weeklySummary, summaryText, SUMMARY_TAG } from "./js/stats.js";
@@ -18,6 +18,7 @@ import {
   renderMore, renderAchievements, openMedal, renderStats, renderChallenges, openNewChallenge, onChallengeKind, applyTemplate, submitChallenge,
   deleteChallenge, renderHeatmap, openWrapped, wrStep, closeWrapped, renderRules, renderSettings, copyLink, downloadReminder, onAvatarChosen, openAvatarEditor, avatarEditorPick, saveAvatarStyle,
 } from "./js/more.js";
+import { startLive, stopLive } from "./js/live.js";
 import { setPushOn, setPushPref, refreshPush, testPush, clearPushLocal } from "./js/push.js";
 
 /* ------------------------------------------------------------------ */
@@ -80,7 +81,7 @@ function openProfile(name) {
 function renderAll() {
   if (!state.me) return;
   state.stats = computeStats();
-  renderView(state.view);
+  keepDrafts($(`#view-${state.view}`), () => renderView(state.view));
   updateChatBadge();
 }
 
@@ -157,7 +158,7 @@ async function logout(remote = true, all = false) {
   if (remote && state.me && state.token) await state.backend.logout(state.me, state.token, all);
   localStorage.removeItem(KEYS.session);
   clearPushLocal();
-  clearInterval(chatTimer);
+  stopLive();
   state.me = state.token = null;
   state.stats = null;
   loginName = null;
@@ -198,7 +199,6 @@ function openingNotices() {
   localStorage.setItem(seenKey, JSON.stringify(done));
 }
 
-let chatTimer;
 async function enterApp() {
   $("#tabs").hidden = false;
   state.lastVisit = localStorage.getItem(KEYS.lastVisit);
@@ -215,14 +215,7 @@ async function enterApp() {
   openingNotices();
   refreshPush();
   postWeeklySummary().catch((err) => console.warn("resumen", err));
-  clearInterval(chatTimer);
-  // El chat se actualiza solo: cada 8 s si está abierto, cada ~1 min si no
-  let tick = 0;
-  chatTimer = setInterval(() => {
-    if (document.hidden || !state.me) return;
-    tick++;
-    if (state.view === "chat" || tick % 8 === 0) refreshChat().catch(() => {});
-  }, 8000);
+  startLive();
   // Limpieza de fotos huérfanas (una vez al día, en segundo plano)
   const last = Number(localStorage.getItem(KEYS.cleanup) || 0);
   if (Date.now() - last > 86400000) {
