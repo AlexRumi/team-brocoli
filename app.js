@@ -13,12 +13,13 @@ import { avatar, mascot, openSheet, closeSheet } from "./js/ui.js";
 import { SUMMARY_SEEN, renderHome, openBell, openCheckin, onPhotoChosen, updatePhotoWarn, submitCheckin, openExcuse, submitExcuse, onPlanClick, openPlanSheet, onNudge, togglePreseason, buildNews } from "./js/home.js";
 import { renderRanking, renderProfile, rankDelta } from "./js/ranking.js";
 import { renderChat, onChatClick, sendChat, onChatPhoto, clearChatPhoto, refreshChat, gotoJuicio, onJuicioSubmit, markChatSeen, updateChatBadge, scrollChatBottom } from "./js/chat.js";
-import { renderGallery, openLightbox, openPhotoUrl, closeLightbox, lbStep, toggleKudos, deleteFromLightbox, bindSwipe } from "./js/gallery.js";
+import { openLightbox, openPhotoUrl, closeLightbox, lbStep, toggleKudos, deleteFromLightbox, bindSwipe } from "./js/gallery.js";
 import {
   renderMore, renderAchievements, openMedal, renderStats, renderChallenges, openNewChallenge, onChallengeKind, applyTemplate, submitChallenge,
   deleteChallenge, renderHeatmap, openWrapped, wrStep, closeWrapped, renderRules, renderSettings, copyLink, downloadReminder, onAvatarChosen, openAvatarEditor, avatarEditorPick, saveAvatarStyle,
 } from "./js/more.js";
 import { openStories, closeStories, storiesOpen, step as storyStep, pickStories, sendStories } from "./js/stories.js";
+import { renderBets, loadBets, clearBets, onBetsClick, slipWin, submitPower } from "./js/bets.js";
 import { startLive, stopLive } from "./js/live.js";
 import { setPushOn, setPushPref, refreshPush, testPush, clearPushLocal } from "./js/push.js";
 
@@ -29,12 +30,12 @@ const TABS = [
   { view: "home", ic: "home", label: "Inicio" },
   { view: "ranking", ic: "trophy", label: "Ranking" },
   { view: "chat", ic: "chat", label: "Chat" },
-  { view: "gallery", ic: "image", label: "Galería" },
+  { view: "bets", ic: "ticket", label: "Apuestas" },
   { view: "more", ic: "more", label: "Más" },
 ];
 const SUB_OF = { achievements: "more", stats: "more", challenges: "more", heatmap: "more", rules: "more", settings: "more" };
 const RENDER = {
-  home: renderHome, ranking: renderRanking, profile: renderProfile, chat: renderChat, gallery: renderGallery, more: renderMore,
+  home: renderHome, ranking: renderRanking, profile: renderProfile, chat: renderChat, bets: renderBets, more: renderMore,
   achievements: renderAchievements, stats: renderStats, challenges: renderChallenges, heatmap: renderHeatmap, rules: renderRules, settings: renderSettings,
 };
 const stack = [];
@@ -165,7 +166,7 @@ async function logout(remote = true, all = false) {
   loginName = null;
   $("#tabs").hidden = true;
   $("#pinForm").hidden = true;
-  closeSheet(); closeLightbox(); closeWrapped(); closeStories();
+  closeSheet(); closeLightbox(); closeWrapped(); closeStories(); clearBets();
   state.players = await state.backend.players().catch(() => state.players);
   renderLogin();
   show("login");
@@ -204,6 +205,7 @@ async function enterApp() {
   $("#tabs").hidden = false;
   state.lastVisit = localStorage.getItem(KEYS.lastVisit);
   await refresh();
+  loadBets(true);
   buildNews();
   localStorage.setItem(KEYS.lastVisit, new Date().toISOString());
   go("home");
@@ -247,6 +249,7 @@ async function onClick(e) {
     return onChatClick(e);
   }
   if ((b = q("[data-close-sheet]"))) return closeSheet();
+  if (onBetsClick(t)) return;
   if ((b = q("[data-goto-juicio]"))) { closeSheet(); return gotoJuicio(b.dataset.gotoJuicio); }
   if ((b = q("[data-back]"))) { if (history.state?.tb) history.back(); else back(); return; }
   if ((b = q("[data-bell]"))) return openBell();
@@ -275,8 +278,6 @@ async function onClick(e) {
   if ((b = q("[data-ae-photo]"))) return pickFile((f) => onAvatarChosen(f));
   if ((b = q("[data-avatar-remove]"))) return onAvatarChosen(null, true);
   if ((b = q("[data-go]"))) { closeSheet(); return go(b.dataset.go); }
-  if ((b = q("[data-filter]"))) { state.galleryFilter = b.dataset.filter; return renderGallery(); }
-  if ((b = q("#view-gallery [data-id]"))) return openLightbox(b.dataset.id);
   if ((b = q("[data-wrapped]"))) return openWrapped();
   if ((b = q("[data-wr-year]"))) return openWrapped(b.dataset.wrYear);
   if ((b = q("[data-wr-close]"))) return closeWrapped();
@@ -311,7 +312,6 @@ function onChange(e) {
   if (t.id === "photoInput") return onPhotoChosen();
   if (t.id === "chatPhoto") return onChatPhoto();
   if (t.id === "avatarInput" && t.files[0]) return onAvatarChosen(t.files[0]);
-  if (t.id === "galleryMonth") { state.galleryMonth = t.value; return renderGallery(); }
   if (t.id === "statsYear") { state.statsYear = t.value; return renderStats(); }
   if (t.id === "heatYear") { state.heatYear = t.value; return renderHeatmap(); }
   if (t.id === "chKind") return onChallengeKind();
@@ -350,6 +350,7 @@ function onSubmit(e) {
   const f = e.target;
   if (f.id === "checkinForm") return submitCheckin(e);
   if (f.id === "excuseForm") return submitExcuse(e);
+  if (f.id === "powerForm") return submitPower(e);
   if (f.id === "chForm") return submitChallenge(e);
   if (f.id === "pinForm") return submitLogin(e);
   if (f.id === "chatForm") return sendChat(e);
@@ -361,6 +362,7 @@ function bindEvents() {
   document.addEventListener("change", onChange);
   document.addEventListener("submit", onSubmit);
   document.addEventListener("input", (e) => {
+    if (e.target.id === "betStake") return slipWin();
     if (e.target.id === "rulesSearch") {
       state.rulesQuery = e.target.value;
       const pos = e.target.selectionStart;

@@ -11,7 +11,7 @@
 /*  - Muestra las notificaciones push y abre la pantalla que indican.  */
 /*  Si cambias la lista de archivos, sube el número de VERSION.        */
 /* ------------------------------------------------------------------ */
-const VERSION = "v7";
+const VERSION = "v8";
 const CACHE = `team-brocoli-${VERSION}`;
 
 // Rutas relativas a donde está este archivo: funcionan en https://usuario.github.io/repo/
@@ -37,7 +37,9 @@ const SHELL = [
   "fonts/barlow-condensed-latin-800-normal.woff2",
   "fonts/inter-latin-wght-normal.woff2",
   "js/backend.js",
+  "js/bets.js",
   "js/chat.js",
+  "js/demo-bets.js",
   "js/demo-seed.js",
   "js/gallery.js",
   "js/home.js",

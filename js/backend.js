@@ -226,6 +226,16 @@ export async function makeSupabaseBackend() {
       try { return await rpc("post_weekly_summary", { p_name: name, p_pin: tok, p_week: week, p_body: body }); }
       catch (err) { if (missingFn(err.message)) return false; throw err; }
     },
+    // Apuestas (migración v10)
+    async loadBets(name, tok) {
+      try { return await rpc("bets_state", { p_name: name, p_pin: tok }); }
+      catch (err) { if (missingFn(err.message)) return null; throw err; }
+    },
+    placeBet: (name, tok, legs, stake) => rpc("place_bet", { p_name: name, p_pin: tok, p_legs: legs, p_stake: stake }),
+    cancelBet: (name, tok, id) => rpc("cancel_bet", { p_name: name, p_pin: tok, p_id: id }),
+    savePorra: (name, tok, guess) => rpc("save_porra", { p_name: name, p_pin: tok, p_guess: guess }),
+    usePower: (name, tok, kind, text, target) => rpc("use_power", { p_name: name, p_pin: tok, p_kind: kind, p_body: text, p_target: target }),
+    finishPower: (name, tok) => rpc("finish_power", { p_name: name, p_pin: tok }),
     createChallenge: (name, tok, c) => rpc("create_challenge", { p_name: name, p_pin: tok, p_title: c.title, p_kind: c.kind, p_target: c.target, p_week: c.week }),
     deleteChallenge: (name, tok, id) => rpc("delete_challenge", { p_name: name, p_pin: tok, p_id: id }),
     async cleanupOrphans() {
@@ -251,6 +261,12 @@ export function makeDemoBackend() {
   };
   // Las fotos duran 24 h (en la app real las quita la base de datos)
   const fresh = (r) => Date.now() - Date.parse(r.created_at) < 86400000;
+  const bets = async (name, tok, fn) => {
+    const db = await auth(name, tok);
+    const out = fn(await import("./demo-bets.js"), db, CONFIG.PLAYERS);
+    save(db);
+    return out;
+  };
   const counts = (msgs) => msgs.reduce((acc, m) => ((acc[m.player] = (acc[m.player] || 0) + 1), acc), {});
   const chat = (db) => ({
     messages: db.messages.slice(-300), messageCounts: counts(db.messages), reactions: db.reactions,
@@ -430,6 +446,13 @@ export function makeDemoBackend() {
       delete db.avatars[name];
       save(db);
     },
+    loadBets: (name, tok) => bets(name, tok, (m, db, pl) => m.betsState(db, pl, name)),
+    placeBet: (name, tok, legs, stake) => bets(name, tok, (m, db, pl) => m.placeBet(db, pl, name, legs, stake)),
+    cancelBet: (name, tok, id) => bets(name, tok, (m, db) => m.cancelBet(db, name, id)),
+    savePorra: (name, tok, guess) => bets(name, tok, (m, db, pl) => m.savePorra(db, pl, name, guess)),
+    usePower: (name, tok, kind, text, target) => bets(name, tok, (m, db) => m.usePower(db, name, kind, text, target)),
+    finishPower: (name, tok) => bets(name, tok, (m, db) => m.finishPower(db)),
+    simulateWeek: (name, tok) => bets(name, tok, (m, db, pl) => m.simulateWeek(db, pl, name)),
     async createChallenge(name, tok, c) {
       const db = await auth(name, tok);
       const mon = mondayOf(todayStr());

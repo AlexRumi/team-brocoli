@@ -22,6 +22,7 @@ export const state = {
   checkins: [],         // [{id, player, day, url, photo_path, created_at}]
   plans: [],
   nudges: [],
+  bets: null,           // apuestas (null hasta cargarlas o si falta la migración v10)
   stories: [],          // [{id, player, url, created_at}] de las últimas 24 h, sin contar las de fichar
   excuses: [],
   reactions: [],
@@ -34,8 +35,6 @@ export const state = {
   prevView: "home",
   // UI
   rankFilter: "season",
-  galleryFilter: "all",
-  galleryMonth: "all",
   profileName: null,
   medalsFor: null,
   statsFor: null,

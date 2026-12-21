@@ -7,6 +7,7 @@ import { esc, plural, joinNames, niceDay, shortDay, addMonths, monthShort, today
 import { icon } from "./icons.js";
 import { avatar, medalSvg, barChart } from "./ui.js";
 import { verdict, rankingFor, RANK_FILTERS, medalsFor, monthlyCounts } from "./stats.js";
+import { moteOf, betTitles } from "./bets.js";
 import { idleDays, NUDGE_MIN_DAYS, nudgedToday } from "./home.js";
 
 const vhead = (title, ic, back = false, extra = "") => `<header class="vhead">${back ? `<button class="icon-btn" data-back aria-label="Volver">${icon("back")}</button>` : ""}<h1>${ic ? `<span class="h-ic">${ic}</span>` : ""}${title}</h1>${extra}</header>`;
@@ -33,7 +34,7 @@ export function renderRanking() {
   const list = rows.slice(3).map((r) => `
     <li class="${r.name === state.me ? "me" : ""} ${official && loserSet.has(r.name) ? "last" : ""}" data-profile="${esc(r.name)}">
       <span class="r-pos">${r.pos}</span>${avatar(r.name, 38)}
-      <div class="r-main"><b>${esc(r.name)}</b><span class="r-title">${esc(byName[r.name]?.title || "")}</span></div>
+      <div class="r-main"><b>${esc(r.name)}${moteOf(r.name) ? ` <i class="mote">«${esc(moteOf(r.name))}»</i>` : ""}</b><span class="r-title">${esc(byName[r.name]?.title || "")}</span></div>
       <div class="r-nums"><span class="r-pct">${pct(r)}</span><span class="r-mini"><i class="ok">${icon("check")}${r.n}</i>${r.weekMode ? "" : `<i class="ko">${icon("x")}${r.faltas}</i>`}</span></div>
       ${deltaHtml(r.delta)}
     </li>`).join("");
@@ -102,8 +103,8 @@ export function renderProfile() {
     ${vhead("", "", true, mine ? `<button class="icon-btn" data-go="settings" aria-label="Configuración">${icon("gear")}</button>` : "")}
     <div class="prof-hero ${isRey ? "rey" : ""} ${isLoser ? "loser" : ""}">
       <div class="prof-av" ${mine ? "data-edit-avatar role=\"button\" aria-label=\"Cambiar avatar\"" : ""}>${avatar(name, 112)}${mine ? '<span class="prof-edit">✏️</span>' : ""}${isRey ? '<span class="prof-crown">👑</span>' : isLoser ? '<span class="prof-crown">💀</span>' : ""}</div>
-      <h1 class="prof-name">${esc(name)}</h1>
-      <div class="prof-sub"><span class="title-pill ${isLoser ? "red" : isRey ? "gold" : ""}">${esc(s.title)}</span><span class="prof-pos">${s.pos}.º en el ranking</span></div>
+      <h1 class="prof-name">${esc(name)}</h1>${moteOf(name) ? `<div class="mote">«${esc(moteOf(name))}»</div>` : ""}
+      <div class="prof-sub"><span class="title-pill ${isLoser ? "red" : isRey ? "gold" : ""}">${esc(s.title)}</span><span class="prof-pos">${s.pos}.º en el ranking</span>${betTitles(name).map((t) => `<span class="title-pill">${esc(t)}</span>`).join("")}</div>
       ${s.badges.length ? `<div class="prof-badges">${s.badges.join(" ")}</div>` : ""}
       ${mine ? `<button class="btn ghost sm" data-edit-avatar>${icon("userpen")} Cambiar avatar</button>` : nudgeBtn(name)}
     </div>

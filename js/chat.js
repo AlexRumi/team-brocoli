@@ -6,6 +6,7 @@ import { $, esc, todayStr, dayOfTs, niceDay, shortDay, timeFmt, whenFmt, compres
 import { icon } from "./icons.js";
 import { avatar, mascot } from "./ui.js";
 import { verdict, juiciosToVote, medalsFor, SUMMARY_TAG } from "./stats.js";
+import { BETS_TAG, moteOf } from "./bets.js";
 
 function juicioCard(e) {
   const v = verdict(e);
@@ -77,7 +78,7 @@ export function renderChat() {
     lastDay = d;
     if (m.kind === "ev") { prevAuthor = null; return `${sep}<div class="chat-event ${m.cls || ""}" ${m.photoId ? `data-photo-id="${esc(m.photoId)}"` : ""}>${esc(m.text)} · ${esc(timeFmt.format(new Date(m.created_at)))}</div>`; }
     if (m.kind === "juicio") { prevAuthor = null; return sep + juicioCard(m.e); }
-    if (m.body && m.body.startsWith(SUMMARY_TAG)) { prevAuthor = null; return `${sep}<div class="chat-summary"><div class="cs-h">${mascot(28)}<b>Team Brócoli</b><span>${esc(timeFmt.format(new Date(m.created_at)))}</span></div><div class="cs-body">${esc(m.body)}</div></div>`; }
+    if (m.body && (m.body.startsWith(SUMMARY_TAG) || m.body.startsWith(BETS_TAG))) { prevAuthor = null; return `${sep}<div class="chat-summary"><div class="cs-h">${mascot(28)}<b>Team Brócoli</b><span>${esc(timeFmt.format(new Date(m.created_at)))}</span></div><div class="cs-body">${esc(m.body)}</div></div>`; }
     const mine = m.player === state.me;
     const cont = prevAuthor === m.player;
     prevAuthor = m.player;
@@ -88,7 +89,7 @@ export function renderChat() {
     return `${sep}<div class="msg-row ${mine ? "mine" : ""} ${cont ? "cont" : ""}">
       ${mine ? "" : `<span class="msg-av" data-profile="${esc(m.player)}">${cont ? "" : avatar(m.player, 32)}</span>`}
       <div class="msg ${m.pinned_at ? "is-pinned" : ""} ${open ? "open" : ""}" data-msg="${esc(m.id)}" id="msg-${esc(m.id)}">
-        ${mine || cont ? "" : `<div class="m-who">${esc(m.player)}</div>`}
+        ${mine || cont ? "" : `<div class="m-who">${esc(m.player)}${moteOf(m.player) ? ` <i class="mote">«${esc(moteOf(m.player))}»</i>` : ""}</div>`}
         ${m.reply_to ? `<button class="m-quote" data-jump="${esc(m.reply_to)}"><b>${esc(reply?.player || "")}</b>${esc(snippet(reply))}</button>` : ""}
         ${m.url ? `<img class="m-photo" src="${esc(m.url)}" alt="Foto de ${esc(m.player)}" loading="lazy" data-photo="${esc(m.url)}" data-photo-info="${esc(m.player + " · " + niceDay(d))}">` : ""}
         ${m.body ? `<div class="m-body">${esc(m.body)}</div>` : ""}
