@@ -105,3 +105,50 @@ export function countdownParts(targetMs, now = Date.now()) {
   const sec = Math.floor(total / 1000);
   return { d: Math.floor(sec / 86400), h: Math.floor(sec / 3600) % 24, m: Math.floor(sec / 60) % 60, s: sec % 60, total };
 }
+
+/* Fecha en que se hizo una foto (YYYY-MM-DD), leída ANTES de comprimirla,
+   porque al comprimir se pierden los datos EXIF. Orden de preferencia:
+   EXIF DateTimeOriginal (cámara) → fecha del archivo si es claramente
+   anterior a ahora (capturas). null si no se sabe. */
+export async function photoDay(file) {
+  try {
+    const exif = await exifDate(file);
+    if (exif) return exif;
+  } catch {}
+  const lm = file.lastModified;
+  if (lm && Date.now() - lm > 10 * 60 * 1000) return dayOfTs(new Date(lm).toISOString());
+  return null;
+}
+
+async function exifDate(file) {
+  const v = new DataView(await file.slice(0, 256 * 1024).arrayBuffer());
+  if (v.byteLength < 4 || v.getUint16(0) !== 0xffd8) return null; // solo JPEG
+  let p = 2;
+  while (p + 4 < v.byteLength) {
+    const marker = v.getUint16(p), len = v.getUint16(p + 2);
+    if (marker === 0xffe1 && v.getUint32(p + 4) === 0x45786966) return tiffDate(v, p + 10); // "Exif"
+    if ((marker & 0xff00) !== 0xff00 || marker === 0xffda) break;
+    p += 2 + len;
+  }
+  return null;
+}
+
+function tiffDate(v, t) {
+  const le = v.getUint16(t) === 0x4949;
+  const u16 = (o) => v.getUint16(t + o, le), u32 = (o) => v.getUint32(t + o, le);
+  const str = (o) => { let s = ""; for (let i = 0; i < 19; i++) s += String.fromCharCode(v.getUint8(t + o + i)); return s; };
+  const read = (ifd, want) => {
+    const out = {};
+    const n = u16(ifd);
+    for (let i = 0; i < n; i++) {
+      const e = ifd + 2 + i * 12, tag = u16(e);
+      if (want.includes(tag)) out[tag] = tag === 0x8769 ? u32(e + 8) : str(u32(e + 8));
+    }
+    return out;
+  };
+  const ifd0 = read(u32(4), [0x0132, 0x8769]);
+  const sub = ifd0[0x8769] ? read(ifd0[0x8769], [0x9003, 0x9004]) : {};
+  const raw = sub[0x9003] || sub[0x9004] || ifd0[0x0132];
+  const m = raw && /^(\d{4}):(\d{2}):(\d{2})/.exec(raw);
+  return m && m[1] !== "0000" ? `${m[1]}-${m[2]}-${m[3]}` : null;
+}

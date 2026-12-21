@@ -3,7 +3,7 @@
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
 import { state, app, GOAL, DEMO, KEYS } from "./state.js";
-import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, parseDay, daysBetween, niceDay, shortDay, hourMadrid, ago, compressImage, dayOfTs, toast, vibrate, madridMidnightMs, countdownParts } from "./util.js";
+import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, parseDay, daysBetween, niceDay, shortDay, hourMadrid, ago, compressImage, dayOfTs, toast, vibrate, madridMidnightMs, countdownParts, photoDay } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, mascot, progress, openSheet, closeSheet, celebrate, medalPopup } from "./ui.js";
 import { verdict, juiciosToVote, medalsFor, challengeProgress, CHALLENGE_KINDS, weeklySummary } from "./stats.js";
@@ -443,6 +443,7 @@ export function openCheckin() {
   const me = state.stats.byName[state.me];
   if (me.didToday && me.didYesterday) return;
   state.photoBlob = null;
+  state.photoDay = null;
   openSheet(`<form id="checkinForm" class="checkin">
     <h2 class="sheet-title">Demuéstralo 📸</h2>
     <p class="muted small">Foto en el gym, foto con algún compañero o captura de la entrada de Basic Fit, del mismo día del entreno. Decir que has ido no es demostrar que has ido.</p>
@@ -455,6 +456,7 @@ export function openCheckin() {
       <img id="photoPreview" alt="" hidden>
       <span id="photoLabel">${icon("camera")}<br>Toca para hacer la foto o elegir la captura</span>
     </label>
+    <p class="photo-warn" id="photoWarn" hidden></p>
     <div class="row">
       <button type="button" class="btn ghost" data-close-sheet>Cancelar</button>
       <button type="submit" class="btn primary" id="submitCheckin" disabled>Fichar</button>
@@ -468,6 +470,8 @@ export async function onPhotoChosen() {
   if (!file) return;
   $("#photoLabel").textContent = "Procesando foto…";
   try {
+    state.photoDay = await photoDay(file); // antes de comprimir: luego se pierde la fecha
+    updatePhotoWarn();
     state.photoBlob = await compressImage(file, DEMO ? 800 : 1400);
     $("#photoPreview").src = URL.createObjectURL(state.photoBlob);
     $("#photoPreview").hidden = false;
@@ -477,6 +481,24 @@ export async function onPhotoChosen() {
     $("#checkinError").textContent = err.message;
     $("#photoLabel").textContent = "Toca para hacer la foto o elegir la captura";
   }
+}
+
+// Aviso si la foto no es del día que se ficha (no bloquea: solo avisa)
+export function updatePhotoWarn() {
+  const el = $("#photoWarn");
+  if (!el) return;
+  const which = document.querySelector("input[name=day]:checked")?.value || "today";
+  const day = which === "today" ? todayStr() : addDays(todayStr(), -1);
+  const pd = state.photoDay;
+  let msg = "";
+  if (pd && pd < day) {
+    const ago = daysBetween(pd, day);
+    msg = `⚠️ Esta foto es del <b>${esc(niceDay(pd))}</b>${ago > 1 ? ` (hace ${ago} días)` : ""} y estás fichando ${which === "today" ? "hoy" : "ayer"}. Si fichas con ella, el grupo verá la fecha en el chat 👀`;
+  } else if (pd && pd > day) {
+    msg = `📅 La foto es de hoy y estás fichando el de <b>ayer</b>. ¿Seguro que es de ese entreno? El grupo lo verá en el chat 👀`;
+  }
+  el.innerHTML = msg;
+  el.hidden = !msg;
 }
 
 export async function submitCheckin(e) {
@@ -492,7 +514,7 @@ export async function submitCheckin(e) {
     const wasDone = before.week >= Math.max(0, GOAL - before.weekJ);
     const posBefore = before.pos;
     const medalsBefore = new Set(medalsFor(state.me).filter((m) => m.done).map((m) => m.id));
-    await state.backend.addCheckin(state.me, state.token, day, state.photoBlob);
+    await state.backend.addCheckin(state.me, state.token, day, state.photoBlob, state.photoDay);
     state.photoBlob = null;
     closeSheet();
     await app.refresh();

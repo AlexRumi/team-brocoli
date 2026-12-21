@@ -90,7 +90,7 @@ export async function makeSupabaseBackend() {
     },
     async loadAll() {
       const [checkins, plans, excuses, votes, kudos, challenges, chat, nudges] = await Promise.all([
-        selectAll("checkins", "id,player,day,photo_path,created_at", "created_at"),
+        selectAll("checkins", "*", "created_at"),
         // at_time llega con migracion-v4; si aún no está, se cargan los planes sin hora
         selectAll("plans", "player,day,created_at,cancelled_at,at_time").catch(() => selectAll("plans", "player,day,created_at,cancelled_at")),
         selectAll("excuses", "id,player,day,reason,created_at,appeal,appeal_at"),
@@ -111,10 +111,13 @@ export async function makeSupabaseBackend() {
       };
     },
     loadMessages,
-    async addCheckin(name, tok, day, blob) {
+    async addCheckin(name, tok, day, blob, photoDay) {
       const path = await upload(`${slug(name)}/${day}-${randName()}.jpg`, blob);
-      try { await rpc("add_checkin", { p_name: name, p_pin: tok, p_day: day, p_photo_path: path }); }
-      catch (err) { await removeQuiet([path]); throw err; } // no dejar la foto huérfana
+      const args = { p_name: name, p_pin: tok, p_day: day, p_photo_path: path };
+      try {
+        try { await rpc("add_checkin", photoDay ? { ...args, p_photo_day: photoDay } : args); }
+        catch (err) { if (photoDay && missingFn(err.message)) await rpc("add_checkin", args); else throw err; } // sin migración v7
+      } catch (err) { await removeQuiet([path]); throw err; } // no dejar la foto huérfana
     },
     async deleteCheckin(name, tok, id) {
       const path = await rpc("delete_checkin", { p_name: name, p_pin: tok, p_id: id });
@@ -237,12 +240,12 @@ export function makeDemoBackend() {
       };
     },
     async loadMessages() { return chat(load()); },
-    async addCheckin(name, tok, day, blob) {
+    async addCheckin(name, tok, day, blob, photoDay) {
       const db = await auth(name, tok);
       const today = todayStr();
       if (day !== today && day !== addDays(today, -1)) throw new Error("Solo se puede fichar hoy o ayer");
       if (db.checkins.some((c) => c.player === name && c.day === day)) throw new Error("Ya fichaste ese día");
-      db.checkins.push({ id: uid(), player: name, day, url: await blobToDataURL(blob), created_at: new Date().toISOString() });
+      db.checkins.push({ id: uid(), player: name, day, photo_day: photoDay && photoDay !== day ? photoDay : null, url: await blobToDataURL(blob), created_at: new Date().toISOString() });
       save(db);
     },
     async deleteCheckin(name, tok, id) {

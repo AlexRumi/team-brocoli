@@ -915,3 +915,8 @@ i.j { background: var(--gold); opacity: .8; }
 .cs-h b { color: var(--green); font-size: .9rem; }
 .cs-h span { margin-left: auto; color: var(--muted); font-size: .75rem; }
 .cs-body { white-space: pre-line; font-size: .9rem; line-height: 1.5; }
+
+/* ---------- Aviso de foto antigua al fichar ---------- */
+.photo-warn { margin: 10px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--gold-soft); border: 1px solid rgba(245, 197, 66, .35); color: #ffe39a; font-size: .85rem; line-height: 1.45; }
+.photo-warn b { color: var(--gold); }
+.chat-event.suspect { color: var(--gold); border-color: rgba(245, 197, 66, .4); background: var(--gold-soft); }

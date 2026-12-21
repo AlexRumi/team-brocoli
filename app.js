@@ -10,7 +10,7 @@ import { icon } from "./js/icons.js";
 import { makeSupabaseBackend, makeDemoBackend } from "./js/backend.js";
 import { computeStats, medalsFor, weeklySummary, summaryText, SUMMARY_TAG } from "./js/stats.js";
 import { avatar, mascot, openSheet, closeSheet } from "./js/ui.js";
-import { SUMMARY_SEEN, renderHome, openBell, openCheckin, onPhotoChosen, submitCheckin, openExcuse, submitExcuse, onPlanClick, openPlanSheet, onNudge, togglePreseason, buildNews } from "./js/home.js";
+import { SUMMARY_SEEN, renderHome, openBell, openCheckin, onPhotoChosen, updatePhotoWarn, submitCheckin, openExcuse, submitExcuse, onPlanClick, openPlanSheet, onNudge, togglePreseason, buildNews } from "./js/home.js";
 import { renderRanking, renderProfile, rankDelta } from "./js/ranking.js";
 import { renderChat, onChatClick, sendChat, onChatPhoto, clearChatPhoto, refreshChat, gotoJuicio, onJuicioSubmit, markChatSeen, updateChatBadge, scrollChatBottom } from "./js/chat.js";
 import { renderGallery, openLightbox, openPhotoUrl, closeLightbox, lbStep, toggleKudos, deleteFromLightbox, bindSwipe } from "./js/gallery.js";
@@ -319,6 +319,7 @@ function onChange(e) {
   if (t.id === "statsYear") { state.statsYear = t.value; return renderStats(); }
   if (t.id === "heatYear") { state.heatYear = t.value; return renderHeatmap(); }
   if (t.id === "chKind") return onChallengeKind();
+  if (t.name === "day" && t.closest("#checkinForm")) return updatePhotoWarn();
   if (t.matches("[data-push-on]")) return pushToggle(t, () => setPushOn(t.checked));
   if (t.matches("[data-push-kind]")) return pushToggle(t, () => setPushPref(t.dataset.pushKind, t.checked));
 }

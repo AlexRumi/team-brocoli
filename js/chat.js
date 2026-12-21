@@ -2,7 +2,7 @@
 /*  CHAT: mensajes, respuestas, fijados, reacciones, juicios y eventos  */
 /* ------------------------------------------------------------------ */
 import { state, app, REACTIONS, DEMO, KEYS } from "./state.js";
-import { $, esc, todayStr, dayOfTs, niceDay, timeFmt, whenFmt, compressImage, toast, addDays } from "./util.js";
+import { $, esc, todayStr, dayOfTs, niceDay, shortDay, timeFmt, whenFmt, compressImage, toast, addDays } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, mascot } from "./ui.js";
 import { verdict, juiciosToVote, medalsFor, SUMMARY_TAG } from "./stats.js";
@@ -62,7 +62,7 @@ export function renderChat() {
   const medalEvents = [];
   for (const p of state.players) for (const m of medalsFor(p.name)) if (m.done && m.at && m.at >= from) medalEvents.push({ kind: "ev", created_at: m.at, cls: "medal", text: `🏅 ${p.name} ha desbloqueado «${m.name}»` });
   const events = [
-    ...state.checkins.filter((c) => c.created_at >= from).map((c) => ({ kind: "ev", created_at: c.created_at, text: `💪 ${c.player} ha fichado${c.day !== dayOfTs(c.created_at) ? " (el de ayer)" : ""}`, photoId: c.id })),
+    ...state.checkins.filter((c) => c.created_at >= from).map((c) => ({ kind: "ev", created_at: c.created_at, text: `💪 ${c.player} ha fichado${c.day !== dayOfTs(c.created_at) ? " (el de ayer)" : ""}${c.photo_day && c.photo_day !== c.day ? ` · 📅 foto del ${shortDay(c.photo_day)}` : ""}`, cls: c.photo_day && c.photo_day !== c.day ? "suspect" : "", photoId: c.id })),
     ...medalEvents,
     ...state.excuses.map((e) => ({ kind: "juicio", e, created_at: e.appeal_at && e.appeal_at > e.created_at ? e.appeal_at : e.created_at }))
       .filter((x) => x.created_at >= from || verdict(x.e).status === "pending" || (x.e.player === state.me && verdict(x.e).status === "rejected" && !x.e.appeal_at)),
