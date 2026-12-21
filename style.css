@@ -888,3 +888,30 @@ i.j { background: var(--gold); opacity: .8; }
 .switch input:checked + span::after { transform: translateX(20px); background: var(--green-ink); }
 .switch input:disabled { cursor: default; }
 .switch input:focus-visible + span { outline: 2px solid var(--green); outline-offset: 2px; }
+
+/* ---------- Resumen de los lunes ---------- */
+.summary-card .sm-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+.summary-card .ps-pill { font-size: .66rem; padding: 3px 8px; }
+.summary-card.compact { display: flex; align-items: center; gap: 10px; padding-top: 12px; padding-bottom: 12px; }
+.smc-mvp { display: flex; align-items: baseline; gap: 6px; font-family: var(--display); line-height: 1.1; }
+.smc-mvp b { font-size: 1.5rem; font-weight: 800; color: var(--gold); }
+.smc-mvp small { font-size: .85rem; color: var(--muted); font-weight: 600; }
+.summary-card .ps-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.sm-mvp { display: flex; align-items: center; gap: 12px; background: var(--gold-soft); border: 1px solid rgba(245, 197, 66, .35); border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 10px; }
+.sm-mvp > div { display: flex; flex-direction: column; }
+.sm-mvp small { color: var(--gold); font-size: .7rem; letter-spacing: .06em; font-weight: 700; }
+.sm-mvp b { font-family: var(--display); font-size: 1.35rem; line-height: 1.1; }
+.sm-mvp span { color: #ffe39a; font-size: .8rem; }
+.sm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sm-box { background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sm-box.bad { background: var(--red-soft); }
+.sm-box small { font-size: .78rem; color: var(--muted); font-weight: 600; }
+.sm-box.bad small { color: var(--red); }
+.sm-p { display: flex; align-items: center; gap: 6px; font-size: .85rem; min-width: 0; }
+.sm-p i { font-style: normal; font-size: .75rem; }
+.sm-ok { margin: 10px 0 0; }
+.chat-summary { margin: 10px auto; max-width: 92%; background: var(--surface-2); border: 1px solid rgba(139, 211, 70, .35); border-radius: var(--radius-sm); padding: 10px 12px; }
+.cs-h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.cs-h b { color: var(--green); font-size: .9rem; }
+.cs-h span { margin-left: auto; color: var(--muted); font-size: .75rem; }
+.cs-body { white-space: pre-line; font-size: .9rem; line-height: 1.5; }

@@ -8,9 +8,9 @@ import { state, app, DEMO, KEYS } from "./js/state.js";
 import { $, esc, toast, todayStr } from "./js/util.js";
 import { icon } from "./js/icons.js";
 import { makeSupabaseBackend, makeDemoBackend } from "./js/backend.js";
-import { computeStats, medalsFor } from "./js/stats.js";
+import { computeStats, medalsFor, weeklySummary, summaryText, SUMMARY_TAG } from "./js/stats.js";
 import { avatar, mascot, openSheet, closeSheet } from "./js/ui.js";
-import { renderHome, openBell, openCheckin, onPhotoChosen, submitCheckin, openExcuse, submitExcuse, onPlanClick, openPlanSheet, onNudge, togglePreseason, buildNews } from "./js/home.js";
+import { SUMMARY_SEEN, renderHome, openBell, openCheckin, onPhotoChosen, submitCheckin, openExcuse, submitExcuse, onPlanClick, openPlanSheet, onNudge, togglePreseason, buildNews } from "./js/home.js";
 import { renderRanking, renderProfile, rankDelta } from "./js/ranking.js";
 import { renderChat, onChatClick, sendChat, onChatPhoto, clearChatPhoto, refreshChat, gotoJuicio, onJuicioSubmit, markChatSeen, updateChatBadge, scrollChatBottom } from "./js/chat.js";
 import { renderGallery, openLightbox, openPhotoUrl, closeLightbox, lbStep, toggleKudos, deleteFromLightbox, bindSwipe } from "./js/gallery.js";
@@ -214,6 +214,7 @@ async function enterApp() {
   }
   openingNotices();
   refreshPush();
+  postWeeklySummary().catch((err) => console.warn("resumen", err));
   clearInterval(chatTimer);
   // El chat se actualiza solo: cada 8 s si está abierto, cada ~1 min si no
   let tick = 0;
@@ -298,6 +299,8 @@ async function onClick(e) {
     return location.reload();
   }
   if ((b = q("[data-push-test]"))) return testPush();
+  if ((b = q("[data-summary-toggle]"))) { state.summaryOpen = !state.summaryOpen; return renderHome(); }
+  if ((b = q("[data-summary-x]"))) { localStorage.setItem(SUMMARY_SEEN, b.dataset.summaryX); return renderHome(); }
   if ((b = q("#remBtn"))) return downloadReminder();
   if ((b = q("#copyLink"))) return copyLink();
   if ((b = q("#logoutBtn"))) return logout(true);
@@ -324,6 +327,17 @@ async function pushToggle(t, fn) {
   t.disabled = true;
   try { await fn(); } catch (err) { fail(err); }
   if (state.view === "settings") renderSettings();
+}
+
+// Lunes y martes: el primero que abre la app publica en el chat el resumen
+// de la semana pasada (la base de datos impide que salga dos veces)
+async function postWeeklySummary() {
+  if ((!DEMO && (new Date(todayStr()).getUTCDay() + 6) % 7 > 1) || !state.stats) return;
+  const s = weeklySummary();
+  if (!s.team && !s.faltas.length) return;
+  const tag = `${SUMMARY_TAG} ${new Date(s.mon).getUTCDate()}–`;
+  if (state.messages.some((m) => m.body?.startsWith(tag))) return;
+  if (await state.backend.postSummary(state.me, state.token, s.mon, summaryText(s))) await refreshChat();
 }
 
 // Abrir la pantalla que indica el aviso: ./?go=chat&juicio=ID

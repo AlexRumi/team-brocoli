@@ -172,6 +172,11 @@ export async function makeSupabaseBackend() {
       catch (err) { if (missingFn(err.message)) throw new Error("Falta ejecutar migracion-v5-push.sql en Supabase"); throw err; }
     },
     deletePush: (name, tok, endpoint) => rpc("delete_push", { p_name: name, p_pin: tok, p_endpoint: endpoint }),
+    // Resumen de los lunes: la base de datos solo deja publicar uno por semana
+    async postSummary(name, tok, week, body) {
+      try { return await rpc("post_weekly_summary", { p_name: name, p_pin: tok, p_week: week, p_body: body }); }
+      catch (err) { if (missingFn(err.message)) return false; throw err; }
+    },
     createChallenge: (name, tok, c) => rpc("create_challenge", { p_name: name, p_pin: tok, p_title: c.title, p_kind: c.kind, p_target: c.target, p_week: c.week }),
     deleteChallenge: (name, tok, id) => rpc("delete_challenge", { p_name: name, p_pin: tok, p_id: id }),
     async cleanupOrphans() {
@@ -371,6 +376,15 @@ export function makeDemoBackend() {
       save(db);
     },
     async savePush(name, tok) { await auth(name, tok); },
+    async postSummary(name, tok, week, body) {
+      const db = await auth(name, tok);
+      db.summaries = db.summaries || [];
+      if (db.summaries.includes(week)) return false;
+      db.summaries.push(week);
+      db.messages.push({ id: Date.now(), player: name, body: body.slice(0, 1000), url: null, created_at: new Date().toISOString(), reply_to: null, pinned_at: null, pinned_by: null });
+      save(db);
+      return true;
+    },
     async deletePush(name, tok) { await auth(name, tok); },
     async cleanupOrphans() { return 0; },
   };

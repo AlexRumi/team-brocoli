@@ -4,8 +4,8 @@
 import { state, app, REACTIONS, DEMO, KEYS } from "./state.js";
 import { $, esc, todayStr, dayOfTs, niceDay, timeFmt, whenFmt, compressImage, toast, addDays } from "./util.js";
 import { icon } from "./icons.js";
-import { avatar } from "./ui.js";
-import { verdict, juiciosToVote, medalsFor } from "./stats.js";
+import { avatar, mascot } from "./ui.js";
+import { verdict, juiciosToVote, medalsFor, SUMMARY_TAG } from "./stats.js";
 
 function juicioCard(e) {
   const v = verdict(e);
@@ -77,6 +77,7 @@ export function renderChat() {
     lastDay = d;
     if (m.kind === "ev") { prevAuthor = null; return `${sep}<div class="chat-event ${m.cls || ""}" ${m.photoId ? `data-photo-id="${esc(m.photoId)}"` : ""}>${esc(m.text)} · ${esc(timeFmt.format(new Date(m.created_at)))}</div>`; }
     if (m.kind === "juicio") { prevAuthor = null; return sep + juicioCard(m.e); }
+    if (m.body && m.body.startsWith(SUMMARY_TAG)) { prevAuthor = null; return `${sep}<div class="chat-summary"><div class="cs-h">${mascot(28)}<b>Team Brócoli</b><span>${esc(timeFmt.format(new Date(m.created_at)))}</span></div><div class="cs-body">${esc(m.body)}</div></div>`; }
     const mine = m.player === state.me;
     const cont = prevAuthor === m.player;
     prevAuthor = m.player;

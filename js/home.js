@@ -6,7 +6,7 @@ import { state, app, GOAL, DEMO, KEYS } from "./state.js";
 import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, parseDay, daysBetween, niceDay, shortDay, hourMadrid, ago, compressImage, dayOfTs, toast, vibrate, madridMidnightMs, countdownParts } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, mascot, progress, openSheet, closeSheet, celebrate, medalPopup } from "./ui.js";
-import { verdict, juiciosToVote, medalsFor, challengeProgress, CHALLENGE_KINDS } from "./stats.js";
+import { verdict, juiciosToVote, medalsFor, challengeProgress, CHALLENGE_KINDS, weeklySummary } from "./stats.js";
 
 const WD = ["L", "M", "X", "J", "V", "S", "D"];
 
@@ -132,7 +132,7 @@ export function renderHome() {
     </button>
     <button class="link-btn" data-excuse>${icon("note")} Justificar una falta</button>`;
 
-  html(header + hello + preseasonCard(today) + newsAndAlerts(today) + nudgesReceived(today) + nudge(me, today, left) + statsDuo + cta + weekCard + dinnerCard(stats, byName, loserWho, today)
+  html(header + hello + preseasonCard(today) + newsAndAlerts(today) + summaryCard(today) + nudgesReceived(today) + nudge(me, today, left) + statsDuo + cta + weekCard + dinnerCard(stats, byName, loserWho, today)
     + plansCard(today) + challengeCard() + activityCard() + groupWeekCard() + nextMedalsCard(), $("#view-home"));
   startCountdown();
 }
@@ -153,6 +153,36 @@ function newsAndAlerts(today) {
   let news = "";
   if (state.news) news = `<div class="news"><div>${state.news}</div><button class="icon-btn sm" data-news-x aria-label="Cerrar">${icon("x")}</button></div>`;
   return news + (alerts.length ? `<div class="j-alerts">${alerts.map((a) => `<div class="j-alert ${a.cls}"><span>⚖️ ${a.text}</span><button class="btn primary sm" data-goto-juicio="${esc(a.id)}">${a.btn}</button></div>`).join("")}</div>` : "");
+}
+
+// Resumen de la semana pasada: lunes y martes, hasta que lo cierras
+export const SUMMARY_SEEN = "brocoli-summary-x";
+function summaryCard(today) {
+  if (!DEMO && (parseDay(today).getUTCDay() + 6) % 7 > 1) return ""; // en la demo, siempre, para poder verlo
+  const s = weeklySummary();
+  if (localStorage.getItem(SUMMARY_SEEN) === s.mon || (!s.team && !s.faltas.length)) return "";
+  const names = (arr) => arr.map((x) => `<span class="sm-p">${avatar(x.name, 22)}${esc(x.name)}${x.n != null ? ` · ${x.n}` : ""}</span>`).join("");
+  const m = s.mvp[0];
+  const range = `${parseDay(s.mon).getUTCDate()}–${shortDay(s.to)}`;
+  const nF = s.faltas.reduce((a, f) => a + f.n, 0), nR = s.rajadas.reduce((a, r) => a + r.days.length, 0);
+  if (!state.summaryOpen) {
+    return `<div class="card summary-card compact">
+      <div class="psc-l"><span class="ps-pill">Resumen ${esc(range)}</span>
+        <div class="smc-mvp">🏆 <b>${m ? esc(s.mvp.map((x) => x.name).join(" y ")) : "Desierto"}</b>${m ? `<small>${plural(m.n, "entreno", "entrenos")}</small>` : ""}</div>
+        <span class="muted xs">${s.counted ? `❌ ${plural(nF, "falta", "faltas")} · ` : ""}🐔 ${plural(nR, "rajada", "rajadas")} · ${plural(s.team, "entreno", "entrenos")} del equipo</span></div>
+      <button class="psc-more" data-summary-toggle aria-expanded="false">Ver más<span>▾</span></button>
+    </div>`;
+  }
+  return `<div class="card summary-card">
+    <div class="sm-h"><span class="ps-pill">Resumen ${esc(range)}</span><span class="muted xs">${plural(s.team, "entreno", "entrenos")} del equipo</span></div>
+    ${m ? `<div class="sm-mvp">${avatar(m.name, 44)}<div><small>🏆 MVP DE LA SEMANA</small><b>${esc(s.mvp.map((x) => x.name).join(" y "))}</b><span>${plural(m.n, "entreno", "entrenos")} · ${plural(m.kudos, "ánimo", "ánimos")}</span></div></div>` : `<div class="sm-mvp none"><div><small>🏆 MVP DE LA SEMANA</small><b>Desierto</b><span>Nadie fichó 🛋️</span></div></div>`}
+    <div class="sm-grid">
+      ${s.counted ? `<div class="sm-box bad"><small>❌ Faltas</small>${s.faltas.length ? names(s.faltas) : '<span class="sm-p">Ninguna 🎉</span>'}</div>` : ""}
+      <div class="sm-box"><small>🐔 Rajadas</small>${s.rajadas.length ? s.rajadas.map((r) => `<span class="sm-p">${avatar(r.name, 22)}${esc(r.name)} <i class="muted">(${esc(r.days.join(", "))})</i></span>`).join("") : '<span class="sm-p muted">Nadie se rajó</span>'}</div>
+    </div>
+    ${s.counted && s.cumplen.length ? `<p class="muted xs sm-ok">✅ Cumplieron el mínimo: ${esc(joinNames(s.cumplen))}</p>` : ""}
+    <div class="ps-foot"><button class="btn ghost sm" data-summary-x="${esc(s.mon)}">Ocultar</button><button class="btn ghost sm" data-summary-toggle aria-expanded="true">Ver menos ▴</button></div>
+  </div>`;
 }
 
 function nudge(me, today, left) {

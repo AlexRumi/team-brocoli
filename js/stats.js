@@ -5,7 +5,7 @@
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
 import { state, GOAL, JUDGE_MS } from "./state.js";
-import { todayStr, addDays, mondayOf, daysBetween, monthName, maxDay, minDay, plural, addMonths, dowIndex } from "./util.js";
+import { todayStr, addDays, mondayOf, daysBetween, monthName, maxDay, minDay, plural, addMonths, dowIndex, parseDay, shortDay } from "./util.js";
 
 // Juicio: cada ronda dura JUDGE_HOURS. Gana la mayoría de los compañeros;
 // si al cerrar no hay mayoría, decide quién tiene más votos (empate = se acepta).
@@ -390,3 +390,44 @@ export function heatLevel(day, name) {
 }
 
 export { dowIndex };
+
+/* ---------------- Resumen de los lunes ---------------- */
+export const SUMMARY_TAG = "📋 Resumen";
+const WD_SHORT = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
+// Semana cerrada que empieza el lunes `mon` (por defecto, la anterior a la actual)
+export function weeklySummary(mon = addDays(mondayOf(todayStr()), -7)) {
+  const st = state.stats;
+  const to = addDays(mon, 6);
+  const inWeek = (d) => d >= mon && d <= to;
+  const rows = st.stats.map((s) => {
+    const n = [...s.allDays].filter(inWeek).length;
+    const wk = s.weeks.find((w) => w.w === mon);
+    const ids = new Set(state.checkins.filter((c) => c.player === s.name && inWeek(c.day)).map((c) => c.id));
+    const kudos = state.kudos.filter((k) => k.player !== s.name && ids.has(k.checkin_id)).length;
+    const raj = state.plans.filter((p) => p.player === s.name && inWeek(p.day) && p.cancelled_at && !s.allDays.has(p.day)).map((p) => p.day).sort();
+    return { name: s.name, n, kudos, missing: wk ? wk.missing : null, goal: wk ? wk.goal : null, raj };
+  });
+  const best = Math.max(0, ...rows.map((r) => r.n));
+  let mvp = best ? rows.filter((r) => r.n === best) : [];
+  const bestK = Math.max(...mvp.map((r) => r.kudos), 0);
+  if (mvp.length > 1) mvp = mvp.filter((r) => r.kudos === bestK);
+  const counted = rows.some((r) => r.missing !== null); // fuera de temporada no hay faltas
+  return {
+    mon, to, team: rows.reduce((a, r) => a + r.n, 0), counted,
+    mvp: mvp.map((r) => ({ name: r.name, n: r.n, kudos: r.kudos })),
+    faltas: rows.filter((r) => r.missing > 0).sort((a, b) => b.missing - a.missing).map((r) => ({ name: r.name, n: r.missing })),
+    rajadas: rows.filter((r) => r.raj.length).map((r) => ({ name: r.name, days: r.raj.map((d) => WD_SHORT[(parseDay(d).getUTCDay() + 6) % 7]) })),
+    cumplen: rows.filter((r) => r.missing === 0 && r.goal > 0).map((r) => r.name),
+  };
+}
+
+export function summaryText(s) {
+  const range = `${parseDay(s.mon).getUTCDate()}–${shortDay(s.to)}`;
+  const lines = [`${SUMMARY_TAG} ${range}`];
+  lines.push(s.mvp.length ? `🏆 MVP: ${s.mvp.map((m) => m.name).join(" y ")} (${plural(s.mvp[0].n, "entreno", "entrenos")})` : "🏆 MVP: desierto. Nadie fichó 🛋️");
+  if (s.counted) lines.push(s.faltas.length ? `❌ Faltas: ${s.faltas.map((f) => `${f.name} ${f.n}`).join(", ")}` : "❌ Faltas: ninguna 🎉");
+  if (s.rajadas.length) lines.push(`🐔 Rajadas: ${s.rajadas.map((r) => `${r.name} (${r.days.join(", ")})`).join(", ")}`);
+  if (s.counted && s.cumplen.length) lines.push(`✅ Cumplen: ${s.cumplen.join(", ")}`);
+  lines.push(`Equipo: ${plural(s.team, "entreno", "entrenos")}. ¡Nueva semana, a por ella! 🥦`);
+  return lines.join("\n");
+}
