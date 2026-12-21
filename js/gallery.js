@@ -7,11 +7,13 @@ import { icon } from "./icons.js";
 import { avatar } from "./ui.js";
 import { vhead } from "./ranking.js";
 
+// Las fotos duran 24 h: después el fichaje sigue, pero sin foto
+const withPhoto = () => state.checkins.filter((c) => c.url);
 const kudosOf = (id) => state.kudos.filter((k) => k.checkin_id === id).length;
 
 function filtered() {
   const f = state.galleryFilter, mo = state.galleryMonth;
-  return state.checkins
+  return withPhoto()
     .filter((c) => (f === "all" || c.player === f) && (mo === "all" || c.day.startsWith(mo)))
     .sort((a, b) => b.day.localeCompare(a.day) || b.created_at.localeCompare(a.created_at));
 }
@@ -19,10 +21,10 @@ function filtered() {
 export function renderGallery() {
   const names = state.players.map((p) => p.name);
   const f = state.galleryFilter;
-  const months = [...new Set(state.checkins.map((c) => c.day.slice(0, 7)))].sort().reverse();
+  const months = [...new Set(withPhoto().map((c) => c.day.slice(0, 7)))].sort().reverse();
   if (state.galleryMonth !== "all" && !months.includes(state.galleryMonth)) state.galleryMonth = "all";
   const items = filtered();
-  const fame = state.checkins.map((c) => ({ c, k: kudosOf(c.id) })).filter((x) => x.k > 0)
+  const fame = withPhoto().map((c) => ({ c, k: kudosOf(c.id) })).filter((x) => x.k > 0)
     .sort((a, b) => b.k - a.k || b.c.day.localeCompare(a.c.day)).slice(0, 8);
 
   // Agrupado por mes
@@ -34,7 +36,7 @@ export function renderGallery() {
   }
 
   $("#view-gallery").innerHTML = `
-    ${vhead("Galería", icon("image", "green"), false, `<span class="count-pill">${plural(state.checkins.length, "foto", "fotos")}</span>`)}
+    ${vhead("Galería", icon("image", "green"), false, `<span class="count-pill">${plural(withPhoto().length, "foto", "fotos")}</span>`)}
     <div class="chips scroll-x">${["all", ...names].map((n) => `<button class="chip ${f === n ? "active" : ""}" data-filter="${esc(n)}">${n === "all" ? "Todos" : avatar(n, 22) + esc(n)}</button>`).join("")}</div>
     <div class="g-tools">
       <label class="select">${icon("calendar")}<select id="galleryMonth" aria-label="Filtrar por mes">
@@ -51,12 +53,12 @@ export function renderGallery() {
         return `<button data-id="${esc(c.id)}"><img loading="lazy" src="${esc(c.url)}" alt="Foto de ${esc(c.player)} el ${esc(c.day)}">
           <span class="g-cap">${f === "all" ? `<b>${esc(c.player)}</b>` : ""}${esc(shortDay(c.day))}${k ? ` · 💪${k}` : ""}</span></button>`;
       }).join("")}</div></section>`).join("")
-      : `<div class="empty-mascot"><img src="mascot.webp" alt=""></div><p class="muted center empty">Aún no hay fotos${f !== "all" ? ` de ${esc(f)}` : ""}. Sospechoso… 🤨</p>`}`;
+      : `<div class="empty-mascot"><img src="mascot.webp" alt=""></div><p class="muted center empty">No hay fotos de las últimas 24 h${f !== "all" ? ` de ${esc(f)}` : ""}. Sospechoso… 🤨</p>`}`;
 }
 
 /* ---------------- Vista ampliada ---------------- */
 export function openLightbox(id, list) {
-  const all = list || (state.view === "gallery" ? filtered() : state.checkins.slice().sort((a, b) => b.day.localeCompare(a.day)));
+  const all = list || (state.view === "gallery" ? filtered() : state.checkins.filter((c) => c.url || String(c.id) === String(id)).sort((a, b) => b.day.localeCompare(a.day)));
   const i = all.findIndex((c) => String(c.id) === String(id));
   if (i < 0) return;
   state.lightbox = { list: all, i };
@@ -78,11 +80,11 @@ function showLb() {
   const lb = state.lightbox;
   if (!lb) return;
   const c = lb.list[lb.i];
-  $("#lbImg").src = c.url;
+  $("#lbImg").src = c.url || "mascot.webp";
   $("#lbPrev").hidden = lb.i <= 0;
   $("#lbNext").hidden = lb.i >= lb.list.length - 1;
   const givers = state.kudos.filter((k) => k.checkin_id === c.id).map((k) => k.player);
-  $("#lbInfo").innerHTML = `${avatar(c.player, 30)}<div><b>${esc(c.player)}</b><span>${esc(niceDay(c.day))}${givers.length ? ` · 💪 ${esc(joinNames(givers))}` : ""}</span></div>`;
+  $("#lbInfo").innerHTML = `${avatar(c.player, 30)}<div><b>${esc(c.player)}</b><span>${esc(niceDay(c.day))}${c.url ? "" : " · la foto ya ha caducado"}${givers.length ? ` · 💪 ${esc(joinNames(givers))}` : ""}</span></div>`;
   const del = $("#lbDelete");
   del.hidden = c.player !== state.me;
   del.dataset.armed = "";

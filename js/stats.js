@@ -364,7 +364,7 @@ export function wrappedData(year) {
   let recordMonth = null;
   for (const p of players) for (const m of p.months) if (m.n > 0 && (!recordMonth || m.n > recordMonth.n)) recordMonth = { name: p.name, ...m };
   const kudosBy = (id) => state.kudos.filter((k) => k.checkin_id === id).length;
-  const moments = inYear.map((c) => ({ ...c, k: kudosBy(c.id) })).filter((c) => c.k > 0)
+  const moments = inYear.map((c) => ({ ...c, k: kudosBy(c.id) })).filter((c) => c.k > 0 && c.url)
     .sort((a, b) => b.k - a.k || b.day.localeCompare(a.day)).slice(0, 6);
   const activeDays = new Set(inYear.map((c) => c.day)).size;
   const togetherDays = Object.values(inYear.reduce((a, c) => ((a[c.day] = (a[c.day] || 0) + 1), a), {})).filter((n) => n >= 2).length;

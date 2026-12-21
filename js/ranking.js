@@ -121,8 +121,8 @@ export function renderProfile() {
       <p class="muted xs">La línea marca el mínimo aproximado de un mes (${GOAL}/semana).</p></div>
     <div class="card"><div class="card-h"><h2>Medallas conseguidas (${won.length})</h2><button class="link" data-medals="${esc(name)}">Ver todas ${icon("chevron")}</button></div>
       ${won.length ? `<div class="medal-row">${won.map((m) => `<span title="${esc(m.name)}">${medalSvg(m, 52)}</span>`).join("")}</div>` : '<p class="muted small">Aún ninguna. El primer entreno ya da medalla 😉</p>'}</div>
-    <div class="card"><div class="card-h"><h2>Últimos registros</h2>${photos.length ? `<button class="link" data-go-gallery="${esc(name)}">Ver galería ${icon("chevron")}</button>` : ""}</div>
-      ${photos.length ? `<div class="photo-strip">${photos.slice(0, 8).map((c) => `<button data-photo-id="${esc(c.id)}"><img src="${esc(c.url)}" alt="" loading="lazy"><span>${esc(shortDay(c.day))}</span></button>`).join("")}</div>` : '<p class="muted small">Sin fotos todavía.</p>'}</div>
+    <div class="card"><div class="card-h"><h2>Últimos registros</h2><span class="muted xs">las fotos duran 24 h</span></div>
+      ${photos.length ? `<div class="photo-strip">${photos.slice(0, 8).map((c) => `<button data-photo-id="${esc(c.id)}" class="${c.url ? "" : "no-photo"}">${c.url ? `<img src="${esc(c.url)}" alt="" loading="lazy">` : icon("check")}<span>${esc(shortDay(c.day))}</span></button>`).join("")}</div>` : '<p class="muted small">Ningún fichaje todavía.</p>'}</div>
     <details class="card fold"><summary><h2>Semanas</h2>${icon("chevron")}</summary>
       ${weeks.length ? `<table class="weeks"><tr><th>Semana</th><th>Entrenos</th><th>Justif.</th><th>Faltas</th></tr>
         ${weeks.map((w) => `<tr><td>${esc(shortDay(w.w))}</td><td class="${w.missing ? "" : "ok"}">${w.n}/${w.goal}</td><td>${w.j || ""}</td><td class="${w.missing ? "bad" : ""}">${w.missing || ""}</td></tr>`).join("")}</table>`

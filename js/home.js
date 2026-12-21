@@ -1,6 +1,7 @@
 /* ------------------------------------------------------------------ */
 /*  INICIO: centro de operaciones de cada brócoli                       */
 /* ------------------------------------------------------------------ */
+import { storiesBar } from "./stories.js";
 import { CONFIG } from "../config.js";
 import { state, app, GOAL, DEMO, KEYS } from "./state.js";
 import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, parseDay, daysBetween, niceDay, shortDay, hourMadrid, ago, compressImage, dayOfTs, toast, vibrate, madridMidnightMs, countdownParts, photoDay } from "./util.js";
@@ -132,7 +133,7 @@ export function renderHome() {
     </button>
     <button class="link-btn" data-excuse>${icon("note")} Justificar una falta</button>`;
 
-  html(header + hello + preseasonCard(today) + newsAndAlerts(today) + summaryCard(today) + nudgesReceived(today) + nudge(me, today, left) + statsDuo + cta + weekCard + dinnerCard(stats, byName, loserWho, today)
+  html(header + storiesBar() + hello + preseasonCard(today) + newsAndAlerts(today) + summaryCard(today) + nudgesReceived(today) + nudge(me, today, left) + statsDuo + cta + weekCard + dinnerCard(stats, byName, loserWho, today)
     + plansCard(today) + challengeCard() + activityCard() + groupWeekCard() + nextMedalsCard(), $("#view-home"));
   startCountdown();
 }

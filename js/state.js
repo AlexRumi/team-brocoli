@@ -22,6 +22,7 @@ export const state = {
   checkins: [],         // [{id, player, day, url, photo_path, created_at}]
   plans: [],
   nudges: [],
+  stories: [],          // [{id, player, url, created_at}] de las últimas 24 h, sin contar las de fichar
   excuses: [],
   reactions: [],
   kudos: [],

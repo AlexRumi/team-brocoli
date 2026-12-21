@@ -18,6 +18,7 @@ import {
   renderMore, renderAchievements, openMedal, renderStats, renderChallenges, openNewChallenge, onChallengeKind, applyTemplate, submitChallenge,
   deleteChallenge, renderHeatmap, openWrapped, wrStep, closeWrapped, renderRules, renderSettings, copyLink, downloadReminder, onAvatarChosen, openAvatarEditor, avatarEditorPick, saveAvatarStyle,
 } from "./js/more.js";
+import { openStories, closeStories, storiesOpen, step as storyStep, pickStories, sendStories } from "./js/stories.js";
 import { startLive, stopLive } from "./js/live.js";
 import { setPushOn, setPushPref, refreshPush, testPush, clearPushLocal } from "./js/push.js";
 
@@ -164,7 +165,7 @@ async function logout(remote = true, all = false) {
   loginName = null;
   $("#tabs").hidden = true;
   $("#pinForm").hidden = true;
-  closeSheet(); closeLightbox(); closeWrapped();
+  closeSheet(); closeLightbox(); closeWrapped(); closeStories();
   state.players = await state.backend.players().catch(() => state.players);
   renderLogin();
   show("login");
@@ -216,9 +217,9 @@ async function enterApp() {
   refreshPush();
   postWeeklySummary().catch((err) => console.warn("resumen", err));
   startLive();
-  // Limpieza de fotos huérfanas (una vez al día, en segundo plano)
+  // Limpieza de fotos huérfanas (como mucho una vez por hora, en segundo plano)
   const last = Number(localStorage.getItem(KEYS.cleanup) || 0);
-  if (Date.now() - last > 86400000) {
+  if (Date.now() - last > 3600000) {
     localStorage.setItem(KEYS.cleanup, String(Date.now()));
     state.backend.cleanupOrphans().catch(() => {});
   }
@@ -258,7 +259,9 @@ async function onClick(e) {
   if ((b = q("[data-news-x]"))) { state.news = ""; return renderHome(); }
   if ((b = q("[data-rank]"))) { state.rankFilter = b.dataset.rank; return renderRanking(); }
   if ((b = q("[data-medals]"))) { state.medalsFor = b.dataset.medals; return go("achievements"); }
-  if ((b = q("[data-go-gallery]"))) { state.galleryFilter = b.dataset.goGallery; state.galleryMonth = "all"; return go("gallery"); }
+  if ((b = q("[data-story-add]"))) return pickStories();
+  if ((b = q("[data-story-send]"))) return sendStories(b);
+  if ((b = q("[data-story]"))) return openStories(b.dataset.story);
   if ((b = q("[data-photo-id]"))) {
     const c = state.checkins.find((x) => String(x.id) === b.dataset.photoId);
     const list = state.view === "profile" && c ? state.checkins.filter((x) => x.player === c.player).sort((a, z) => z.day.localeCompare(a.day)) : null;
@@ -377,12 +380,14 @@ function bindEvents() {
   $("#lightbox").addEventListener("click", (e) => { if (e.target.id === "lightbox" || e.target.classList.contains("lb-stage")) closeLightbox(); });
   bindSwipe();
   document.addEventListener("keydown", (e) => {
+    if (storiesOpen()) return e.key === "Escape" ? closeStories() : e.key === "ArrowLeft" ? storyStep(-1) : e.key === "ArrowRight" ? storyStep(1) : undefined;
     if (e.key === "Escape") { closeSheet(); closeLightbox(); closeWrapped(); $("#medalPop").hidden = true; }
     if (!$("#lightbox").hidden && (e.key === "ArrowLeft" || e.key === "ArrowRight")) lbStep(e.key === "ArrowLeft" ? -1 : 1);
     if (!$("#wrapped").hidden && (e.key === "ArrowLeft" || e.key === "ArrowRight")) wrStep(e.key === "ArrowLeft" ? -1 : 1);
   });
   // Botón "atrás" del móvil: cierra lo que esté abierto o vuelve de la subpantalla
   window.addEventListener("popstate", () => {
+    if (storiesOpen()) return closeStories();
     if (!$("#lightbox").hidden) return closeLightbox();
     if (!$("#sheet").hidden) return closeSheet();
     if (!$("#wrapped").hidden) return closeWrapped();

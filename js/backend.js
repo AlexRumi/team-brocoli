@@ -68,6 +68,14 @@ export async function makeSupabaseBackend() {
     ]);
     return excuses.map((e) => ({ ...e, votes: votes.filter((v) => v.excuse_id === e.id) }));
   };
+  let hasStories = false; // llega con la migración v9
+  const loadStories = async () => {
+    try {
+      const rows = await selectAll("stories", "id,player,photo_path,created_at");
+      hasStories = true;
+      return rows.map((r) => ({ ...r, url: pub(r.photo_path) }));
+    } catch (err) { if (missingFn(err.message)) return []; throw err; }
+  };
   let liveN = 0;
   const upload = async (path, blob) => {
     check(await bucket.upload(path, blob, { contentType: "image/jpeg", upsert: false }));
@@ -98,7 +106,7 @@ export async function makeSupabaseBackend() {
       try { await rpc("logout_session", { p_name: name, p_token: token, p_all: all }); } catch {}
     },
     async loadAll() {
-      const [checkins, plans, excuses, kudos, challenges, chat, nudges] = await Promise.all([
+      const [checkins, plans, excuses, kudos, challenges, chat, nudges, stories] = await Promise.all([
         loadCheckins(),
         // at_time llega con migracion-v4; si aún no está, se cargan los planes sin hora
         selectAll("plans", "player,day,created_at,cancelled_at,at_time").catch(() => selectAll("plans", "player,day,created_at,cancelled_at")),
@@ -107,11 +115,13 @@ export async function makeSupabaseBackend() {
         v2 ? selectAll("challenges", "id,title,kind,target,week_start,created_by,created_at").catch(() => []) : [],
         loadMessages(),
         selectAll("nudges", "from_player,to_player,day,created_at").catch(() => []),
+        loadStories(),
       ]);
       return {
         checkins,
         plans,
         nudges,
+        stories,
         excuses,
         kudos,
         challenges,
@@ -120,8 +130,8 @@ export async function makeSupabaseBackend() {
     },
     loadMessages,
     async loadGame() {
-      const [checkins, excuses] = await Promise.all([loadCheckins(), loadExcuses()]);
-      return { checkins, excuses };
+      const [checkins, excuses, stories] = await Promise.all([loadCheckins(), loadExcuses(), loadStories()]);
+      return { checkins, excuses, stories };
     },
     // Directo: avisa de qué tabla ha cambiado. onStatus(true) solo cuando la base de datos confirma
     // que envía cambios (sin la migración v8 el canal conecta, pero no llega nada).
@@ -129,7 +139,7 @@ export async function makeSupabaseBackend() {
       let active = true;
       const status = (on) => { if (active) onStatus(on); };
       const ch = sb.channel(`brocoli-directo-${++liveN}`);
-      for (const table of ["messages", "message_reactions", "checkins", "excuses", "excuse_votes"])
+      for (const table of ["messages", "message_reactions", "checkins", "excuses", "excuse_votes", ...(hasStories ? ["stories"] : [])])
         ch.on("postgres_changes", { event: "*", schema: CONFIG.SUPABASE_SCHEMA || "public", table }, () => active && onChange(table));
       ch.on("system", {}, (p) => { if (p?.extension === "postgres_changes") status(p.status === "ok"); });
       ch.subscribe((s) => { if (s !== "SUBSCRIBED") status(false); });
@@ -146,6 +156,18 @@ export async function makeSupabaseBackend() {
     async deleteCheckin(name, tok, id) {
       const path = await rpc("delete_checkin", { p_name: name, p_pin: tok, p_id: id });
       if (typeof path === "string") await removeQuiet([path]);
+    },
+    async addStory(name, tok, blob) {
+      const path = await upload(`${slug(name)}/story-${randName()}.jpg`, blob);
+      try { await rpc("add_story", { p_name: name, p_pin: tok, p_photo_path: path }); }
+      catch (err) {
+        await removeQuiet([path]);
+        throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v9-stories.sql en Supabase") : err;
+      }
+    },
+    async deleteStory(name, tok, id) {
+      const path = await rpc("delete_story", { p_name: name, p_pin: tok, p_id: id });
+      if (path) await removeQuiet([path]);
     },
     async sendMessage(name, tok, body, blob, replyTo) {
       const path = blob ? await upload(`chat/${slug(name)}/${randName()}.jpg`, blob) : null;
@@ -227,6 +249,8 @@ export function makeDemoBackend() {
     if (!tok || db.sessions[await sha256(tok)] !== name) throw new AuthError("Tu sesión ha caducado. Vuelve a entrar con tu PIN.");
     return db;
   };
+  // Las fotos duran 24 h (en la app real las quita la base de datos)
+  const fresh = (r) => Date.now() - Date.parse(r.created_at) < 86400000;
   const counts = (msgs) => msgs.reduce((acc, m) => ((acc[m.player] = (acc[m.player] || 0) + 1), acc), {});
   const chat = (db) => ({
     messages: db.messages.slice(-300), messageCounts: counts(db.messages), reactions: db.reactions,
@@ -258,13 +282,14 @@ export function makeDemoBackend() {
     async loadAll() {
       const db = load();
       return {
-        checkins: db.checkins.slice().sort((a, b) => b.created_at.localeCompare(a.created_at)),
+        stories: (db.stories || []).filter(fresh),
+        checkins: db.checkins.map((c) => (fresh(c) ? c : { ...c, url: null })).sort((a, b) => b.created_at.localeCompare(a.created_at)),
         plans: db.plans, nudges: db.nudges || [], excuses: db.excuses.map((e) => ({ votes: [], ...e })), kudos: db.kudos, challenges: db.challenges,
         ...chat(db),
       };
     },
     async loadMessages() { return chat(load()); },
-    async loadGame() { const { checkins, excuses } = await this.loadAll(); return { checkins, excuses }; },
+    async loadGame() { const { checkins, excuses, stories } = await this.loadAll(); return { checkins, excuses, stories }; },
     // Directo simulado: otra pestaña del mismo navegador cambia los datos de la demo
     subscribe(onChange, onStatus) {
       const fn = (e) => { if (e.key === KEY) { onChange("messages"); onChange("checkins"); } };
@@ -284,6 +309,17 @@ export function makeDemoBackend() {
       const db = await auth(name, tok);
       db.checkins = db.checkins.filter((c) => !(c.id === id && c.player === name));
       db.kudos = db.kudos.filter((k) => db.checkins.some((c) => c.id === k.checkin_id));
+      save(db);
+    },
+    async addStory(name, tok, blob) {
+      const db = await auth(name, tok);
+      db.stories = (db.stories || []).filter(fresh);
+      db.stories.push({ id: uid(), player: name, url: await blobToDataURL(blob), created_at: new Date().toISOString() });
+      save(db);
+    },
+    async deleteStory(name, tok, id) {
+      const db = await auth(name, tok);
+      db.stories = (db.stories || []).filter((s) => !(s.id === id && s.player === name));
       save(db);
     },
     async sendMessage(name, tok, body, blob, replyTo) {

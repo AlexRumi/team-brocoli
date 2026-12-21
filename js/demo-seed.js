@@ -10,7 +10,19 @@ const KEY = "brocoli-demo";
 function rng(seed) { return () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
 export async function ensureSeed(force = false) {
-  try { if (!force && localStorage.getItem(KEY)) return; } catch { return; }
+  const sampleStories = () => {
+    const [, B, C, D] = CONFIG.PLAYERS;
+    return [[B, 200, 3], [B, 190, 5], [C, 95, 7], [D, 20, 8], [D, 15, 2]]
+      .map(([player, min, i], n) => ({ id: "s" + n, player, url: `demo/f${i}.jpg`, created_at: new Date(Date.now() - min * 60000).toISOString() }));
+  };
+  try {
+    const old = localStorage.getItem(KEY);
+    if (!force && old) {
+      const db = JSON.parse(old);
+      if (!db.stories) localStorage.setItem(KEY, JSON.stringify({ ...db, stories: sampleStories() })); // demo de antes de las stories
+      return;
+    }
+  } catch { return; }
   const r = rng(7);
   const pick = (a) => a[Math.floor(r() * a.length)];
   const players = CONFIG.PLAYERS;
@@ -63,6 +75,6 @@ export async function ensureSeed(force = false) {
   ];
   const pins = {};
   for (const p of players) pins[p] = await sha256(p + ":1234");
-  const db = { pins, sessions: {}, avatars: {}, checkins, plans, nudges, excuses, kudos, messages, reactions, challenges };
+  const db = { pins, sessions: {}, avatars: {}, stories: sampleStories(), checkins, plans, nudges, excuses, kudos, messages, reactions, challenges };
   try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {}
 }
