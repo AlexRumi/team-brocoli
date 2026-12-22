@@ -15,7 +15,7 @@ import { renderRanking, renderProfile, rankDelta } from "./js/ranking.js";
 import { renderChat, onChatClick, sendChat, onChatPhoto, clearChatPhoto, refreshChat, gotoJuicio, onJuicioSubmit, markChatSeen, updateChatBadge, scrollChatBottom } from "./js/chat.js";
 import { openLightbox, openPhotoUrl, closeLightbox, lbStep, toggleKudos, deleteFromLightbox, bindSwipe } from "./js/gallery.js";
 import {
-  openRename, submitRename, renderMore, renderAchievements, openMedal, renderStats, renderChallenges, openNewChallenge, onChallengeKind, applyTemplate, submitChallenge,
+  openRename, submitRename, submitInvite, uninvite, renderMore, renderAchievements, openMedal, renderStats, renderChallenges, openNewChallenge, onChallengeKind, applyTemplate, submitChallenge,
   deleteChallenge, renderHeatmap, openWrapped, wrStep, closeWrapped, renderRules, renderSettings, copyLink, downloadReminder, onAvatarChosen, openAvatarEditor, avatarEditorPick, saveAvatarStyle,
 } from "./js/more.js";
 import { openStories, closeStories, storiesOpen, step as storyStep, pickStories, sendStories } from "./js/stories.js";
@@ -297,6 +297,7 @@ async function onClick(e) {
   if ((b = q("[data-bell]"))) return openBell();
   if (q("[data-court]")) return openCourt();
   if (q("[data-rename]")) return openRename();
+  if ((b = q("[data-uninvite]"))) return uninvite(b);
   if ((b = q("[data-demo-season]"))) { localStorage.setItem("brocoli-demo-season", b.dataset.demoSeason); return go("home"); }
   if ((b = q("[data-checkin]"))) return openCheckin();
   if ((b = q("[data-excuse]"))) return openExcuse();
@@ -396,6 +397,7 @@ function onSubmit(e) {
   const f = e.target;
   if (f.id === "checkinForm") return submitCheckin(e);
   if (f.id === "excuseForm") return submitExcuse(e);
+  if (f.id === "inviteForm") return submitInvite(e);
   if (f.id === "renameForm") return submitRename(e);
   if (f.id === "reportForm") return submitReport(e);
   if (f.id === "powerForm") return submitPower(e);

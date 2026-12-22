@@ -82,8 +82,10 @@ export function computeStats() {
     const weeks = [];
     let faltas = 0, required = 0, achieved = 0, streak = 0, bestStreak = 0;
     const streakReached = {}; // {5: "AAAA-MM-DD"} día en que se alcanzó esa racha
-    for (let w = mondayOf(start); w <= end; w = addDays(w, 7)) {
-      const from = maxDay(w, start), to = minDay(addDays(w, 6), end);
+    // Quien entra con la temporada empezada cuenta desde el día en que se unió
+    const since = maxDay(start, state.players.find((p) => p.name === name)?.joined || start);
+    for (let w = mondayOf(since); w <= end; w = addDays(w, 7)) {
+      const from = maxDay(w, since), to = minDay(addDays(w, 6), end);
       if (to >= today) break;
       const span = daysBetween(from, to) + 1;
       let n = 0, j = 0;
@@ -225,7 +227,7 @@ export function rankingFor(kind) {
 function computeRemontada(st) {
   const start = CONFIG.SEASON_START;
   if (st.preseason) return { who: [], by: {} };
-  const weekEnds = (st.stats[0]?.weeks || []).map((w) => w.to);
+  const weekEnds = st.stats.map((x) => x.weeks).reduce((a, b) => (b.length > a.length ? b : a), []).map((w) => w.to);
   const worst = {};
   const tmp = state.stats; state.stats = st; // rankRows usa state.stats
   for (const to of weekEnds) for (const r of rankRows(start, to)) worst[r.name] = Math.max(worst[r.name] || 0, r.pos);

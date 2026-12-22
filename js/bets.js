@@ -200,7 +200,7 @@ function porraTab() {
       ${rows(w).map((o) => `<tr class="${o.prize ? "win" : ""}"><th>${esc(o.player)}</th>${state.players.map((p) => { const g = o.guess[p.name]; return `<td class="${w.counts && g === w.counts[p.name] ? "hit" : ""}">${g ?? "·"}</td>`; }).join("")}<td>${o.prize ? `+${o.prize}` : ""}</td></tr>`).join("")}</tbody></table></div>` : '<p class="muted small">Nadie jugó.</p>';
   let form;
   if (isOpen()) {
-    guess ??= Object.fromEntries(others.map((n) => [n, mine?.guess[n] ?? 3]));
+    guess = Object.fromEntries(others.map((n) => [n, guess?.[n] ?? mine?.guess[n] ?? 3]));
     form = `<div class="card"><div class="card-h"><h2>¿Cuántos entrenos hará cada uno?</h2></div>
       ${others.map((n) => `<div class="po-row">${avatar(n, 34)}<b>${esc(n)}</b><div class="stepper"><button data-bt-g="${esc(n)}" data-d="-1" aria-label="Uno menos para ${esc(n)}" ${guess[n] <= 0 ? "disabled" : ""}>−</button><span>${guess[n]}</span><button data-bt-g="${esc(n)}" data-d="1" aria-label="Uno más para ${esc(n)}" ${guess[n] >= 7 ? "disabled" : ""}>+</button></div></div>`).join("")}
       <button class="btn primary wide" data-bt-porra>${mine ? "Cambiar mi porra" : "Jugar la porra"}</button>

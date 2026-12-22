@@ -343,7 +343,7 @@ export function renderRules() {
 let qrDone = false;
 export function appUrl() { return location.origin + location.pathname.replace(/index\.html$/, ""); }
 // El QR y "Copiar enlace" llevan a la página de bienvenida (normas, instalación y acceso a la app)
-export function welcomeUrl() { return appUrl() + "bienvenida.html"; }
+export function welcomeUrl() { return (DEMO ? "https://alexrumi.github.io/team-brocoli/" : appUrl()) + "bienvenida.html"; }
 
 /* ---------------- Cambiar de nombre ---------------- */
 export function openRename() {
@@ -384,9 +384,7 @@ export function renderSettings() {
     ${fold("setRem", "clock", "Recordatorio diario", `<p class="muted small">Añade un aviso diario al calendario de tu móvil para no olvidarte de fichar los días que vas. No hace falta tener la app abierta.</p>
       <label class="field">Hora <input type="time" id="remTime" value="${esc(CONFIG.REMINDER_TIME || "21:30")}"></label>
       <button class="btn primary wide" id="remBtn">Añadir al calendario</button>`)}
-    ${fold("qrCard", "qr", "QR de bienvenida", `<p class="muted small">Para la tarjeta o para que otro brócoli lo escanee: abre la bienvenida con las normas, cómo instalar la app y el botón para entrar.</p>
-      <div class="qr" id="qrBox"></div><p class="small center" id="qrUrl"></p>
-      <button class="btn ghost wide" id="copyLink">Copiar enlace</button>`, "hidden")}
+    ${state.players.find((p) => p.name === state.me)?.admin ? inviteCard() : ""}
     <div class="card"><h2>Sesión</h2>
       <p class="muted small">Tu PIN no se guarda en el móvil: solo una llave de sesión que caduca a los 180 días sin uso.</p>
       <button class="btn ghost wide" id="logoutBtn">${icon("logout")} Cerrar sesión</button>
@@ -411,21 +409,57 @@ function pushCardHtml() {
     ${DEMO ? `<button class="btn ghost wide" data-push-test>Probar notificación</button>` : ""}`);
 }
 
+/* ---------------- Invitar (solo el administrador) ---------------- */
+function inviteCard() {
+  const waiting = state.players.filter((p) => !p.has_pin);
+  return fold("setInvite", "users", "Invitar a un brócoli", `<form id="inviteForm"><p class="muted small"><b>1.</b> Añade su nombre. Le saldrá en «¿Quién eres?» y elegirá su PIN al entrar por primera vez.</p>
+      <div class="inv-row"><input id="inviteName" maxlength="14" autocomplete="off" placeholder="Nombre" aria-label="Nombre del nuevo brócoli"><button class="btn primary">Añadir</button></div><p class="error" id="inviteError"></p></form>
+    ${waiting.length ? `<div class="inv-wait"><span class="muted xs">Aún no han entrado</span>${waiting.map((p) => `<div>${avatar(p.name, 28)}<b>${esc(p.name)}</b><button class="link danger" data-uninvite="${esc(p.name)}">Quitar</button></div>`).join("")}</div>` : ""}
+    <p class="muted small"><b>2.</b> Que escanee este QR o mándale la invitación. Ahí tiene las normas, cómo instalar la app y el botón para entrar.</p>
+    <div class="qr" id="qrBox"></div><p class="muted xs center" id="qrUrl"></p>
+    <button class="btn ghost wide" id="copyLink">${icon("share")} Compartir invitación</button>`);
+}
+export async function submitInvite(e) {
+  e.preventDefault();
+  const btn = e.target.querySelector(".btn");
+  btn.disabled = true;
+  try {
+    const who = await state.backend.addPlayer(state.me, state.token, $("#inviteName").value);
+    $("#inviteName").value = "";
+    await app.refresh();
+    toast(`${who} ya puede entrar`, "good");
+  } catch (err) {
+    if (err.auth) return app.fail(err);
+    $("#inviteError").textContent = err.message;
+    btn.disabled = false;
+  }
+}
+export async function uninvite(b) {
+  if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "¿Seguro?"; return; }
+  b.disabled = true;
+  try { await state.backend.removePlayer(state.me, state.token, b.dataset.uninvite); await app.refresh(); toast("Invitación quitada"); }
+  catch (err) { app.fail(err); }
+}
+
 function renderQr() {
-  if (DEMO || qrDone || !/^https?:/.test(location.protocol)) return;
-  $("#qrCard").hidden = false;
+  const box = $("#qrBox");
+  if (!box || qrDone) return;
   $("#qrUrl").textContent = welcomeUrl();
-  const draw = () => { new window.QRCode($("#qrBox"), { text: welcomeUrl(), width: 200, height: 200, colorDark: "#000000", colorLight: "#ffffff" }); qrDone = true; };
+  const draw = () => { if (qrDone || !$("#qrBox")) return; new window.QRCode($("#qrBox"), { text: welcomeUrl(), width: 200, height: 200, colorDark: "#000000", colorLight: "#ffffff" }); qrDone = true; };
   if (window.QRCode) return draw();
   const s = document.createElement("script");
   s.src = "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";
   s.onload = draw;
-  s.onerror = () => ($("#qrBox").hidden = true);
+  s.onerror = () => { if ($("#qrBox")) $("#qrBox").hidden = true; };
   document.head.appendChild(s);
 }
 
 export async function copyLink() {
-  try { await navigator.clipboard.writeText(welcomeUrl()); toast("Enlace copiado"); }
+  const text = `Te esperamos en Team Brócoli. Entra aquí, busca tu nombre y elige un PIN de 4 cifras: ${welcomeUrl()}`;
+  if (navigator.share) {
+    try { return await navigator.share({ text }); } catch (err) { if (err.name === "AbortError") return; } // cancelado
+  }
+  try { await navigator.clipboard.writeText(text); toast("Invitación copiada"); }
   catch { toast(welcomeUrl()); }
 }
 

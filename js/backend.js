@@ -103,7 +103,7 @@ export async function makeSupabaseBackend() {
     async players() {
       const rows = await rpc("player_status");
       v2 = rows.length ? "avatar_path" in rows[0] : v2;
-      return rows.map((p) => ({ name: p.name, has_pin: p.has_pin, avatar: pub(p.avatar_path), emoji: p.avatar_emoji || null, color: p.avatar_color || null }));
+      return rows.map((p) => ({ name: p.name, has_pin: p.has_pin, avatar: pub(p.avatar_path), emoji: p.avatar_emoji || null, color: p.avatar_color || null, admin: !!p.is_admin, joined: p.joined || null }));
     },
     // -> {status, token, legacy}
     async login(name, pin) {
@@ -244,6 +244,11 @@ export async function makeSupabaseBackend() {
       try { return await rpc("post_weekly_summary", { p_name: name, p_pin: tok, p_week: week, p_body: body }); }
       catch (err) { if (missingFn(err.message)) return false; throw err; }
     },
+    async addPlayer(name, tok, who) {
+      try { return await rpc("add_player", { p_name: name, p_pin: tok, p_new: who }); }
+      catch (err) { throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v15-invitar.sql en Supabase") : err; }
+    },
+    removePlayer: (name, tok, who) => rpc("remove_player", { p_name: name, p_pin: tok, p_who: who }),
     whoami: (tok) => rpc("session_player", { p_token: tok }),
     async rename(name, tok, to) {
       try { return await rpc("rename_player", { p_name: name, p_pin: tok, p_new: to }); }
@@ -309,7 +314,7 @@ export function makeDemoBackend() {
 
   return {
     v2: true,
-    async players() { const db = load(); return namesOf(db).map((name) => ({ name, has_pin: !!db.pins[name], avatar: db.avatars[name] || null, emoji: db.styles?.[name]?.emoji || null, color: db.styles?.[name]?.color || null })); },
+    async players() { const db = load(); return namesOf(db).map((name) => ({ name, has_pin: !!db.pins[name], avatar: db.avatars[name] || null, emoji: db.styles?.[name]?.emoji || null, color: db.styles?.[name]?.color || null, admin: name === namesOf(db)[0], joined: db.joined?.[name] || null })); },
     async login(name, pin) {
       if (!/^[0-9]{4}$/.test(pin)) return { status: "bad_pin" };
       const db = load();
@@ -479,6 +484,27 @@ export function makeDemoBackend() {
       db.styles = db.styles || {};
       db.styles[name] = { emoji, color };
       delete db.avatars[name];
+      save(db);
+    },
+    async addPlayer(name, tok, who) {
+      const db = await auth(name, tok), names = namesOf(db);
+      who = who.trim().replace(/\s+/g, " ");
+      if (name !== names[0]) throw new Error("Solo el administrador puede añadir gente");
+      if (!/^[A-Za-z0-9ÁÉÍÓÚÜÑÇÀÈÒáéíóúüñçàèò ._-]{2,14}$/.test(who) || !/[A-Za-z0-9]/.test(who)) throw new Error("El nombre tiene que tener entre 2 y 14 letras o números");
+      if (names.some((n) => n.toLowerCase() === who.toLowerCase())) throw new Error("Ya hay alguien que se llama así");
+      db.names = [...names, who];
+      db.joined = { ...db.joined, [who]: todayStr() };
+      const w = db.bt?.weeks.find((x) => !x.settled_at);
+      if (w) db.bt.grants.push({ player: who, week: w.week, amount: 1000 });
+      db.messages.push({ id: Date.now(), player: name, body: `🥦 ${who} se une al Team Brócoli`, url: null, created_at: new Date().toISOString(), reply_to: null, pinned_at: null, pinned_by: null });
+      save(db);
+      return who;
+    },
+    async removePlayer(name, tok, who) {
+      const db = await auth(name, tok);
+      if (db.pins[who]) throw new Error("Ya ha entrado en la app: no se puede quitar desde aquí");
+      db.names = namesOf(db).filter((n) => n !== who);
+      if (db.bt) for (const k of ["grants", "bets", "porra"]) db.bt[k] = db.bt[k].filter((x) => x.player !== who);
       save(db);
     },
     async whoami(tok) { return load().sessions[await sha256(tok)] || null; },
