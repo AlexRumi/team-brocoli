@@ -28,7 +28,7 @@ export function renderRanking() {
       ${r.pos === 1 ? '<span class="crown">👑</span>' : ""}
       <span class="pod-av">${avatar(r.name, r.pos === 1 ? 76 : 60)}<i class="pod-n">${r.pos}</i></span>
       <span class="pod-name">${esc(r.name)}</span>
-      <span class="pod-block"><b>${r.pos}.º</b><span>${r.n} ${r.n === 1 ? "entreno" : "entrenos"}</span><span class="pod-pct">${pct(r)}</span></span>
+      <span class="pod-block"><b>${r.n}</b><span>${r.n === 1 ? "entreno" : "entrenos"}</span><span class="pod-x">${pct(r)}${r.weekMode ? "" : ` · ${r.faltas} ${r.faltas === 1 ? "falta" : "faltas"}`}</span>${deltaHtml(r.delta)}</span>
     </button>`).join("")}</div>`;
 
   const list = rows.slice(3).map((r) => `
@@ -39,13 +39,10 @@ export function renderRanking() {
       ${deltaHtml(r.delta)}
     </li>`).join("");
 
-  const topRows = rows.slice(0, 3).map((r) => `<div class="pod-detail ${r.name === state.me ? "me" : ""}"><span>${r.pos}.º ${esc(r.name)}</span><span><i class="ok">${icon("check")}${r.n}</i>${r.weekMode ? "" : ` <i class="ko">${icon("x")}${r.faltas}</i>`}</span>${deltaHtml(r.delta)}</div>`).join("");
-
   document.querySelector("#view-ranking").innerHTML = `
     ${vhead("Ranking", icon("trophy", "gold"))}
     <div class="seg filters" role="tablist">${RANK_FILTERS.map((f) => `<button role="tab" class="${state.rankFilter === f.key ? "active" : ""}" data-rank="${f.key}">${f.label}</button>`).join("")}</div>
     ${podiumHtml}
-    <div class="pod-details">${topRows}</div>
     <ol class="ranking">${list}</ol>
     <p class="muted xs rank-note">${esc(note)} ${official ? `Ordenado por asistencias; si empatan, menos faltas. Cada semana cerrada por debajo de ${GOAL} suma faltas.` : "La clasificación oficial es la de Temporada."}</p>
     <div class="card awards"><div class="card-h"><h2>${icon("star", "gold")} Premios especiales</h2></div>

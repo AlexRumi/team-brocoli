@@ -3,7 +3,7 @@
 /*  puede subir las que quiera.                                         */
 /* ------------------------------------------------------------------ */
 import { state, app, DEMO } from "./state.js";
-import { $, esc, plural, ago, shortDay, joinNames, compressImage, toast } from "./util.js";
+import { $, esc, plural, ago, shortDay, compressImage, toast } from "./util.js";
 import { icon } from "./icons.js";
 import { canReport, openReport, trialOf } from "./trials.js";
 import { avatar, openSheet, closeSheet } from "./ui.js";
@@ -86,6 +86,40 @@ export async function sendStories(btn) {
   await app.refresh().catch(() => {});
 }
 
+/* ---------------- Reacciones ---------------- */
+const REACTS = ["💪", "🔥", "😂", "😮", "👏", "🥦"];
+// {emoji: [quién]}; el 💪 de un fichaje es también el ánimo de siempre
+function reactsOf(s) {
+  const out = {};
+  const add = (e, p) => { (out[e] ||= new Set()).add(p); };
+  if (s.checkin) for (const k of state.kudos) if (k.checkin_id === s.id) add("💪", k.player);
+  for (const r of state.storyReacts) if (r.story === s.key) add(r.emoji, r.player);
+  return out;
+}
+
+// Como en Instagram: el emoji sube por toda la pantalla
+function flood(emoji) {
+  const box = document.createElement("div");
+  box.className = "sv-flood";
+  box.innerHTML = Array.from({ length: 34 }, () => `<i style="left:${(Math.random() * 100).toFixed(1)}%;font-size:${(1.6 + Math.random() * 2.6).toFixed(1)}rem;animation-delay:${(Math.random() * 0.7).toFixed(2)}s;--x:${Math.round(Math.random() * 90 - 45)}px;--r:${Math.round(Math.random() * 50 - 25)}deg">${emoji}</i>`).join("");
+  el.append(box);
+  setTimeout(() => box.remove(), 2800);
+}
+
+async function react(emoji) {
+  const s = v.gs[v.g].list[v.i];
+  if (reactsOf(s)[emoji]?.has(state.me)) return;
+  flood(emoji);
+  el.classList.add("busy");
+  try {
+    await state.backend.reactStory(state.me, state.token, s.key, emoji);
+    state.storyReacts = [...state.storyReacts, { story: s.key, owner: s.player, player: state.me, emoji, created_at: new Date().toISOString() }];
+    if (v) foot();
+    app.refresh().catch(() => {});
+  } catch (err) { app.fail(err); }
+  setTimeout(() => el.classList.remove("busy"), 1500); // que se vea la animación antes de pasar
+}
+
 /* ---------------- Visor ---------------- */
 let v = null; // {gs, g, i}
 let el = null;
@@ -107,7 +141,8 @@ function build() {
   el.addEventListener("click", (e) => {
     e.stopPropagation();
     if (e.target.closest("[data-x]")) return closeStories();
-    if (e.target.closest("[data-kudos]")) return kudos();
+    const re = e.target.closest("[data-re]");
+    if (re) return react(re.dataset.re);
     if (e.target.closest("[data-rep], [data-trial]")) {
       const { id } = v.gs[v.g].list[v.i], t = trialOf(id);
       closeStories();
@@ -172,13 +207,12 @@ function show() {
 }
 
 function foot() {
-  const s = v.gs[v.g].list[v.i];
-  const givers = s.checkin ? state.kudos.filter((k) => k.checkin_id === s.id).map((k) => k.player) : [];
-  const mine = givers.includes(state.me);
-  $(".sv-foot", el).innerHTML = `${givers.length ? `<p>💪 ${esc(joinNames(givers))}</p>` : ""}
-    ${s.player === state.me ? `<button class="btn ghost" data-del>${s.checkin ? "Borrar fichaje" : "Borrar foto"}</button>`
-      : s.checkin ? `<button class="btn ${mine ? "ghost" : "primary"}" data-kudos>${mine ? "💪 Ánimo dado · quitar" : "💪 Dar ánimo"}</button>` : ""}
-    ${s.checkin && trialOf(s.id) ? '<button class="btn ghost" data-trial>Ver juicio</button>' : s.checkin && canReport(s.checkin) ? '<button class="btn ghost" data-rep>Denunciar</button>' : ""}`;
+  const s = v.gs[v.g].list[v.i], rs = reactsOf(s), own = s.player === state.me;
+  const who = REACTS.filter((e) => rs[e]).map((e) => `<span>${e} ${esc([...rs[e]].join(", "))}</span>`).join("");
+  $(".sv-foot", el).innerHTML = `${who ? `<p class="sv-who-re">${who}</p>` : ""}
+    ${own ? `<button class="btn ghost" data-del>${s.checkin ? "Borrar fichaje" : "Borrar foto"}</button>`
+      : `<div class="sv-re">${REACTS.map((e) => `<button data-re="${e}" class="${rs[e]?.has(state.me) ? "on" : ""}" aria-label="Reaccionar con ${e}">${e}</button>`).join("")}</div>`}
+    ${s.checkin && trialOf(s.id) ? '<button class="sv-link" data-trial>' + icon("gavel") + 'Ver juicio</button>' : s.checkin && canReport(s.checkin) ? '<button class="sv-link" data-rep>' + icon("gavel") + 'Denunciar fichaje</button>' : ""}`;
 }
 
 // La historia se queda parada mientras se guarda algo
@@ -187,14 +221,6 @@ async function act(fn) {
   try { await fn(); } catch (err) { app.fail(err); }
   el.classList.remove("busy");
 }
-
-const kudos = () => act(async () => {
-  const s = v.gs[v.g].list[v.i];
-  const on = !state.kudos.some((k) => k.checkin_id === s.id && k.player === state.me);
-  await state.backend.giveKudos(state.me, state.token, s.id, on);
-  await app.refresh();
-  if (v) foot();
-});
 
 function del(btn) {
   if (btn.dataset.armed !== "1") {

@@ -33,12 +33,29 @@ export async function ensureSeed(force = false) {
     ];
     return db;
   };
+  const sampleReacts = (db) => {
+    const [A, B, C] = CONFIG.PLAYERS, at = (min) => new Date(Date.now() - min * 60000).toISOString();
+    db.storyReacts = [[B, "🔥", 50], [C, "😂", 35], [C, "🥦", 34]].map(([player, emoji, min]) => ({ story: `ct-${A}`, owner: A, player, emoji, created_at: at(min) }));
+  };
+  // Cada vez que se abre: que haya stories recientes y un fichaje sin juicio para poder denunciarlo
+  const freshen = (db) => {
+    const names = db.names || CONFIG.PLAYERS, G = names[4], ago = (h) => new Date(Date.now() - h * 3600000).toISOString();
+    const recent = (x, h) => Date.now() - Date.parse(x.created_at) < h * 3600000;
+    if (!db.checkins.some((c) => c.id.startsWith("dn-") && recent(c, 20))) {
+      const day = dayOfTs(ago(2));
+      db.checkins = db.checkins.filter((c) => !(c.player === G && c.day === day));
+      db.checkins.push({ id: `dn-${Date.now()}`, player: G, day, photo_day: addDays(day, -9), url: "demo/f2.jpg", created_at: ago(2) });
+    }
+    if (!db.stories.some((s) => recent(s, 20))) db.stories = sampleStories().map((s) => ({ ...s, id: s.id + Date.now(), player: names[CONFIG.PLAYERS.indexOf(s.player)] }));
+  };
   try {
     const old = localStorage.getItem(KEY);
     if (!force && old) {
       const db = JSON.parse(old);
       if (!db.stories) db.stories = sampleStories(); // demos guardadas de versiones anteriores
       if (!db.trials) sampleTrials(db);
+      if (!db.storyReacts) sampleReacts(db);
+      freshen(db);
       localStorage.setItem(KEY, JSON.stringify(db));
       return;
     }
@@ -97,5 +114,7 @@ export async function ensureSeed(force = false) {
   for (const p of players) pins[p] = await sha256(p + ":1234");
   const db = { pins, sessions: {}, avatars: {}, stories: sampleStories(), checkins, plans, nudges, excuses, kudos, messages, reactions, challenges };
   sampleTrials(db);
+  sampleReacts(db);
+  freshen(db);
   try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {}
 }

@@ -43,7 +43,8 @@ function showLb() {
   const kb = $("#lbKudos");
   kb.hidden = c.player === state.me;
   const mine = givers.includes(state.me);
-  kb.textContent = mine ? "💪 Ánimo dado · quitar" : "💪 Dar ánimo";
+  kb.textContent = mine ? "💪 Ánimo dado" : "💪 Dar ánimo";
+  kb.disabled = mine; // un ánimo es para siempre
   kb.className = "btn " + (mine ? "ghost" : "primary");
   let rep = $("#lbReport");
   if (!rep) { rep = document.createElement("button"); rep.id = "lbReport"; rep.className = "btn ghost"; rep.textContent = "Denunciar"; $(".lb-actions").append(rep); }
@@ -69,17 +70,16 @@ export function closeLightbox() {
 export async function toggleKudos() {
   const c = state.lightbox?.list[state.lightbox.i];
   if (!c) return;
-  const on = !state.kudos.some((k) => k.checkin_id === c.id && k.player === state.me);
   $("#lbKudos").disabled = true;
   try {
-    await state.backend.giveKudos(state.me, state.token, c.id, on);
+    await state.backend.giveKudos(state.me, state.token, c.id, true);
     await app.refresh();
     showLb();
-    if (on) toast("Ánimo enviado 💪");
+    toast("Ánimo enviado 💪");
   } catch (err) {
     app.fail(err);
   } finally {
-    $("#lbKudos").disabled = false;
+    if (state.lightbox) showLb();
   }
 }
 

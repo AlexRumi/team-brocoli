@@ -15,7 +15,7 @@ export const PUSH_KINDS = [
   { key: "plan", t: "Alguien va hoy", d: "Cuando otro brócoli se apunta para hoy" },
   { key: "juicio", t: "Juicios", d: "Juicio o recurso pendiente de tu voto" },
   { key: "reminder", t: "Recordatorio 21:00", d: "Si te apuntaste y no has fichado, o te juegas una falta" },
-  { key: "nudge", t: "Toques", d: "Cuando alguien te da un toque 🛋️" },
+  { key: "nudge", t: "Toques y reacciones", d: "Cuando te dan un toque o reaccionan a tu story" },
   { key: "chat", t: "Chat", d: "Mensajes nuevos: solo ves el último, no se acumulan" },
 ];
 const DEFAULT_PREFS = Object.fromEntries(PUSH_KINDS.map((k) => [k.key, true]));
@@ -33,6 +33,10 @@ function load() {
 }
 const save = (s) => { try { localStorage.setItem(KEY, JSON.stringify({ me: state.me, ...s })); } catch {} };
 export const pushSettings = load;
+// Al cambiar de nombre, los avisos de este móvil siguen activados
+export function renamePushLocal(from, to) {
+  try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s?.me === from) localStorage.setItem(KEY, JSON.stringify({ ...s, me: to })); } catch {}
+}
 export function clearPushLocal() { try { localStorage.removeItem(KEY); } catch {} }
 
 // "ok" | "ios-install" | "unsupported" | "denied" | "not-configured"

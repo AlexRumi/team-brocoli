@@ -36,6 +36,15 @@ export function activityEvents(sinceTs) {
     const label = p.day === dayOfTs(p.created_at) ? "hoy" : "mañana";
     ev.push({ ts: p.created_at, who: p.player, kind: "plan", text: `se ha apuntado para ${label}`, emoji: "🙋" });
   }
+  // Reacciones a mis stories: una línea por persona y story
+  const seen = new Map();
+  for (const r of state.storyReacts) {
+    if (r.owner !== state.me || (sinceTs && r.created_at < sinceTs)) continue;
+    const k = r.story + r.player, old = seen.get(k);
+    if (old) { old.emoji += r.emoji; if (r.created_at > old.ts) old.ts = r.created_at; continue; }
+    const e = { ts: r.created_at, who: r.player, kind: "react", text: "ha reaccionado a tu story", emoji: r.emoji };
+    seen.set(k, e); ev.push(e);
+  }
   for (const e of state.excuses) {
     if (sinceTs && e.created_at < sinceTs) continue;
     ev.push({ ts: e.created_at, who: e.player, kind: "juicio", text: `ha pedido justificar el ${niceDay(e.day)}`, emoji: "⚖️" });
@@ -54,27 +63,25 @@ export function activityEvents(sinceTs) {
 export function bellItems() {
   const since = state.lastVisit || new Date(Date.now() - 86400000).toISOString();
   const items = [];
-  for (const e of juiciosToVote()) items.push({ kind: "vote", ts: e.created_at, html: `<b>${esc(e.player)}</b> quiere justificar el ${esc(niceDay(e.day))}. Falta tu voto.`, juicio: e.id });
-  for (const t of trialsToVote()) items.push({ kind: "vote", ts: t.created_at, html: `<b>${esc(t.accuser)}</b> denuncia el fichaje de <b>${esc(t.player)}</b>. Falta tu voto.`, juicio: t.id });
   for (const ev of activityEvents(since).filter((x) => x.who !== state.me)) items.push({ kind: ev.kind, ts: ev.ts, html: `${ev.emoji} <b>${esc(ev.who)}</b> ${esc(ev.text)}` });
   const msgs = state.messages.filter((m) => m.created_at > since && m.player !== state.me).length;
   if (msgs) items.push({ kind: "chat", ts: new Date().toISOString(), html: `💬 ${plural(msgs, "mensaje nuevo", "mensajes nuevos")} en el chat` });
   const me = state.stats.byName[state.me];
-  if (me && !me.didToday && hourMadrid() >= 21 && todayStr() >= CONFIG.SEASON_START && todayStr() <= CONFIG.SEASON_END)
-    items.unshift({ kind: "nudge", ts: new Date().toISOString(), html: "⏰ Son más de las 21:00 y hoy no has fichado." });
+  const tip = me && nudgeText(me, todayStr());
+  if (tip) items.unshift({ kind: "nudge", ts: new Date().toISOString(), html: esc(tip) });
   return items;
 }
 
 function bellCount() {
   const seen = localStorage.getItem(KEYS.bellSeen) || "";
-  return bellItems().filter((i) => i.kind === "vote" || i.kind === "nudge" || i.ts > seen).length;
+  return bellItems().filter((i) => i.kind === "nudge" || i.ts > seen).length;
 }
 
 export function openBell() {
   const items = bellItems();
   localStorage.setItem(KEYS.bellSeen, new Date().toISOString());
   openSheet(`<h2 class="sheet-title">${icon("bell")} Avisos</h2>
-    ${items.length ? `<ul class="bell-list">${items.map((i) => `<li class="bell-${i.kind}"><span>${i.html}</span>${i.juicio ? `<button class="btn primary sm" data-goto-juicio="${esc(i.juicio)}">Votar</button>` : i.kind === "chat" ? `<button class="btn ghost sm" data-go="chat">Ver</button>` : ""}</li>`).join("")}</ul>`
+    ${items.length ? `<ul class="bell-list">${items.map((i) => `<li class="bell-${i.kind}"><span>${i.html}</span>${i.kind === "chat" ? `<button class="btn ghost sm" data-go="chat">Ver</button>` : ""}</li>`).join("")}</ul>`
       : '<p class="muted">Todo tranquilo. Nada nuevo desde tu última visita 🥦</p>'}
     <button class="btn ghost wide" data-close-sheet>Cerrar</button>`);
   renderHome();
@@ -88,11 +95,13 @@ export function renderHome() {
   const weekGoal = Math.max(0, GOAL - me.weekJ);
   const left = weekGoal - me.week;
   const nBell = bellCount();
+  const nCourt = courtAlerts(today).filter((a) => a.cls !== "mine").length; // solo lo que espera algo de ti
   const rk = app.rankDelta?.(state.me);
 
   const header = `<header class="home-head">
     <div class="hh-brand"><span id="homeLogo">${mascot(46)}</span><div class="wordmark sm">TEAM <span>BRÓCOLI</span></div></div>
     <div class="hh-actions">
+      <button class="icon-btn bell" data-court aria-label="Juicios">${icon("gavel")}${nCourt ? `<i class="badge">${nCourt}</i>` : ""}</button>
       <button class="icon-btn bell" data-bell aria-label="Avisos">${icon("bell")}${nBell ? `<i class="badge">${nBell > 9 ? "9+" : nBell}</i>` : ""}</button>
       <button class="me-btn" data-profile="${esc(state.me)}" aria-label="Mi perfil">${avatar(state.me, 36)}</button>
     </div></header>`;
@@ -100,7 +109,7 @@ export function renderHome() {
   const hello = `<div class="hello">
     <h1>¡${greeting()}, ${esc(state.me)}! <span class="wave">💪</span></h1>
     <button class="pos-line" data-go="ranking">Tu posición: <b class="pos-n">${me.pos}.º</b>${rk ? `<span class="delta ${rk > 0 ? "up" : "down"}">${rk > 0 ? "▲" : "▼"}${Math.abs(rk)}</span>` : ""}<span class="title-pill">${esc(me.title)}</span></button>
-    <div class="season-line">${seasonText(today)}</div></div>`;
+    ${preseasonTarget(today) ? "" : `<div class="season-line">${seasonText(today)}</div>`}</div>`;
 
   const cal = WD.map((l, i) => {
     const d = addDays(mondayOf(today), i);
@@ -109,40 +118,28 @@ export function renderHome() {
     return `<div class="wc ${cls} ${d === today ? "today" : ""}"><small>${l}</small><i>${done ? icon("check") : just ? "📝" : d < today ? "" : parseDay(d).getUTCDate()}</i></div>`;
   }).join("");
 
-  const weekText = left > 0
-    ? `Te ${left === 1 ? "falta 1 entreno" : `faltan ${left} entrenos`} para no sumar faltas${me.weekJ ? ` · ${plural(me.weekJ, "día justificado", "días justificados")}` : ""}.`
-    : `Semana cumplida 💪${me.streak ? " · la racha sigue viva" : ""}`;
+  const done = left <= 0;
+  const weekCard = `<div class="card week-card">
+      <div class="wk-top"><div class="wk-n ${done ? "ok" : ""}">${me.week}<small>/${weekGoal}</small></div>
+        <div class="wk-t"><b>${done ? "Semana cumplida" : `Te ${left === 1 ? "falta 1 entreno" : `faltan ${left} entrenos`}`}</b><span>${done ? "Esta semana no sumas faltas" : "para no sumar faltas"}${me.weekJ ? ` · ${plural(me.weekJ, "día justificado", "días justificados")}` : ""}</span></div>
+        <div class="wk-s" aria-label="Racha de ${plural(me.streak, "semana", "semanas")}"><b>🔥 ${me.streak}</b><span>racha</span></div></div>
+      <div class="week-cal">${cal}</div></div>`;
 
-  const statsDuo = `<div class="stat-duo">
-      <div class="card stat-week">
-        <div class="sw-top">${icon("dumbbell", "green")}<span>Entrenamientos<br>esta semana</span></div>
-        <div class="big-num">${me.week}<small> / ${weekGoal}</small></div>
-        ${progress(weekGoal ? (100 * me.week) / weekGoal : 100, left <= 0 ? "full" : "")}
-      </div>
-      <div class="card stat-streak">
-        <div class="sw-top"><span class="flame">🔥</span><span>Racha actual</span></div>
-        <div class="big-num">${me.streak}</div><div class="muted xs">${me.streak === 1 ? "semana" : "semanas"} cumpliendo</div>
-      </div>
-    </div>`;
-  const weekCard = `<div class="card week-card"><div class="week-cal">${cal}</div><p class="muted small">${esc(weekText)}</p>
-      <div class="mini-stats"><div><b>${me.attendance}</b><span>entrenos</span></div><div><b class="${me.faltas ? "red" : ""}">${me.faltas}</b><span>faltas</span></div><div><b>${me.pct === null ? "–" : me.pct + "%"}</b><span>cumplimiento</span></div><div><b>${me.bestStreak}</b><span>mejor racha</span></div></div>
-    </div>`;
-
+  // Fichar y justificar, siempre a mano encima de las pestañas
   const both = me.didToday && me.didYesterday;
-  const cta = `<button class="cta ${both ? "done" : ""}" data-checkin ${both ? "disabled" : ""}>
-      <span class="cta-ic">${icon(both ? "check" : "camera")}</span>
-      <span class="cta-txt"><b>${both ? "HOY Y AYER FICHADOS" : me.didToday ? "FICHAR EL DE AYER" : "FICHAR ENTRENAMIENTO"}</b><small>${both ? "Nada pendiente. Máquina 💪" : me.didToday ? "Hoy ya está. ¿Se te olvidó ayer?" : "Sube tu foto y suma una asistencia"}</small></span>
-    </button>
-    <button class="link-btn" data-excuse>${icon("note")} Justificar una falta</button>`;
+  const dock = `<div class="home-dock"><button class="cta ${both ? "done" : me.didToday ? "half" : ""}" data-checkin ${both ? "disabled" : ""}>
+      ${icon(both ? "check" : "camera")}<b>${both ? "Hoy y ayer fichados" : me.didToday ? "Fichar el de ayer" : "Fichar entrenamiento"}</b></button>
+    <button class="dock-ex" data-excuse>${icon("note")}<span>Justificar</span></button></div>`;
 
-  html(header + storiesBar() + hello + preseasonCard(today) + newsAndAlerts(today) + summaryCard(today) + nudgesReceived(today) + nudge(me, today, left) + statsDuo + cta + weekCard + dinnerCard(stats, byName, loserWho, today)
-    + plansCard(today) + challengeCard() + activityCard() + groupWeekCard() + nextMedalsCard(), $("#view-home"));
+  html(header + storiesBar() + hello + preseasonCard(today) + newsCard() + nudgesReceived(today) + weekCard + plansCard(today) + summaryCard(today)
+    + loserCard(stats, byName, loserWho, today) + groupWeekCard() + challengeCard() + activityCard() + dock, $("#view-home"));
   startCountdown();
 }
 
 const html = (s, el) => (el.innerHTML = s);
 
-function newsAndAlerts(today) {
+// Juicios: votar, estás acusado, puedes recurrir. Salen en el botón del mazo
+function courtAlerts(today = todayStr()) {
   const alerts = trialAlerts();
   for (const e of juiciosToVote().sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     const v = verdict(e);
@@ -153,10 +150,17 @@ function newsAndAlerts(today) {
     if (v.status === "pending") alerts.push({ id: e.id, cls: "mine", text: `<b>Tu ${v.round === 2 ? "recurso" : "juicio"} está en votación</b> (falta del ${esc(niceDay(e.day))}): ✅ ${v.cur.yes.length} · ❌ ${v.cur.no.length}`, btn: "Ver" });
     else if (v.status === "rejected" && v.round === 1) alerts.push({ id: e.id, cls: "bad", text: `<b>Te han rechazado la justificación</b> del ${esc(niceDay(e.day))}. Te queda el último recurso.`, btn: "Recurrir" });
   }
-  let news = "";
-  if (state.news) news = `<div class="news"><div>${state.news}</div><button class="icon-btn sm" data-news-x aria-label="Cerrar">${icon("x")}</button></div>`;
-  return news + (alerts.length ? `<div class="j-alerts">${alerts.map((a) => `<div class="j-alert ${a.cls}"><span>⚖️ ${a.text}</span><button class="btn primary sm" data-goto-juicio="${esc(a.id)}">${a.btn}</button></div>`).join("")}</div>` : "");
+  return alerts;
 }
+
+export function openCourt() {
+  const list = courtAlerts();
+  openSheet(`<h2 class="sheet-title">${icon("gavel")} Juicios</h2>
+    ${list.length ? `<div class="j-alerts">${list.map((a) => `<div class="j-alert ${a.cls}"><span>${a.text}</span><button class="btn primary sm" data-goto-juicio="${esc(a.id)}">${a.btn}</button></div>`).join("")}</div>` : '<p class="muted">No tienes ningún juicio pendiente.</p>'}
+    <div class="row"><button class="btn ghost" data-close-sheet>Cerrar</button><button class="btn ghost" data-go="court">Ver El Juzgado</button></div>`);
+}
+
+const newsCard = () => (state.news ? `<div class="news"><div>${state.news}</div><button class="icon-btn sm" data-news-x aria-label="Cerrar">${icon("x")}</button></div>` : "");
 
 // Resumen de la semana pasada: lunes y martes, hasta que lo cierras
 export const SUMMARY_SEEN = "brocoli-summary-x";
@@ -184,11 +188,13 @@ function summaryCard(today) {
       <div class="sm-box"><small>🐔 Rajadas</small>${s.rajadas.length ? s.rajadas.map((r) => `<span class="sm-p">${avatar(r.name, 22)}${esc(r.name)} <i class="muted">(${esc(r.days.join(", "))})</i></span>`).join("") : '<span class="sm-p muted">Nadie se rajó</span>'}</div>
     </div>
     ${s.counted && s.cumplen.length ? `<p class="muted xs sm-ok">✅ Cumplieron el mínimo: ${esc(joinNames(s.cumplen))}</p>` : ""}
-    <div class="ps-foot"><button class="btn ghost sm" data-summary-x="${esc(s.mon)}">Ocultar</button><button class="btn ghost sm" data-summary-toggle aria-expanded="true">Ver menos ▴</button></div>
+    <div class="ps-foot"><button class="psc-more quiet" data-summary-x="${esc(s.mon)}">${icon("x")}Ocultar</button><button class="psc-more" data-summary-toggle aria-expanded="true">Ver menos<span>▴</span></button></div>
   </div>`;
 }
 
-function nudge(me, today, left) {
+// Consejo del día: sale en la campana
+function nudgeText(me, today) {
+  const left = Math.max(0, GOAL - me.weekJ) - me.week;
   const daysLeft = 7 - ((parseDay(today).getUTCDay() + 6) % 7) - (me.didToday ? 1 : 0);
   const last = [...me.days].filter((d) => d <= today).sort().pop();
   const gap = last ? daysBetween(last, today) : null;
@@ -199,34 +205,33 @@ function nudge(me, today, left) {
   else if (left > daysLeft) msg = `Esta semana ya no llegas: vas a sumar ${plural(left - daysLeft, "falta", "faltas")} como mínimo 😬`;
   else if (left === daysLeft) msg = `Te toca ir todos los días que quedan de la semana para no sumar faltas.`;
   else if (gap === null) msg = "Aún no has fichado nunca. El sofá ya te llama por tu nombre 🛋️";
-  else if (gap >= 3) msg = `Llevas ${gap} días sin ir. Tus brócolis te observan 👀`;
-  return msg ? `<p class="nudge">${esc(msg)}</p>` : "";
+  else if (gap >= 3) msg = `Llevas ${gap} días sin ir. Tus brócolis te observan`;
+  return msg;
 }
 
-function dinnerCard(stats, byName, loserWho, today) {
-  const finished = today > CONFIG.SEASON_END;
+function loserCard(stats, byName, loserWho, today) {
   if (!loserWho.length) {
     return `<div class="card loser empty"><div class="loser-ic">💀</div><div class="loser-main"><span class="tag red">Fucking Loser</span>
-      <div class="loser-name">Nadie… de momento</div><div class="muted small">Quien más faltas injustificadas acumule paga la mitad de la cena.</div></div>
-      <div class="dinner"><span>🍽️ Cena</span><b>½</b><small>de la cena</small></div></div>`;
+      <div class="loser-name">Nadie… de momento</div></div></div>`;
   }
   const lf = byName[loserWho[0]].faltas;
   const next = stats.filter((s) => !loserWho.includes(s.name)).sort((a, b) => b.faltas - a.faltas)[0];
   const tie = loserWho.length > 1;
-  const gap = next ? lf - next.faltas : null;
+  const gap = next ? lf - next.faltas : 0;
+  const txt = today > CONFIG.SEASON_END ? "Periodo cerrado" : tie ? "Empatados" : gap > 0 ? `${plural(gap, "falta", "faltas")} más que ${esc(next.name)}` : "";
   return `<button class="card loser" data-profile="${esc(loserWho[0])}"><div class="loser-ic">💀</div><div class="loser-main"><span class="tag red">Fucking Loser</span>
-      <div class="loser-name">${esc(joinNames(loserWho))}</div>
-      <div class="loser-f">${plural(lf, "falta", "faltas")}${tie ? " cada uno" : ""}</div>
-      <div class="muted small">${finished ? (tie ? "Periodo cerrado: empate, cada uno paga su mitad." : "Periodo cerrado: paga la mitad de la cena.") : tie ? (loserWho.length === 2 ? "Empate: cada uno pagaría la mitad de la cena." : "Empate: pagarían entre ellos la cena entera.") : next ? (gap > 0 ? `Tiene ${plural(gap, "falta", "faltas")} más que ${esc(next.name)}.` : "") : ""}</div></div>
-      <div class="dinner"><span>🍽️ Cena</span><b>${tie && loserWho.length > 2 ? "Toda" : "½"}</b><small>${finished ? (tie ? "cada uno" : "a pagar") : "si acabara hoy"}</small></div></button>`;
+      <div class="loser-name">${esc(joinNames(loserWho))}</div>${txt ? `<div class="muted small">${txt}</div>` : ""}</div>
+      <div class="loser-f"><b>${lf}</b>${lf === 1 ? "falta" : "faltas"}${tie ? " cada uno" : ""}</div></button>`;
 }
 
 /* ---------------- Pretemporada: cuenta atrás y plantilla ---------------- */
 // Fecha a la que cuenta la tarjeta. En la demo (que ya está en temporada)
 // se puede previsualizar con CONFIG.PRESEASON_PREVIEW.
+// Solo demo: "" pretemporada, "start" primer día, "on" temporada en marcha
+export const demoSeason = () => (DEMO && localStorage.getItem("brocoli-demo-season")) || "";
 function preseasonTarget(today) {
   if (today < CONFIG.SEASON_START) return CONFIG.SEASON_START;
-  const pv = DEMO && CONFIG.PRESEASON_PREVIEW;
+  const pv = DEMO && !demoSeason() && CONFIG.PRESEASON_PREVIEW;
   return pv && today < pv ? pv : null;
 }
 const cdBox = (n, l, k, pad = true) => `<div class="cd-b"><b data-cd-${k}>${pad ? String(n).padStart(2, "0") : n}</b><small>${l}</small></div>`;
@@ -242,8 +247,8 @@ export function togglePreseason() {
 }
 
 function preseasonCard(today) {
-  const S = CONFIG.SEASON_START;
-  if (today === S) {
+  const S = demoSeason() === "start" ? CONFIG.PRESEASON_PREVIEW || CONFIG.SEASON_START : CONFIG.SEASON_START;
+  if (today === S || demoSeason() === "start") {
     return `<div class="card ps-go"><span class="ps-go-e">🚀</span><div><b>¡Hoy arranca la temporada ${S.slice(0, 4)}!</b>
       <span class="muted small">Desde hoy cada entreno cuenta y las faltas también. Que no seas tú el que paga la cena 💀</span></div></div>`;
   }
@@ -254,7 +259,7 @@ function preseasonCard(today) {
   const left = daysBetween(today, target);
   const title = left <= 1 ? "¡Mañana empieza todo!" : `La temporada ${target.slice(0, 4)} arranca en`;
   const { byName } = state.stats;
-  const squad = CONFIG.PLAYERS.map((n) => {
+  const squad = state.players.map(({ name: n }) => {
     const p = state.players.find((x) => x.name === n);
     const st = byName[n];
     return { n, inApp: !!p?.has_pin, warm: st ? st.allTime : 0 };
@@ -282,7 +287,7 @@ function preseasonCard(today) {
     <div class="ps-h2"><b>La plantilla</b><span class="muted xs">${inside}/${squad.length} ya están dentro</span></div>
     <div class="squad">${cells}</div>
     <div class="ps-rules"><span>💪 ${GOAL} por semana</span><span>⚖️ Excusas a juicio</span><span>💀 El Loser paga media cena</span></div>
-    <div class="ps-foot"><button class="btn ghost sm" data-go="rules">📜 Ver normas</button><button class="btn ghost sm" data-ps-toggle aria-expanded="true">Ver menos ▴</button></div>
+    <div class="ps-foot"><button class="psc-more solid" data-go="rules">${icon("book")}Ver normas</button><button class="psc-more" data-ps-toggle aria-expanded="true">Ver menos<span>▴</span></button></div>
   </div>`;
 }
 
@@ -352,10 +357,7 @@ function plansCard(today) {
     const counts = {};
     for (const p of going) if (p.at_time && p.player !== state.me) counts[p.at_time] = (counts[p.at_time] || 0) + 1;
     const top = Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
-    const stack = going.slice(0, 4).map((p) => avatar(p.player, 28)).join("");
-    const count = going.length
-      ? `<div class="pt-stack">${stack}</div><div class="pt-n"><b>${going.length}</b> ${going.length === 1 ? "va" : "van"}</div>`
-      : `<div class="pt-n">Nadie apuntado.<br>¿Abres tú? 👀</div>`;
+    const count = `<div class="pt-n">Nadie apuntado.<br>¿Abres tú?</div>`;
     let btn;
     if (meDone) btn = `<button class="go-btn fichado" disabled>✅ Fichado</button>`;
     else if (mine) btn = `<button class="go-btn on" data-plan-open="${day}" aria-pressed="true"><span>✅ Voy${mine.at_time ? ` · ${esc(mine.at_time)}` : ""}</span><small>Cambiar hora o bajarte</small></button>`;
@@ -364,13 +366,13 @@ function plansCard(today) {
     else btn = `<button class="go-btn" data-plan-open="${day}" aria-pressed="false"><span class="gb-e">🙋</span>Me apunto</button>`;
     return `<div class="pt ${mine || meDone ? "in" : ""}" data-pt="${day}">
       <div class="pt-h"><span class="pt-day">${label}</span><span class="pt-date">${esc(shortDay(day))}</span></div>
-      <div class="pt-count">${count}</div>
+      ${rows ? "" : `<div class="pt-count">${count}</div>`}
       <div class="pt-list">${rows || ""}</div>
       ${btn}</div>`;
   };
   return `<div class="card plans"><div class="card-h"><h2>¿Quién va?</h2><span class="muted xs">👻 = se rajó el mismo día</span></div>
     <div class="plan-grid">${tile(today)}${tile(tomorrow)}</div>
-    <p class="muted xs plans-foot">Tienes 10 minutos para deshacer un error al desapuntarte.</p></div>`;
+</div>`;
 }
 
 // Hoja para elegir hora, unirse a alguien o bajarse
@@ -416,7 +418,7 @@ function challengeCard() {
 }
 
 function activityCard() {
-  const ev = activityEvents(new Date(Date.now() - 7 * 86400000).toISOString()).slice(0, 5);
+  const ev = activityEvents(new Date(Date.now() - 7 * 86400000).toISOString()).slice(0, 3);
   return `<div class="card activity-card"><div class="card-h"><h2>Actividad reciente</h2><button class="link" data-go="chat">Ver todo ${icon("chevron")}</button></div>
     ${ev.length ? ev.map((e) => `<div class="act-row" ${e.kind === "checkin" ? `data-photo-id="${esc(e.id)}"` : `data-profile="${esc(e.who)}"`}>
         ${avatar(e.who, 38)}<div class="act-txt"><b>${esc(e.who)}</b> ${esc(e.text)} ${e.emoji}<div class="muted xs">${esc(ago(e.ts))}</div></div>
@@ -432,13 +434,6 @@ function groupWeekCard() {
     return `<div class="gw ${s.name === state.me ? "me" : ""}">${avatar(s.name, 26)}<span class="gw-name">${esc(s.name)}</span>
       ${progress(pct, s.week >= goal ? "full" : "")}<span class="gw-n">${s.week}/${goal}${s.week >= goal ? " ✅" : ""}</span></div>`;
   }).join("")}</div></div>`;
-}
-
-function nextMedalsCard() {
-  const next = medalsFor(state.me).filter((m) => !m.done && !m.live && m.target > 1).sort((a, b) => b.progress / b.target - a.progress / a.target).slice(0, 2);
-  if (!next.length) return "";
-  return `<button class="card next-medals" data-go="achievements"><div class="card-h"><h2>Próximos logros</h2>${icon("chevron")}</div>
-    ${next.map((m) => `<div class="nm"><span>${m.label ? `<b class="nm-l">${esc(m.label)}</b>` : m.glyph}</span><div><b>${esc(m.name)}</b>${progress((100 * m.progress) / m.target)}<span class="muted xs">${m.progress}/${m.target}</span></div></div>`).join("")}</button>`;
 }
 
 /* ---------------- Fichar ---------------- */
@@ -498,7 +493,7 @@ export function updatePhotoWarn() {
     const ago = daysBetween(pd, day);
     msg = `⚠️ Esta foto es del <b>${esc(niceDay(pd))}</b>${ago > 1 ? ` (hace ${ago} días)` : ""} y estás fichando ${which === "today" ? "hoy" : "ayer"}. Si fichas con ella, el grupo verá la fecha en el chat 👀`;
   } else if (pd && pd > day) {
-    msg = `📅 La foto es de hoy y estás fichando el de <b>ayer</b>. ¿Seguro que es de ese entreno? El grupo lo verá en el chat 👀`;
+    msg = `📅 La foto es de hoy y estás fichando el de <b>ayer</b>. ¿Seguro que es de ese entreno? El grupo lo verá en el chat`;
   }
   el.innerHTML = msg;
   el.hidden = !msg;
@@ -590,7 +585,7 @@ export async function onPlanClick(b) {
         t.appendChild(fx);
         setTimeout(() => fx.remove(), 1200);
       }
-      toast(time ? `Apuntado a las ${time}. Ahora no te rajes 👀` : "Apuntado. Ahora no te rajes 👀");
+      toast(time ? `Apuntado a las ${time}. Ahora no te rajes` : "Apuntado. Ahora no te rajes");
     } else if (going) toast(time ? `Hora cambiada: ${time}` : "Ahora vas sin hora fija");
     else toast("Te has bajado del plan 👻");
   } catch (err) {

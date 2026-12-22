@@ -21,6 +21,7 @@ export const state = {
   players: [],          // [{name, has_pin, avatar}]
   allCheckins: [],      // todos, también los anulados en un juicio
   trials: [],           // juicios a fichajes [{id, checkin_id, player, accuser, day, kind, reason, votes}]
+  storyReacts: [],      // [{story, owner, player, emoji, created_at}] de los últimos 3 días
   hasTrials: false,     // ¿está la migración v11?
   checkins: [],         // [{id, player, day, url, photo_path, created_at}]
   plans: [],

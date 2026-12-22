@@ -10,19 +10,20 @@ import { icon } from "./js/icons.js";
 import { makeSupabaseBackend, makeDemoBackend } from "./js/backend.js";
 import { computeStats, medalsFor, weeklySummary, summaryText, SUMMARY_TAG } from "./js/stats.js";
 import { avatar, mascot, openSheet, closeSheet } from "./js/ui.js";
-import { SUMMARY_SEEN, renderHome, openBell, openCheckin, onPhotoChosen, updatePhotoWarn, submitCheckin, openExcuse, submitExcuse, onPlanClick, openPlanSheet, onNudge, togglePreseason, buildNews } from "./js/home.js";
+import { openCourt, SUMMARY_SEEN, renderHome, openBell, openCheckin, onPhotoChosen, updatePhotoWarn, submitCheckin, openExcuse, submitExcuse, onPlanClick, openPlanSheet, onNudge, togglePreseason, buildNews } from "./js/home.js";
 import { renderRanking, renderProfile, rankDelta } from "./js/ranking.js";
 import { renderChat, onChatClick, sendChat, onChatPhoto, clearChatPhoto, refreshChat, gotoJuicio, onJuicioSubmit, markChatSeen, updateChatBadge, scrollChatBottom } from "./js/chat.js";
 import { openLightbox, openPhotoUrl, closeLightbox, lbStep, toggleKudos, deleteFromLightbox, bindSwipe } from "./js/gallery.js";
 import {
-  renderMore, renderAchievements, openMedal, renderStats, renderChallenges, openNewChallenge, onChallengeKind, applyTemplate, submitChallenge,
+  openRename, submitRename, renderMore, renderAchievements, openMedal, renderStats, renderChallenges, openNewChallenge, onChallengeKind, applyTemplate, submitChallenge,
   deleteChallenge, renderHeatmap, openWrapped, wrStep, closeWrapped, renderRules, renderSettings, copyLink, downloadReminder, onAvatarChosen, openAvatarEditor, avatarEditorPick, saveAvatarStyle,
 } from "./js/more.js";
 import { openStories, closeStories, storiesOpen, step as storyStep, pickStories, sendStories } from "./js/stories.js";
+import { renderCourt } from "./js/court.js";
 import { openReport, submitReport } from "./js/trials.js";
 import { renderBets, loadBets, clearBets, onBetsClick, slipWin, submitPower } from "./js/bets.js";
 import { startLive, stopLive } from "./js/live.js";
-import { setPushOn, setPushPref, refreshPush, testPush, clearPushLocal } from "./js/push.js";
+import { setPushOn, setPushPref, refreshPush, testPush, clearPushLocal, renamePushLocal } from "./js/push.js";
 
 /* ------------------------------------------------------------------ */
 /*  Navegación                                                          */
@@ -34,10 +35,10 @@ const TABS = [
   { view: "bets", ic: "ticket", label: "Apuestas" },
   { view: "more", ic: "more", label: "Más" },
 ];
-const SUB_OF = { achievements: "more", stats: "more", challenges: "more", heatmap: "more", rules: "more", settings: "more" };
+const SUB_OF = { achievements: "more", stats: "more", challenges: "more", court: "more", heatmap: "more", rules: "more", settings: "more" };
 const RENDER = {
   home: renderHome, ranking: renderRanking, profile: renderProfile, chat: renderChat, bets: renderBets, more: renderMore,
-  achievements: renderAchievements, stats: renderStats, challenges: renderChallenges, heatmap: renderHeatmap, rules: renderRules, settings: renderSettings,
+  achievements: renderAchievements, stats: renderStats, challenges: renderChallenges, court: renderCourt, heatmap: renderHeatmap, rules: renderRules, settings: renderSettings,
 };
 const stack = [];
 let curTab = "home";
@@ -146,8 +147,25 @@ async function submitLogin(e) {
   }
 }
 
-function fail(err) {
+// Cambia quién soy en este móvil sin cerrar la sesión
+function setMe(name) {
+  if (!name || name === state.me) return false;
+  renamePushLocal(state.me, name);
+  state.me = name;
+  saveSession();
+  loadBets(true);
+  return true;
+}
+// Si me he cambiado el nombre desde otro móvil, la sesión sabe cómo me llamo ahora
+async function followRename() {
+  if (!state.me || state.players.some((p) => p.name === state.me)) return false;
+  return setMe(await state.backend.whoami(state.token).catch(() => null));
+}
+
+async function fail(err) {
   if (err?.auth) {
+    state.players = await state.backend.players().catch(() => state.players);
+    if (await followRename()) { await refresh().catch(() => {}); return toast(`Ahora te llamas ${state.me}. Prueba otra vez`); }
     toast(err.message, "bad");
     localStorage.removeItem(KEYS.session);
     return logout(false);
@@ -179,6 +197,7 @@ async function logout(remote = true, all = false) {
 async function refresh() {
   const [players, data] = await Promise.all([state.backend.players(), state.backend.loadAll()]);
   state.players = players;
+  await followRename();
   Object.assign(state, data);
   $("#netBanner").hidden = true;
   renderAll();
@@ -244,7 +263,7 @@ async function onClick(e) {
   let b;
   if ((b = q("[data-close-pop]"))) { $("#medalPop").hidden = true; return; }
   if (q("#wrapped") && !q("button")) return wrStep(e.clientX < window.innerWidth * 0.33 ? -1 : 1);
-  if (q("#view-chat")) {
+  if (q("#view-chat, #view-court") && !q("[data-back]")) {
     if ((b = q("[data-profile]"))) return openProfile(b.dataset.profile);
     if ((b = q("[data-photo-id]"))) return openLightbox(b.dataset.photoId);
     return onChatClick(e);
@@ -254,6 +273,9 @@ async function onClick(e) {
   if ((b = q("[data-goto-juicio]"))) { closeSheet(); return gotoJuicio(b.dataset.gotoJuicio); }
   if ((b = q("[data-back]"))) { if (history.state?.tb) history.back(); else back(); return; }
   if ((b = q("[data-bell]"))) return openBell();
+  if (q("[data-court]")) return openCourt();
+  if (q("[data-rename]")) return openRename();
+  if ((b = q("[data-demo-season]"))) { localStorage.setItem("brocoli-demo-season", b.dataset.demoSeason); return go("home"); }
   if ((b = q("[data-checkin]"))) return openCheckin();
   if ((b = q("[data-excuse]"))) return openExcuse();
   if ((b = q("[data-plan-open]"))) return openPlanSheet(b.dataset.planOpen);
@@ -352,6 +374,7 @@ function onSubmit(e) {
   const f = e.target;
   if (f.id === "checkinForm") return submitCheckin(e);
   if (f.id === "excuseForm") return submitExcuse(e);
+  if (f.id === "renameForm") return submitRename(e);
   if (f.id === "reportForm") return submitReport(e);
   if (f.id === "powerForm") return submitPower(e);
   if (f.id === "chForm") return submitChallenge(e);
@@ -419,7 +442,7 @@ function buildChrome() {
 /* ------------------------------------------------------------------ */
 /*  Arranque                                                            */
 /* ------------------------------------------------------------------ */
-Object.assign(app, { gotoJuicio, refresh, renderAll, go, back, fail, openProfile, openLightbox, openPhotoUrl, rankDelta });
+Object.assign(app, { setMe, gotoJuicio, refresh, renderAll, go, back, fail, openProfile, openLightbox, openPhotoUrl, rankDelta });
 
 async function init() {
   buildChrome();
@@ -442,6 +465,10 @@ async function init() {
   }
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(KEYS.session) || "null"); } catch {}
+  if (saved?.token && !state.players.some((p) => p.name === saved.me)) {
+    const now = await state.backend.whoami(saved.token).catch(() => null); // se cambió el nombre desde otro móvil
+    if (now) { renamePushLocal(saved.me, now); saved.me = now; localStorage.setItem(KEYS.session, JSON.stringify({ me: now, token: saved.token })); }
+  }
   if (saved && state.players.some((p) => p.name === saved.me && p.has_pin)) {
     try {
       if (saved.pin) {

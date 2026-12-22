@@ -76,6 +76,13 @@ export async function makeSupabaseBackend() {
     hasTrials = true;
     return check({ data, error });
   };
+  let hasReacts = false; // migración v12
+  const loadReacts = async () => {
+    const { data, error } = await sb.from("story_reactions").select("story,owner,player,emoji,created_at").order("created_at", { ascending: false }).limit(500);
+    if (error && missingFn(error.message)) return [];
+    hasReacts = true;
+    return check({ data, error });
+  };
   let hasStories = false; // llega con la migración v9
   const loadStories = async () => {
     try {
@@ -114,7 +121,7 @@ export async function makeSupabaseBackend() {
       try { await rpc("logout_session", { p_name: name, p_token: token, p_all: all }); } catch {}
     },
     async loadAll() {
-      const [checkins, plans, excuses, kudos, challenges, chat, nudges, stories, trials] = await Promise.all([
+      const [checkins, plans, excuses, kudos, challenges, chat, nudges, stories, trials, storyReacts] = await Promise.all([
         loadCheckins(),
         // at_time llega con migracion-v4; si aún no está, se cargan los planes sin hora
         selectAll("plans", "player,day,created_at,cancelled_at,at_time").catch(() => selectAll("plans", "player,day,created_at,cancelled_at")),
@@ -125,10 +132,11 @@ export async function makeSupabaseBackend() {
         selectAll("nudges", "from_player,to_player,day,created_at").catch(() => []),
         loadStories(),
         loadTrials(),
+        loadReacts(),
       ]);
       return {
         allCheckins: checkins,
-        trials, hasTrials,
+        trials, hasTrials, storyReacts,
         plans,
         nudges,
         stories,
@@ -140,8 +148,8 @@ export async function makeSupabaseBackend() {
     },
     loadMessages,
     async loadGame() {
-      const [allCheckins, excuses, stories, trials] = await Promise.all([loadCheckins(), loadExcuses(), loadStories(), loadTrials()]);
-      return { allCheckins, excuses, stories, trials, hasTrials };
+      const [allCheckins, excuses, stories, trials, storyReacts] = await Promise.all([loadCheckins(), loadExcuses(), loadStories(), loadTrials(), loadReacts()]);
+      return { allCheckins, excuses, stories, trials, hasTrials, storyReacts };
     },
     // Directo: avisa de qué tabla ha cambiado. onStatus(true) solo cuando la base de datos confirma
     // que envía cambios (sin la migración v8 el canal conecta, pero no llega nada).
@@ -149,7 +157,7 @@ export async function makeSupabaseBackend() {
       let active = true;
       const status = (on) => { if (active) onStatus(on); };
       const ch = sb.channel(`brocoli-directo-${++liveN}`);
-      for (const table of ["messages", "message_reactions", "checkins", "excuses", "excuse_votes", ...(hasStories ? ["stories"] : []), ...(hasTrials ? ["trials", "trial_votes"] : [])])
+      for (const table of ["messages", "message_reactions", "checkins", "excuses", "excuse_votes", ...(hasStories ? ["stories"] : []), ...(hasTrials ? ["trials", "trial_votes"] : []), ...(hasReacts ? ["story_reactions"] : [])])
         ch.on("postgres_changes", { event: "*", schema: CONFIG.SUPABASE_SCHEMA || "public", table }, () => active && onChange(table));
       ch.on("system", {}, (p) => { if (p?.extension === "postgres_changes") status(p.status === "ok"); });
       ch.subscribe((s) => { if (s !== "SUBSCRIBED") status(false); });
@@ -236,6 +244,15 @@ export async function makeSupabaseBackend() {
       try { return await rpc("post_weekly_summary", { p_name: name, p_pin: tok, p_week: week, p_body: body }); }
       catch (err) { if (missingFn(err.message)) return false; throw err; }
     },
+    whoami: (tok) => rpc("session_player", { p_token: tok }),
+    async rename(name, tok, to) {
+      try { return await rpc("rename_player", { p_name: name, p_pin: tok, p_new: to }); }
+      catch (err) { throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v13-cambiar-nombre.sql en Supabase") : err; }
+    },
+    async reactStory(name, tok, story, emoji) {
+      try { await rpc("react_story", { p_name: name, p_pin: tok, p_story: story, p_emoji: emoji }); }
+      catch (err) { throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v12-reacciones.sql en Supabase") : err; }
+    },
     openTrial: (name, tok, checkin, kind, reason) => rpc("open_trial", { p_name: name, p_pin: tok, p_checkin: checkin, p_kind: kind, p_reason: reason }),
     voteTrial: (name, tok, id, guilty) => rpc("vote_trial", { p_name: name, p_pin: tok, p_id: id, p_guilty: guilty }),
     appealTrial: (name, tok, id, text) => rpc("appeal_trial", { p_name: name, p_pin: tok, p_id: id, p_text: text }),
@@ -278,10 +295,12 @@ export function makeDemoBackend() {
   const held = (db, c) => (db.trials || []).some((t) => { const st = t.checkin_id === c.id && trialVerdict(t).status; return st === "pending" || (st === "guilty" && !t.appeal_at && Date.now() - Date.parse(t.created_at) < 96 * 3600000); });
   const bets = async (name, tok, fn) => {
     const db = await auth(name, tok);
-    const out = fn(await import("./demo-bets.js"), db, CONFIG.PLAYERS);
+    const out = fn(await import("./demo-bets.js"), db, namesOf(db));
     save(db);
     return out;
   };
+  const namesOf = (db) => db.names || CONFIG.PLAYERS;
+  const pinHash = (db, name, pin) => sha256((db.salts?.[name] || name) + ":" + pin); // el PIN sigue valiendo tras cambiar de nombre
   const counts = (msgs) => msgs.reduce((acc, m) => ((acc[m.player] = (acc[m.player] || 0) + 1), acc), {});
   const chat = (db) => ({
     messages: db.messages.slice(-300), messageCounts: counts(db.messages), reactions: db.reactions,
@@ -290,13 +309,13 @@ export function makeDemoBackend() {
 
   return {
     v2: true,
-    async players() { const db = load(); return CONFIG.PLAYERS.map((name) => ({ name, has_pin: !!db.pins[name], avatar: db.avatars[name] || null, emoji: db.styles?.[name]?.emoji || null, color: db.styles?.[name]?.color || null })); },
+    async players() { const db = load(); return namesOf(db).map((name) => ({ name, has_pin: !!db.pins[name], avatar: db.avatars[name] || null, emoji: db.styles?.[name]?.emoji || null, color: db.styles?.[name]?.color || null })); },
     async login(name, pin) {
       if (!/^[0-9]{4}$/.test(pin)) return { status: "bad_pin" };
       const db = load();
       let status;
-      if (!db.pins[name]) { db.pins[name] = await sha256(name + ":" + pin); status = "created"; }
-      else status = db.pins[name] === (await sha256(name + ":" + pin)) ? "ok" : "wrong";
+      if (!db.pins[name]) { db.pins[name] = await pinHash(db, name, pin); status = "created"; }
+      else status = db.pins[name] === (await pinHash(db, name, pin)) ? "ok" : "wrong";
       if (status === "wrong") return { status };
       const token = randomToken();
       db.sessions[await sha256(token)] = name;
@@ -314,14 +333,14 @@ export function makeDemoBackend() {
       const db = load();
       return {
         stories: (db.stories || []).filter(fresh),
-        trials: db.trials || [], hasTrials: true,
+        trials: db.trials || [], hasTrials: true, storyReacts: db.storyReacts || [],
         allCheckins: db.checkins.map((c) => (fresh(c) || held(db, c) ? c : { ...c, url: null })).sort((a, b) => b.created_at.localeCompare(a.created_at)),
         plans: db.plans, nudges: db.nudges || [], excuses: db.excuses.map((e) => ({ votes: [], ...e })), kudos: db.kudos, challenges: db.challenges,
         ...chat(db),
       };
     },
     async loadMessages() { return chat(load()); },
-    async loadGame() { const { allCheckins, excuses, stories, trials } = await this.loadAll(); return { allCheckins, excuses, stories, trials }; },
+    async loadGame() { const { allCheckins, excuses, stories, trials, storyReacts } = await this.loadAll(); return { allCheckins, excuses, stories, trials, storyReacts }; },
     // Directo simulado: otra pestaña del mismo navegador cambia los datos de la demo
     subscribe(onChange, onStatus) {
       const fn = (e) => { if (e.key === KEY) { onChange("messages"); onChange("checkins"); } };
@@ -447,8 +466,7 @@ export function makeDemoBackend() {
       const c = db.checkins.find((x) => x.id === checkinId);
       if (!c) return;
       if (c.player === name) throw new Error("No vale darte ánimos a ti mismo");
-      db.kudos = db.kudos.filter((k) => !(k.checkin_id === checkinId && k.player === name));
-      if (on) db.kudos.push({ checkin_id: checkinId, player: name });
+      if (on && !db.kudos.some((k) => k.checkin_id === checkinId && k.player === name)) db.kudos.push({ checkin_id: checkinId, player: name });
       save(db);
     },
     async setAvatar(name, tok, blob) {
@@ -461,6 +479,32 @@ export function makeDemoBackend() {
       db.styles = db.styles || {};
       db.styles[name] = { emoji, color };
       delete db.avatars[name];
+      save(db);
+    },
+    async whoami(tok) { return load().sessions[await sha256(tok)] || null; },
+    async rename(name, tok, to) {
+      const db = await auth(name, tok);
+      to = to.trim().replace(/\s+/g, " ");
+      if (!/^[A-Za-z0-9ÁÉÍÓÚÜÑÇÀÈÒáéíóúüñçàèò ._-]{2,14}$/.test(to) || !/[A-Za-z0-9]/.test(to)) throw new Error("El nombre tiene que tener entre 2 y 14 letras o números");
+      if (namesOf(db).some((n) => n !== name && n.toLowerCase() === to.toLowerCase())) throw new Error("Ya hay alguien que se llama así");
+      const salts = { ...db.salts, [to]: db.salts?.[name] || name };
+      const word = (x) => (x === name ? to : /^(falla|cumple|mas|cero|mvp|duelo):/.test(x) ? x.split(":").map((p, i) => (i && p === name ? to : p)).join(":") : x);
+      const walk = (x) => (typeof x === "string" ? word(x) : Array.isArray(x) ? x.map(walk) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, v]) => [word(k), k === "body" || k === "url" ? v : walk(v)])) : x);
+      const out = walk({ ...db, names: namesOf(db) });
+      for (const m of out.bt?.markets || []) if (m.a === to || m.b === to) m.label = m.kind === "duelo" ? `${m.a} va más días que ${m.b}` : to + m.label.slice(name.length);
+      out.salts = salts;
+      out.messages.push({ id: Date.now(), player: to, body: `✏️ ${name} ahora se llama ${to}`, url: null, created_at: new Date().toISOString(), reply_to: null, pinned_at: null, pinned_by: null });
+      save(out);
+      return to;
+    },
+    async reactStory(name, tok, story, emoji) {
+      const db = await auth(name, tok), id = story.slice(1), c = story[0] === "c";
+      const s = (c ? db.checkins : db.stories).find((x) => x.id === id);
+      if (!s || !fresh(s)) throw new Error("Esa story ya ha caducado");
+      db.storyReacts = db.storyReacts || [];
+      if (db.storyReacts.some((r) => r.story === story && r.player === name && r.emoji === emoji)) return;
+      db.storyReacts.push({ story, owner: s.player, player: name, emoji, created_at: new Date().toISOString() });
+      if (c && emoji === "💪" && !db.kudos.some((k) => k.checkin_id === id && k.player === name)) db.kudos.push({ checkin_id: id, player: name });
       save(db);
     },
     async openTrial(name, tok, id, kind, reason) {

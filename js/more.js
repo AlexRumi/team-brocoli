@@ -2,6 +2,7 @@
 /*  MÁS: Logros, Estadísticas, Retos, Calendario, Wrapped, Normas y     */
 /*  Configuración                                                       */
 /* ------------------------------------------------------------------ */
+import { demoSeason } from "./home.js";
 import { CONFIG } from "../config.js";
 import { state, app, GOAL, DEMO } from "./state.js";
 import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, niceDay, shortDay, monthName, monthShort, addMonths, parseDay, dowIndex, compressImage, toast, vibrate } from "./util.js";
@@ -16,20 +17,19 @@ const playerChips = (cur, attr, extra = []) => `<div class="chips scroll-x">${[.
   .map((o) => `<button class="chip ${cur === o.key ? "active" : ""}" ${attr}="${esc(o.key)}">${o.av ? avatar(o.key, 22) : ""}${esc(o.label)}</button>`).join("")}</div>`;
 
 /* ---------------- Menú Más ---------------- */
-const TILES = [
+const WRAPPED_FROM = `${CONFIG.SEASON_END.slice(0, 4)}-12-01`;
+const TILES = () => [
   { view: "achievements", ic: "medal", t: "Logros", d: "Medallas y títulos", cls: "gold" },
-  { view: "stats", ic: "chart", t: "Estadísticas", d: "Meses, medias y comparativas", cls: "green" },
   { view: "challenges", ic: "target", t: "Retos", d: "Retos semanales del grupo", cls: "green" },
+  { view: "stats", ic: "chart", t: "Estadísticas", d: "Meses, medias y comparativas", cls: "green" },
   { view: "heatmap", ic: "calendar", t: "Calendario", d: "Mapa de calor del año", cls: "green" },
-  { wrapped: true, ic: "gift", t: "Wrapped", d: "El resumen del año", cls: "gold" },
-  { view: "rules", ic: "book", t: "Normas", d: "Reglamento oficial", cls: "" },
-  { view: "settings", ic: "gear", t: "Configuración", d: "Avatar, avisos, sesión", cls: "" },
+  { view: "court", ic: "gavel", t: "El Juzgado", d: "Juicios y antecedentes", cls: "gold" },
+  todayStr() >= WRAPPED_FROM ? { wrapped: true, ic: "gift", t: "Wrapped", d: "El resumen del año", cls: "gold" }
+    : { locked: true, ic: "lock", t: "Wrapped", d: `Se abre el 1 de diciembre de ${WRAPPED_FROM.slice(0, 4)}`, cls: "locked" },
 ];
 export function renderMore() {
-  const me = state.stats.byName[state.me];
-  $("#view-more").innerHTML = `${vhead("Más", icon("more", "green"))}
-    <button class="card me-card" data-profile="${esc(state.me)}">${avatar(state.me, 52)}<div><b>${esc(state.me)}</b><span class="muted small">${esc(me.title)} · ${me.pos}.º</span></div>${icon("chevron")}</button>
-    <div class="tiles">${TILES.map((t) => `<button class="tile ${t.cls}" ${t.wrapped ? "data-wrapped" : `data-go="${t.view}"`}><span class="tile-ic">${icon(t.ic)}</span><b>${t.t}</b><small>${t.d}</small></button>`).join("")}</div>`;
+  $("#view-more").innerHTML = `${vhead("Más", icon("more", "green"), false, `<div class="vh-btns"><button class="icon-btn" data-go="rules" aria-label="Normas">${icon("book")}</button><button class="icon-btn" data-go="settings" aria-label="Configuración">${icon("gear")}</button></div>`)}
+    <div class="tiles">${TILES().map((t) => `<button class="tile ${t.cls}" ${t.locked ? "disabled" : t.wrapped ? "data-wrapped" : `data-go="${t.view}"`}><span class="tile-ic">${icon(t.ic)}</span><b>${t.t}</b><small>${t.d}</small></button>`).join("")}</div>`;
 }
 
 /* ---------------- Logros ---------------- */
@@ -261,6 +261,7 @@ export function renderHeatmap() {
 /* ---------------- Team Brócoli Wrapped ---------------- */
 let wr = null;
 export function openWrapped(year) {
+  if (todayStr() < WRAPPED_FROM) return;
   const years = statYears();
   const y = year || (todayStr() >= CONFIG.SEASON_START ? CONFIG.SEASON_START.slice(0, 4) : years[0]);
   const d = wrappedData(y);
@@ -344,26 +345,53 @@ export function appUrl() { return location.origin + location.pathname.replace(/i
 // El QR y "Copiar enlace" llevan a la página de bienvenida (normas, instalación y acceso a la app)
 export function welcomeUrl() { return appUrl() + "bienvenida.html"; }
 
+/* ---------------- Cambiar de nombre ---------------- */
+export function openRename() {
+  openSheet(`<form id="renameForm"><h2 class="sheet-title">Cambiar nombre</h2>
+    <p class="muted small">Se cambia para todos y en todo: ranking, chat, apuestas y juicios. Tu PIN sigue siendo el mismo.</p>
+    <label class="field">Nombre nuevo <input id="renameText" maxlength="14" autocomplete="off" value="${esc(state.me)}"></label>
+    <div class="row"><button type="button" class="btn ghost" data-close-sheet>Cancelar</button><button class="btn primary">Cambiar</button></div>
+    <p class="muted xs">Entre 2 y 14 letras o números, sin emojis. Se anuncia en el chat.</p><p class="error" id="renameError"></p></form>`);
+  $("#renameText").select();
+}
+export async function submitRename(e) {
+  e.preventDefault();
+  const btn = e.target.querySelector(".btn.primary"), nw = $("#renameText").value.trim();
+  if (nw === state.me) return closeSheet();
+  btn.disabled = true;
+  try {
+    app.setMe(await state.backend.rename(state.me, state.token, nw));
+    closeSheet();
+    await app.refresh();
+    toast(`Ahora te llamas ${state.me}`, "good");
+  } catch (err) {
+    if (err.auth) return app.fail(err);
+    $("#renameError").textContent = err.message;
+    btn.disabled = false;
+  }
+}
+
+// Bloque plegado; si estaba abierto, sigue abierto al repintar
+const fold = (id, ic, title, body, attrs = "") => `<details class="card fold" id="${id}" ${$("#" + id)?.open ? "open" : ""} ${attrs}><summary><h2>${icon(ic, "green")} ${title}</h2>${icon("chevron")}</summary>${body}</details>`;
+
 export function renderSettings() {
   const v2 = state.backend.v2;
   $("#view-settings").innerHTML = `${vhead("Configuración", icon("gear"), true)}
     <div class="card set-profile">${avatar(state.me, 64)}<div><b>${esc(state.me)}</b><span class="muted small">Tu avatar: un emoji o una foto</span>
-      <div class="row-btns"><button class="btn primary sm" data-edit-avatar>😎 Cambiar avatar</button></div></div></div>
+      <div class="row-btns"><button class="btn primary sm" data-edit-avatar>Cambiar avatar</button><button class="btn ghost sm" data-rename>Cambiar nombre</button></div></div></div>
     ${v2 ? "" : '<p class="nudge">Falta ejecutar <b>migracion-v2.sql</b> en Supabase: hasta entonces la foto de perfil, los retos, responder y fijar mensajes no están disponibles, y la app te pedirá el PIN cada vez que la abras.</p>'}
     ${pushCardHtml()}
-    <div class="card"><h2>⏰ Recordatorio diario</h2>
-      <p class="muted small">Añade un aviso diario al calendario de tu móvil para no olvidarte de fichar los días que vas. No hace falta tener la app abierta.</p>
+    ${fold("setRem", "clock", "Recordatorio diario", `<p class="muted small">Añade un aviso diario al calendario de tu móvil para no olvidarte de fichar los días que vas. No hace falta tener la app abierta.</p>
       <label class="field">Hora <input type="time" id="remTime" value="${esc(CONFIG.REMINDER_TIME || "21:30")}"></label>
-      <button class="btn primary wide" id="remBtn">Añadir al calendario</button></div>
-    <div class="card qr-card" id="qrCard" hidden><h2>QR de bienvenida</h2>
-      <p class="muted small">Para la tarjeta o para que otro brócoli lo escanee: abre la bienvenida con las normas, cómo instalar la app y el botón para entrar.</p>
+      <button class="btn primary wide" id="remBtn">Añadir al calendario</button>`)}
+    ${fold("qrCard", "qr", "QR de bienvenida", `<p class="muted small">Para la tarjeta o para que otro brócoli lo escanee: abre la bienvenida con las normas, cómo instalar la app y el botón para entrar.</p>
       <div class="qr" id="qrBox"></div><p class="small center" id="qrUrl"></p>
-      <button class="btn ghost wide" id="copyLink">Copiar enlace</button></div>
+      <button class="btn ghost wide" id="copyLink">Copiar enlace</button>`, "hidden")}
     <div class="card"><h2>Sesión</h2>
       <p class="muted small">Tu PIN no se guarda en el móvil: solo una llave de sesión que caduca a los 180 días sin uso.</p>
       <button class="btn ghost wide" id="logoutBtn">${icon("logout")} Cerrar sesión</button>
       ${v2 && !DEMO ? `<button class="btn ghost wide danger-t" id="logoutAllBtn">Cerrar sesión en todos los móviles</button>` : ""}</div>
-    ${DEMO ? `<div class="card"><h2>Demo</h2><p class="muted small">Borra todo lo que hayas hecho en este navegador y vuelve a los datos de ejemplo${CONFIG.DEMO_SAMPLE_DATA ? "" : " (vacío)"}.</p><button class="btn ghost wide" data-demo-reset>Reiniciar demo</button></div>` : ""}
+    ${DEMO ? `<div class="card"><h2>Demo</h2><p class="muted small">Borra todo lo que hayas hecho en este navegador y vuelve a los datos de ejemplo${CONFIG.DEMO_SAMPLE_DATA ? "" : " (vacío)"}.</p><p class="muted small">Cómo se ve Inicio según el momento:</p><div class="seg sm">${[["", "Pretemporada"], ["start", "Primer día"], ["on", "En temporada"]].map(([k, t]) => `<button class="${demoSeason() === k ? "active" : ""}" data-demo-season="${k}">${t}</button>`).join("")}</div><button class="btn ghost wide" data-demo-reset>Reiniciar demo</button></div>` : ""}
     <p class="muted xs center">Team Brócoli · v2.0${DEMO ? " · modo demo" : ""}</p>`;
   qrDone = false;
   renderQr();
@@ -372,16 +400,15 @@ export function renderSettings() {
 const sw = (attr, on, extra = "") => `<label class="switch"><input type="checkbox" ${attr} ${on ? "checked" : ""} ${extra}><span></span></label>`;
 function pushCardHtml() {
   const st = pushStatus();
-  const head = `<h2>🔔 Notificaciones</h2>`;
-  if (st === "ios-install") return `<div class="card">${head}<p class="muted small">En iPhone los avisos solo llegan con la app instalada: pulsa <b>Compartir</b> y luego <b>Añadir a pantalla de inicio</b>, ábrela desde ahí y vuelve aquí.</p></div>`;
-  if (st === "unsupported") return `<div class="card">${head}<p class="muted small">Este navegador no admite notificaciones. Prueba con Chrome o instalando la app.</p></div>`;
-  if (st === "denied") return `<div class="card">${head}<p class="muted small">Has bloqueado los avisos de Team Brócoli. Actívalos en los ajustes del navegador o del móvil y vuelve aquí.</p></div>`;
-  if (st === "not-configured") return `<div class="card">${head}<p class="muted small">Las notificaciones aún no están configuradas en el servidor.</p></div>`;
+  const card = (body) => fold("setPush", "bell", "Notificaciones", body);
+  if (st === "ios-install") return card(`<p class="muted small">En iPhone los avisos solo llegan con la app instalada: pulsa <b>Compartir</b> y luego <b>Añadir a pantalla de inicio</b>, ábrela desde ahí y vuelve aquí.</p>`);
+  if (st === "unsupported") return card(`<p class="muted small">Este navegador no admite notificaciones. Prueba con Chrome o instalando la app.</p>`);
+  if (st === "denied") return card(`<p class="muted small">Has bloqueado los avisos de Team Brócoli. Actívalos en los ajustes del navegador o del móvil y vuelve aquí.</p>`);
+  if (st === "not-configured") return card(`<p class="muted small">Las notificaciones aún no están configuradas en el servidor.</p>`);
   const { on, prefs } = pushSettings();
-  return `<div class="card push-card">${head}
-    <div class="set-row"><div><b>Activar en este móvil</b><span class="muted xs">Te avisamos aunque la app esté cerrada</span></div>${sw("data-push-on", on)}</div>
+  return card(`    <div class="set-row"><div><b>Activar en este móvil</b><span class="muted xs">Te avisamos aunque la app esté cerrada</span></div>${sw("data-push-on", on)}</div>
     <div class="push-kinds ${on ? "" : "off"}">${PUSH_KINDS.map((k) => `<div class="set-row"><div><b>${esc(k.t)}</b><span class="muted xs">${esc(k.d)}</span></div>${sw(`data-push-kind="${k.key}"`, prefs[k.key], on ? "" : "disabled")}</div>`).join("")}</div>
-    ${DEMO ? `<button class="btn ghost wide" data-push-test>Probar notificación</button>` : ""}</div>`;
+    ${DEMO ? `<button class="btn ghost wide" data-push-test>Probar notificación</button>` : ""}`);
 }
 
 function renderQr() {

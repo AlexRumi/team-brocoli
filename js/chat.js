@@ -9,7 +9,7 @@ import { verdict, juiciosToVote, trialsToVote, medalsFor, SUMMARY_TAG } from "./
 import { trialCard, trialInChat, onTrialClick } from "./trials.js";
 import { BETS_TAG, moteOf } from "./bets.js";
 
-function juicioCard(e) {
+export function juicioCard(e) {
   const v = verdict(e);
   const mine = e.player === state.me;
   const myVote = v.cur.yes.some((x) => x.voter === state.me) ? "yes" : v.cur.no.some((x) => x.voter === state.me) ? "no" : "";
@@ -232,6 +232,9 @@ export async function refreshChat(force = false, { chat = true, game = false } =
   const t = { chat: chat && ++turn.chat, game: game && ++turn.game };
   const [c, g] = await Promise.all([chat ? state.backend.loadMessages() : null, game ? state.backend.loadGame() : null]);
   if (!state.me) return;
+  // Alguien se ha cambiado el nombre: hay que recargar también los jugadores
+  const known = new Set(state.players.map((p) => p.name));
+  if ([...(c?.messages || []), ...(g?.allCheckins || [])].some((x) => !known.has(x.player))) return app.refresh();
   const newChat = c && t.chat === turn.chat, newGame = g && t.game === turn.game;
   if (!newChat && !newGame) return;
   const nearBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 120;
