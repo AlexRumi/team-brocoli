@@ -45,7 +45,7 @@ const isOpen = () => !!cur() && !cur().settled_at && Date.parse(cur().closes_at)
 const me = () => B().table.find((t) => t.player === state.me);
 const market = (key, week = B().week) => B().markets.find((m) => m.week === week && m.key === key);
 const range = (w) => `${parseDay(w).getUTCDate()}–${shortDay(addDays(w, 6))}`;
-const against = (m) => ((m.kind === "falla" || m.kind === "cero") && m.a === state.me) || (m.kind === "duelo" && m.b === state.me);
+const aboutMe = (m) => m.a === state.me || m.b === state.me; // sobre uno mismo no se apuesta
 
 /* ---------------- Pantalla ---------------- */
 export function renderBets() {
@@ -65,8 +65,8 @@ export function renderBets() {
 }
 
 function oddBtn(m, label) {
-  const no = !isOpen() || against(m);
-  return `<button class="odd ${slip.has(m.key) ? "on" : ""} ${m.result || ""}" data-bt-leg="${esc(m.key)}" aria-pressed="${slip.has(m.key)}" ${no ? "disabled" : ""}><span>${label}</span><b>${against(m) ? "–" : od(m.odds)}</b></button>`;
+  const no = !isOpen() || aboutMe(m);
+  return `<button class="odd ${slip.has(m.key) ? "on" : ""} ${m.result || ""}" data-bt-leg="${esc(m.key)}" aria-pressed="${slip.has(m.key)}" ${no ? "disabled" : ""}><span>${label}</span><b>${od(m.odds)}</b></button>`;
 }
 
 function betTab() {
@@ -75,8 +75,10 @@ function betTab() {
   const of = (k) => ms.filter((m) => m.kind === k);
   if (!isOpen()) return liveTab(of("total")[0]);
   const names = { falla: "Falla", cumple: "Cumple", mas: "Más de 3", cero: "No va nunca" };
-  const duels = of("duelo").filter((_, i) => i % 2 === 0);
-  return `${of("falla").map(({ a }) => `<div class="card bt-pl"><div class="bt-h">${avatar(a, 32)}<b>${esc(a)}</b>${a === state.me ? '<span class="muted xs">contra ti no vale</span>' : ""}</div>
+  // De cada duelo, una sola fila, y solo los de los demás
+  const duels = of("duelo").filter((m, i, all) => !aboutMe(m) && all.findIndex((x) => x.a === m.b && x.b === m.a) > i);
+  const people = of("falla").sort((x, y) => aboutMe(x) - aboutMe(y));
+  return `${people.map(({ a }) => `<div class="card bt-pl ${a === state.me ? "mine" : ""}"><div class="bt-h">${avatar(a, 32)}<b>${esc(a)}</b>${a === state.me ? `<span class="muted xs">${icon("lock")} Sobre ti no puedes apostar</span>` : ""}</div>
       <div class="odds">${Object.keys(names).map((k) => oddBtn(ms.find((m) => m.kind === k && m.a === a), names[k])).join("")}</div></div>`).join("")}
     <div class="card"><div class="card-h"><h2>¿Quién irá más días?</h2></div><div class="odds three">${of("mvp").map((m) => oddBtn(m, esc(m.a))).join("")}</div><p class="muted xs">Si empatan, ganan todos los empatados.</p></div>
     <div class="card"><div class="card-h"><h2>Duelos</h2><span class="muted xs">quién va más días</span></div>${duels.map((m) => `<div class="odds duel">${oddBtn(m, esc(m.a))}${oddBtn(market(`duelo:${m.b}:${m.a}`), esc(m.b))}</div>`).join("")}<p class="muted xs">Si empatan, se devuelven los puntos.</p></div>

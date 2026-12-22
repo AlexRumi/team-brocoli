@@ -20,6 +20,20 @@ function rates(db, players, mon) {
     .sort((a, b) => b.p - a.p || a.name.localeCompare(b.name));
 }
 
+// Duelos de todos contra todos (si hay más de 6, solo entre los de nivel parecido)
+function addDuels(db, players, mon) {
+  const rs = rates(db, players, mon), ms = db.bt.markets;
+  const win = (u, v) => sum(range(0, 7).flatMap((k) => range(0, 7).map((t) => (k > t ? binom(k, u) * binom(t, v) : 0))));
+  rs.forEach((x, i) => rs.slice(i + 1).forEach((y, d) => {
+    if (rs.length > 6 && d > 1) return;
+    const w = win(x.p, y.p), l = win(y.p, x.p);
+    for (const [a, b, p] of [[x.name, y.name, w], [y.name, x.name, l]]) {
+      const key = `duelo:${a}:${b}`;
+      if (!ms.some((m) => m.week === mon && m.key === key)) ms.push({ week: mon, key, kind: "duelo", a, b, line: null, label: `${a} va más días que ${b}`, odds: odds(p / (w + l)), result: null });
+    }
+  }));
+}
+
 function openWeek(db, players, mon) {
   const bt = db.bt;
   if (bt.weeks.some((w) => w.week === mon)) return;
@@ -40,14 +54,7 @@ function openWeek(db, players, mon) {
     add(`cero:${a}`, "cero", `${a} no pisa el gym`, binom(0, p), { a });
     add(`mvp:${a}`, "mvp", `${a} es quien más va`, sum(range(1, 7).map((k) => rs.filter((r) => r.name !== a).reduce((q, r) => q * upTo(k, r.p), binom(k, p)))), { a });
   }
-  for (let i = 0; i < rs.length && rs.length > 1; i += 2) {
-    if (i === rs.length - 1) i--;
-    const [x, y] = [rs[i], rs[i + 1]];
-    const win = (u, v) => sum(range(0, 7).flatMap((k) => range(0, 7).map((t) => (k > t ? binom(k, u) * binom(t, v) : 0))));
-    const w = win(x.p, y.p), l = win(y.p, x.p);
-    add(`duelo:${x.name}:${y.name}`, "duelo", `${x.name} va más días que ${y.name}`, w / (w + l), { a: x.name, b: y.name });
-    add(`duelo:${y.name}:${x.name}`, "duelo", `${y.name} va más días que ${x.name}`, l / (w + l), { a: y.name, b: x.name });
-  }
+  addDuels(db, players, mon);
   let dist = [1];
   for (const { p } of rs) { const n = Array(dist.length + 7).fill(0); dist.forEach((d, j) => range(0, 7).forEach((k) => (n[j + k] += d * binom(k, p)))); dist = n; }
   const line = Math.floor(sum(rs.map((r) => 7 * r.p)) + 0.5);
@@ -63,7 +70,7 @@ const net = (bt, p, from, to) => sum(bt.bets.filter((b) => b.player === p && b.w
 function check(bt, week, name, legs) {
   const ms = legs.map((k) => bt.markets.find((m) => m.week === week && m.key === k));
   if (!legs.length || legs.length > 8 || ms.some((m) => !m)) throw new Error("Elige entre 1 y 8 selecciones");
-  if (ms.some((m) => (["falla", "cero"].includes(m.kind) && m.a === name) || (m.kind === "duelo" && m.b === name))) throw new Error("No puedes apostar contra ti");
+  if (ms.some((m) => m.a === name || m.b === name)) throw new Error("No puedes apostar sobre ti");
   const who = ms.flatMap((m) => [m.a, m.b]).filter(Boolean);
   if (new Set(who).size !== who.length) throw new Error("En una combinada cada jugador solo puede salir una vez");
   if (ms.filter((m) => m.kind === "mvp").length > 1) throw new Error("En una combinada solo cabe un «quien más va»");
@@ -126,6 +133,7 @@ function ensure(db, players) {
     db.bt.powers.push({ month: addDays(mon.slice(0, 7) + "-01", -1).slice(0, 7), winner: players[0], loser: players.at(-1), net: 640, kind: null, body: null, used_at: null, done_at: null });
   }
   if (!db.bt.weeks.some((w) => w.week === mon)) { openWeek(db, players, mon); bots(db.bt, players, mon, players[0]); }
+  addDuels(db, players, mon); // demos guardadas de antes
   return mon;
 }
 
