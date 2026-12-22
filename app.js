@@ -61,7 +61,7 @@ function show(name) {
 function go(name, { push = true } = {}) {
   const isTab = TABS.some((t) => t.view === name);
   if (isTab) stack.length = 0;
-  else if (push && state.view !== name) { stack.push(state.view); history.pushState({ tb: 1 }, ""); }
+  else if (push && state.view !== name) stack.push(state.view);
   renderView(name);
   show(name);
   if (name === "chat") { markChatSeen(); updateChatBadge(); requestAnimationFrame(scrollChatBottom); }
@@ -73,6 +73,28 @@ function back() {
   renderView(prev);
   show(prev);
   window.scrollTo(0, 0);
+}
+
+/* ---------------- Botón "atrás" del móvil ---------------- */
+// Un paso atrás dentro de la app: cierra lo que esté abierto, vuelve de la subpantalla o va a Inicio
+function appBack() {
+  if (storiesOpen()) return closeStories();
+  if (!$("#lightbox").hidden) return closeLightbox();
+  if (!$("#medalPop").hidden) return ($("#medalPop").hidden = true);
+  if (!$("#sheet").hidden) return closeSheet();
+  if (!$("#wrapped").hidden) return closeWrapped();
+  if (!state.me) return;
+  if (stack.length) return back();
+  if (state.view !== "home") go("home");
+}
+// El móvil cierra la app cuando no quedan pasos en el historial, así que se guardan unos cuantos de
+// reserva y se reponen con cada toque (Chrome ignora los que se añaden sin que el usuario toque nada).
+// En una pestaña normal del navegador solo se guardan los justos, para no atrapar a nadie.
+const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+function keepSteps() {
+  const open = storiesOpen() || ["#lightbox", "#sheet", "#wrapped"].some((s) => !$(s).hidden);
+  const want = installed ? 15 : (open ? 1 : 0) + stack.length + (curTab === "home" ? 0 : 1);
+  for (let n = history.state?.step || 0; n < want; n++) history.pushState({ step: n + 1 }, "");
 }
 
 function openProfile(name) {
@@ -271,7 +293,7 @@ async function onClick(e) {
   if ((b = q("[data-close-sheet]"))) return closeSheet();
   if (onBetsClick(t)) return;
   if ((b = q("[data-goto-juicio]"))) { closeSheet(); return gotoJuicio(b.dataset.gotoJuicio); }
-  if ((b = q("[data-back]"))) { if (history.state?.tb) history.back(); else back(); return; }
+  if ((b = q("[data-back]"))) return back();
   if ((b = q("[data-bell]"))) return openBell();
   if (q("[data-court]")) return openCourt();
   if (q("[data-rename]")) return openRename();
@@ -385,6 +407,7 @@ function onSubmit(e) {
 
 function bindEvents() {
   document.addEventListener("click", (e) => onClick(e).catch?.(fail));
+  window.addEventListener("click", () => setTimeout(keepSteps), true);
   document.addEventListener("change", onChange);
   document.addEventListener("submit", onSubmit);
   document.addEventListener("input", (e) => {
@@ -413,14 +436,7 @@ function bindEvents() {
     if (!$("#lightbox").hidden && (e.key === "ArrowLeft" || e.key === "ArrowRight")) lbStep(e.key === "ArrowLeft" ? -1 : 1);
     if (!$("#wrapped").hidden && (e.key === "ArrowLeft" || e.key === "ArrowRight")) wrStep(e.key === "ArrowLeft" ? -1 : 1);
   });
-  // Botón "atrás" del móvil: cierra lo que esté abierto o vuelve de la subpantalla
-  window.addEventListener("popstate", () => {
-    if (storiesOpen()) return closeStories();
-    if (!$("#lightbox").hidden) return closeLightbox();
-    if (!$("#sheet").hidden) return closeSheet();
-    if (!$("#wrapped").hidden) return closeWrapped();
-    if (stack.length) back();
-  });
+  window.addEventListener("popstate", appBack);
   // Al volver a la app, traer lo nuevo de los demás
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && state.me) refresh().catch(() => {});

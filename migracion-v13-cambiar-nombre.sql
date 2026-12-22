@@ -72,7 +72,8 @@ begin
    where p_name in (a, b);
   update brocoli.bets set legs = array(
       select (select string_agg(case when o > 1 and x = p_name then nw else x end, ':' order by o) from unnest(string_to_array(l, ':')) with ordinality u(x, o))
-        from unnest(legs) l);
+        from unnest(legs) l)
+   where exists (select 1 from unnest(legs) l where p_name = any((string_to_array(l, ':'))[2:]));
 
   insert into brocoli.messages (player, body) values (nw, '✏️ ' || p_name || ' ahora se llama ' || nw);
   return nw;
