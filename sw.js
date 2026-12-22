@@ -11,7 +11,7 @@
 /*  - Muestra las notificaciones push y abre la pantalla que indican.  */
 /*  Si cambias la lista de archivos, sube el número de VERSION.        */
 /* ------------------------------------------------------------------ */
-const VERSION = "v15";
+const VERSION = "v16";
 const CACHE = `team-brocoli-${VERSION}`;
 
 // Rutas relativas a donde está este archivo: funcionan en https://usuario.github.io/repo/

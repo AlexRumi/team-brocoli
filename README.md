@@ -1,6 +1,6 @@
 # Team Brócoli 🥦
 
-App web para fichar los entrenamientos del grupo y competir en asistencia al gimnasio.
+App web para registrar los entrenamientos del grupo y competir en asistencia al gimnasio.
 La constancia se demuestra. Las excusas se registran.
 
 - **Bienvenida (la del QR):** `bienvenida.html` — normas, cómo instalar la app y acceso.

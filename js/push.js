@@ -14,7 +14,7 @@ const KEY = "brocoli-push";   // {me, on, prefs} de este móvil
 export const PUSH_KINDS = [
   { key: "plan", t: "Alguien va hoy", d: "Cuando otro brócoli se apunta para hoy" },
   { key: "juicio", t: "Juicios", d: "Juicio o recurso pendiente de tu voto" },
-  { key: "reminder", t: "Recordatorio 21:00", d: "Si te apuntaste y no has fichado, o te juegas una falta" },
+  { key: "reminder", t: "Recordatorio 21:00", d: "Si te apuntaste y no has subido tu entreno, o te juegas una falta" },
   { key: "nudge", t: "Toques y reacciones", d: "Cuando te dan un toque o reaccionan a tu story" },
   { key: "chat", t: "Chat", d: "Mensajes nuevos: solo ves el último, no se acumulan" },
 ];

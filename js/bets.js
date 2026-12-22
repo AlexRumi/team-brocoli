@@ -25,7 +25,13 @@ export function loadBets(force = false) {
   if (!force && Date.now() - loadedAt < 60000) return null;
   loadedAt = Date.now();
   loading = state.backend.loadBets(state.me, state.token)
-    .then((b) => { if (state.me) { state.bets = b; app.renderAll(); } })
+    .then((b) => {
+      if (!state.me) return;
+      state.bets = b;
+      // Boleto a medias de una semana ya pasada o con un nombre que ha cambiado
+      if (b) for (const k of slip) if (!b.markets.some((m) => m.week === b.week && m.key === k)) slip.delete(k);
+      app.renderAll();
+    })
     .catch((err) => console.warn("apuestas", err))
     .finally(() => (loading = null));
   return loading;
@@ -51,7 +57,7 @@ const aboutMe = (m) => m.a === state.me || m.b === state.me; // sobre uno mismo 
 export function renderBets() {
   loadBets();
   const el = $("#view-bets");
-  if (!B()) {
+  if (!B() || !me()) { // sin datos, o recién cambiado de nombre
     el.innerHTML = `${vhead("Apuestas", icon("ticket", "green"))}<p class="muted center empty">${loading ? "Cargando…" : "Las apuestas todavía no están disponibles."}</p>`;
     return;
   }

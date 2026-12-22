@@ -3,6 +3,7 @@ import { CONFIG } from "../config.js";
 export const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_KEY;
 export const GOAL = CONFIG.WEEKLY_GOAL;
 export const JUDGE_MS = (CONFIG.JUDGE_HOURS ?? 48) * 3600000;
+export const APPEAL_MS = 96 * 3600000; // plazo para recurrir, desde que se abre el juicio
 export const REACTIONS = ["👍", "😂", "💪", "🔥", "😮", "👎", "🥦"];
 
 export const KEYS = {
@@ -20,7 +21,7 @@ export const state = {
   token: null,          // token de sesión (o el PIN solo en memoria si falta la migración)
   players: [],          // [{name, has_pin, avatar}]
   allCheckins: [],      // todos, también los anulados en un juicio
-  trials: [],           // juicios a fichajes [{id, checkin_id, player, accuser, day, kind, reason, votes}]
+  trials: [],           // juicios a entrenos [{id, checkin_id, player, accuser, day, kind, reason, votes}]
   storyReacts: [],      // [{story, owner, player, emoji, created_at}] de los últimos 3 días
   hasTrials: false,     // ¿está la migración v11?
   checkins: [],         // [{id, player, day, url, photo_path, created_at}]

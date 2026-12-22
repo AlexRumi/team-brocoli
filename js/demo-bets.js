@@ -14,9 +14,9 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 function rates(db, players, mon) {
   const before = db.checkins.filter((c) => c.day < mon).map((c) => c.day).sort();
-  const since = before.length ? [addDays(mon, -56), before[0]].sort().at(-1) : mon;
-  const span = (Date.parse(mon) - Date.parse(since)) / 86400000;
-  return players.map((name) => ({ name, p: (new Set(db.checkins.filter((c) => c.player === name && c.day >= since && c.day < mon).map((c) => c.day)).size + 6) / (span + 14) }))
+  // Desde que el grupo ficha o desde que se unió, como mucho 8 semanas
+  const sinceOf = (name) => (before.length ? [[addDays(mon, -56), before[0], db.joined?.[name] || ""].sort().at(-1), mon].sort()[0] : mon);
+  return players.map((name) => ({ name, since: sinceOf(name) })).map(({ name, since }) => ({ name, p: (new Set(db.checkins.filter((c) => c.player === name && c.day >= since && c.day < mon).map((c) => c.day)).size + 6) / ((Date.parse(mon) - Date.parse(since)) / 86400000 + 14) }))
     .sort((a, b) => b.p - a.p || a.name.localeCompare(b.name));
 }
 
@@ -145,7 +145,7 @@ export function betsState(db, players, me) {
     weeks: bt.weeks.filter((w) => w.week >= since).sort((a, b) => b.week.localeCompare(a.week)),
     markets: bt.markets.filter((m) => m.week >= since),
     bets: bt.bets.filter(vis).reverse(), porra: bt.porra.filter(vis),
-    table: players.map((player) => ({ player, balance: balance(bt, player) + fines(db, player) + (player === me ? 0 : sum(bt.bets.filter((b) => b.player === player && b.status === "open").map((b) => b.stake))), month: net(bt, player, mondayOf(mon.slice(0, 7) + "-01"), mon), played: [...bt.bets, ...bt.porra].some((x) => x.player === player && x.week === mon) })),
+    table: players.map((player) => ({ player, balance: balance(bt, player) + fines(db, player) + (player === me ? 0 : sum(bt.bets.filter((b) => b.player === player && b.status === "open").map((b) => b.stake))), month: net(bt, player, mon.slice(0, 7) + "-01", mon), played: [...bt.bets, ...bt.porra].some((x) => x.player === player && x.week === mon) })),
     power: bt.powers.at(-1) || null,
   });
 }

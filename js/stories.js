@@ -199,7 +199,7 @@ function show() {
   $(".sv-bars", el).innerHTML = list.map((_, k) => `<i class="${k < v.i ? "done" : k === v.i ? "on" : ""}"><b></b></i>`).join("");
   const c = s.checkin;
   const old = c?.photo_day && c.photo_day !== c.day;
-  $(".sv-who", el).innerHTML = `${avatar(s.player, 36)}<div><b>${esc(s.player)}</b><span>${esc(ago(s.created_at))}${c ? ` · fichaje del ${esc(shortDay(c.day))}` : ""}</span>${old ? `<span class="sv-old">Foto del ${esc(shortDay(c.photo_day))}</span>` : ""}</div>`;
+  $(".sv-who", el).innerHTML = `${avatar(s.player, 36)}<div><b>${esc(s.player)}</b><span>${esc(ago(s.created_at))}${c ? ` · entreno del ${esc(shortDay(c.day))}` : ""}</span>${old ? `<span class="sv-old">Foto del ${esc(shortDay(c.photo_day))}</span>` : ""}</div>`;
   foot();
   $(".sv-img", el).src = s.url;
   markSeen(s);
@@ -210,9 +210,9 @@ function foot() {
   const s = v.gs[v.g].list[v.i], rs = reactsOf(s), own = s.player === state.me;
   const who = REACTS.filter((e) => rs[e]).map((e) => `<span>${e} ${esc([...rs[e]].join(", "))}</span>`).join("");
   $(".sv-foot", el).innerHTML = `${who ? `<p class="sv-who-re">${who}</p>` : ""}
-    ${own ? `<button class="btn ghost" data-del>${s.checkin ? "Borrar fichaje" : "Borrar foto"}</button>`
+    ${own ? (s.checkin && trialOf(s.id) ? "" : `<button class="btn ghost" data-del>${s.checkin ? "Borrar entreno" : "Borrar foto"}</button>`)
       : `<div class="sv-re">${REACTS.map((e) => `<button data-re="${e}" class="${rs[e]?.has(state.me) ? "on" : ""}" aria-label="Reaccionar con ${e}">${e}</button>`).join("")}</div>`}
-    ${s.checkin && trialOf(s.id) ? '<button class="sv-link" data-trial>' + icon("gavel") + 'Ver juicio</button>' : s.checkin && canReport(s.checkin) ? '<button class="sv-link" data-rep>' + icon("gavel") + 'Denunciar fichaje</button>' : ""}`;
+    ${s.checkin && trialOf(s.id) ? '<button class="sv-link" data-trial>' + icon("gavel") + 'Ver juicio</button>' : s.checkin && canReport(s.checkin) ? '<button class="sv-link" data-rep>' + icon("gavel") + 'Denunciar entreno</button>' : ""}`;
 }
 
 // La historia se queda parada mientras se guarda algo
@@ -235,6 +235,6 @@ function del(btn) {
     await (s.checkin ? state.backend.deleteCheckin : state.backend.deleteStory).call(state.backend, state.me, state.token, s.id);
     closeStories();
     await app.refresh();
-    toast(s.checkin ? "Fichaje borrado" : "Foto borrada");
+    toast(s.checkin ? "Entreno borrado" : "Foto borrada");
   });
 }

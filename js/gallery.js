@@ -4,7 +4,7 @@
 import { state, app } from "./state.js";
 import { $, esc, joinNames, niceDay, toast } from "./util.js";
 import { avatar } from "./ui.js";
-import { canReport } from "./trials.js";
+import { canReport, trialOf } from "./trials.js";
 
 /* ---------------- Vista ampliada ---------------- */
 export function openLightbox(id, list) {
@@ -37,9 +37,9 @@ function showLb() {
   const givers = state.kudos.filter((k) => k.checkin_id === c.id).map((k) => k.player);
   $("#lbInfo").innerHTML = `${avatar(c.player, 30)}<div><b>${esc(c.player)}</b><span>${esc(niceDay(c.day))}${c.url ? "" : " · la foto ya ha caducado"}${givers.length ? ` · 💪 ${esc(joinNames(givers))}` : ""}</span></div>`;
   const del = $("#lbDelete");
-  del.hidden = c.player !== state.me;
+  del.hidden = c.player !== state.me || !!trialOf(c.id); // con un juicio ya no se puede borrar
   del.dataset.armed = "";
-  del.textContent = "Borrar fichaje";
+  del.textContent = "Borrar entreno";
   const kb = $("#lbKudos");
   kb.hidden = c.player === state.me;
   const mine = givers.includes(state.me);
@@ -97,7 +97,7 @@ export async function deleteFromLightbox() {
     await state.backend.deleteCheckin(state.me, state.token, c.id);
     closeLightbox();
     await app.refresh();
-    toast("Fichaje borrado");
+    toast("Entreno borrado");
   } catch (err) {
     app.fail(err);
   } finally {

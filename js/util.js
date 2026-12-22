@@ -28,6 +28,9 @@ export const timeFmt = new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madr
 export const hourMadrid = () => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
 export const whenFmt = (d) => new Date(d).toLocaleString("es-ES", { timeZone: "Europe/Madrid", weekday: "short", hour: "2-digit", minute: "2-digit" });
 export const todayStr = () => dayFmt.format(new Date());
+// Lo de ayer se puede subir hasta las 2:00 de la madrugada: primer día que sigue abierto
+export const lateNight = () => hourMadrid() < 2;
+export const firstOpenDay = () => (lateNight() ? addDays(todayStr(), -1) : todayStr());
 export const dayOfTs = (ts) => dayFmt.format(new Date(ts));
 export const parseDay = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
 export const fmt = (d) => d.toISOString().slice(0, 10);

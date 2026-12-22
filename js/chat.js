@@ -1,11 +1,11 @@
 /* ------------------------------------------------------------------ */
 /*  CHAT: mensajes, respuestas, fijados, reacciones, juicios y eventos  */
 /* ------------------------------------------------------------------ */
-import { state, app, REACTIONS, DEMO, KEYS } from "./state.js";
+import { state, app, APPEAL_MS, REACTIONS, DEMO, KEYS } from "./state.js";
 import { $, esc, todayStr, dayOfTs, niceDay, shortDay, timeFmt, whenFmt, compressImage, toast, addDays, keepDrafts } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, mascot } from "./ui.js";
-import { verdict, juiciosToVote, trialsToVote, medalsFor, SUMMARY_TAG } from "./stats.js";
+import { verdict, canAppealExcuse, juiciosToVote, trialsToVote, medalsFor, SUMMARY_TAG } from "./stats.js";
 import { trialCard, trialInChat, onTrialClick } from "./trials.js";
 import { BETS_TAG, moteOf } from "./bets.js";
 
@@ -17,7 +17,7 @@ export function juicioCard(e) {
   const statusText = {
     pending: `⏳ ${v.round === 2 ? "Recurso en votación" : "En votación"} hasta ${whenFmt(v.cur.endsAt)} · deciden ${v.cur.need} votos`,
     accepted: v.round === 2 ? "✅ Aceptada en el recurso: no cuenta como falta" : "✅ Aceptada: no cuenta como falta",
-    rejected: v.round === 2 ? "❌ Rechazada en el recurso: falta firme" : `❌ Rechazada: cuenta como falta${mine ? ". Te queda el último recurso" : ""}`,
+    rejected: v.round === 2 ? "❌ Rechazada en el recurso: falta firme" : `❌ Rechazada: cuenta como falta${!canAppealExcuse(e, v) ? "" : mine ? `. Puedes recurrir hasta ${whenFmt(Date.parse(e.created_at) + APPEAL_MS)}` : ". Puede recurrir"}`,
   }[v.status];
   let actions = "";
   if (!mine && myVote) {
@@ -27,7 +27,7 @@ export function juicioCard(e) {
       <button class="btn ghost yes" data-jvote="${esc(e.id)}" data-accept="1">✅ Aceptar</button>
       <button class="btn ghost no" data-jvote="${esc(e.id)}" data-accept="0">❌ Rechazar</button></div>
       <div class="muted small j-hint">El voto es definitivo: piénsalo bien.</div>`;
-  } else if (mine && v.status === "rejected" && v.round === 1) {
+  } else if (mine && canAppealExcuse(e, v)) {
     actions = state.appealOpen === e.id
       ? `<form class="j-form" data-jappeal-form="${esc(e.id)}"><textarea maxlength="500" placeholder="Tu alegato final para convencer al jurado…"></textarea>
           <div class="j-actions"><button type="button" class="btn ghost" data-jappeal-cancel>Cancelar</button><button class="btn primary">Presentar recurso</button></div></form>`
@@ -64,11 +64,11 @@ export function renderChat() {
   const medalEvents = [];
   for (const p of state.players) for (const m of medalsFor(p.name)) if (m.done && m.at && m.at >= from) medalEvents.push({ kind: "ev", created_at: m.at, cls: "medal", text: `🏅 ${p.name} ha desbloqueado «${m.name}»` });
   const events = [
-    ...state.allCheckins.filter((c) => c.created_at >= from).map((c) => ({ kind: "ev", created_at: c.created_at, text: `💪 ${c.player} ha fichado${c.day !== dayOfTs(c.created_at) ? " (el de ayer)" : ""}${c.photo_day && c.photo_day !== c.day ? ` · 📅 foto del ${shortDay(c.photo_day)}` : ""}`, cls: c.photo_day && c.photo_day !== c.day ? "suspect" : "", photoId: c.id })),
+    ...state.allCheckins.filter((c) => c.created_at >= from).map((c) => ({ kind: "ev", created_at: c.created_at, text: `💪 ${c.player} ha entrenado${c.day !== dayOfTs(c.created_at) ? " (ayer)" : ""}${c.photo_day && c.photo_day !== c.day ? ` · 📅 foto del ${shortDay(c.photo_day)}` : ""}`, cls: c.photo_day && c.photo_day !== c.day ? "suspect" : "", photoId: c.id })),
     ...medalEvents,
     ...state.trials.filter((t) => trialInChat(t, from)).map((t) => ({ kind: "trial", t, created_at: t.appeal_at || t.created_at })),
     ...state.excuses.map((e) => ({ kind: "juicio", e, created_at: e.appeal_at && e.appeal_at > e.created_at ? e.appeal_at : e.created_at }))
-      .filter((x) => x.created_at >= from || verdict(x.e).status === "pending" || (x.e.player === state.me && verdict(x.e).status === "rejected" && !x.e.appeal_at)),
+      .filter((x) => x.created_at >= from || verdict(x.e).status === "pending" || (x.e.player === state.me && canAppealExcuse(x.e))),
   ];
   const items = [...state.messages, ...events].sort((a, b) => a.created_at.localeCompare(b.created_at) || (a.cls === "medal") - (b.cls === "medal"));
   const v2 = state.backend.v2;
@@ -192,12 +192,13 @@ async function pinMsg(id, on) {
 export async function sendChat(e) {
   e.preventDefault();
   const input = $("#chatInput");
-  const body = input.value.trim();
+  const typed = input.value, body = typed.trim();
   if (!body && !state.chatPhoto) return;
   $("#chatSend").disabled = true;
   try {
     await state.backend.sendMessage(state.me, state.token, body, state.chatPhoto, state.replyTo);
-    input.value = "";
+    // Lo que se haya escrito mientras se enviaba se queda
+    input.value = input.value.startsWith(typed) ? input.value.slice(typed.length).trimStart() : input.value;
     state.replyTo = null;
     clearChatPhoto();
     await refreshChat(true);

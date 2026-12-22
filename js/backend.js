@@ -5,9 +5,9 @@
 /*  funcionando en "modo compatible": usa el PIN solo en memoria.       */
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
-import { JUDGE_MS } from "./state.js";
-import { trialVerdict } from "./stats.js";
-import { todayStr, addDays, mondayOf, slug, uid, randName, sha256, randomToken, blobToDataURL } from "./util.js";
+import { JUDGE_MS, APPEAL_MS } from "./state.js";
+import { trialVerdict, verdict } from "./stats.js";
+import { todayStr, firstOpenDay, addDays, mondayOf, slug, uid, randName, sha256, randomToken, blobToDataURL } from "./util.js";
 
 export class AuthError extends Error { constructor(m) { super(m); this.auth = true; } }
 const AUTH_RE = /PIN incorrecto|Sesión caducada/i;
@@ -239,11 +239,6 @@ export async function makeSupabaseBackend() {
       catch (err) { if (missingFn(err.message)) throw new Error("Falta ejecutar migracion-v5-push.sql en Supabase"); throw err; }
     },
     deletePush: (name, tok, endpoint) => rpc("delete_push", { p_name: name, p_pin: tok, p_endpoint: endpoint }),
-    // Resumen de los lunes: la base de datos solo deja publicar uno por semana
-    async postSummary(name, tok, week, body) {
-      try { return await rpc("post_weekly_summary", { p_name: name, p_pin: tok, p_week: week, p_body: body }); }
-      catch (err) { if (missingFn(err.message)) return false; throw err; }
-    },
     async addPlayer(name, tok, who) {
       try { return await rpc("add_player", { p_name: name, p_pin: tok, p_new: who }); }
       catch (err) { throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v15-invitar.sql en Supabase") : err; }
@@ -306,7 +301,8 @@ export function makeDemoBackend() {
   };
   const namesOf = (db) => db.names || CONFIG.PLAYERS;
   const pinHash = (db, name, pin) => sha256((db.salts?.[name] || name) + ":" + pin); // el PIN sigue valiendo tras cambiar de nombre
-  const counts = (msgs) => msgs.reduce((acc, m) => ((acc[m.player] = (acc[m.player] || 0) + 1), acc), {});
+  const AUTO = /^(📋 Resumen|🎰 Apuestas|🛋️ Toque para|👑 Poder del mes|👑 Sentencia para)/u;
+  const counts = (msgs) => msgs.filter((m) => !/^(📋 Resumen|🎰 Apuestas)/u.test(m.body || "")).reduce((acc, m) => ((acc[m.player] = (acc[m.player] || 0) + 1), acc), {});
   const chat = (db) => ({
     messages: db.messages.slice(-300), messageCounts: counts(db.messages), reactions: db.reactions,
     pinnedMessage: db.messages.filter((m) => m.pinned_at).sort((a, b) => b.pinned_at.localeCompare(a.pinned_at))[0] || null,
@@ -356,15 +352,15 @@ export function makeDemoBackend() {
     async addCheckin(name, tok, day, blob, photoDay) {
       const db = await auth(name, tok);
       const today = todayStr();
-      if (day !== today && day !== addDays(today, -1)) throw new Error("Solo se puede fichar hoy o ayer");
-      if (db.checkins.some((c) => c.player === name && c.day === day)) throw new Error("Ya fichaste ese día");
-      db.checkins.push({ id: uid(), player: name, day, photo_day: photoDay && photoDay !== day ? photoDay : null, url: await blobToDataURL(blob), created_at: new Date().toISOString() });
+      if (day < firstOpenDay() || day > today) throw new Error("El plazo de ese día se cerró a las 2:00 de la madrugada");
+      if (db.checkins.some((c) => c.player === name && c.day === day)) throw new Error("Ya has subido el entreno de ese día");
+      db.checkins.push({ id: uid(), player: name, day, photo_day: photoDay && photoDay < day ? photoDay : null, url: await blobToDataURL(blob), created_at: new Date().toISOString() });
       save(db);
     },
     async deleteCheckin(name, tok, id) {
       const db = await auth(name, tok);
+      if ((db.trials || []).some((t) => t.checkin_id === id)) throw new Error("Este entreno ha pasado por un juicio: no se puede borrar");
       db.checkins = db.checkins.filter((c) => !(c.id === id && c.player === name));
-      db.trials = (db.trials || []).filter((t) => t.checkin_id !== id);
       db.kudos = db.kudos.filter((k) => db.checkins.some((c) => c.id === k.checkin_id));
       save(db);
     },
@@ -383,6 +379,7 @@ export function makeDemoBackend() {
       const db = await auth(name, tok);
       body = (body || "").trim().slice(0, 500);
       if (!body && !blob) throw new Error("Mensaje vacío");
+      if (AUTO.test(body)) throw new Error("Ese encabezado es solo para los mensajes automáticos");
       const url = blob ? await blobToDataURL(blob) : null;
       db.messages.push({ id: Date.now(), player: name, body, url, created_at: new Date().toISOString(), reply_to: db.messages.some((m) => m.id === replyTo) ? replyTo : null, pinned_at: null, pinned_by: null });
       save(db);
@@ -420,18 +417,18 @@ export function makeDemoBackend() {
       if (!to || to === name) throw new Error("No puedes darte un toque a ti mismo");
       const last = db.checkins.filter((c) => c.player === to).map((c) => c.day).sort().pop();
       const idle = last ? Math.round((new Date(today) - new Date(last)) / 86400000) : null;
-      if (idle !== null && idle < 3) throw new Error(`${to} fichó hace poco: solo se puede dar un toque a quien lleva 3 días sin ir`);
+      if (idle !== null && idle < 3) throw new Error(`${to} fue hace poco: solo se puede dar un toque a quien lleva 3 días sin ir`);
       db.nudges = db.nudges || [];
       if (db.nudges.some((n) => n.from_player === name && n.to_player === to && n.day === today)) throw new Error(`Ya le has dado un toque hoy a ${to}`);
       db.nudges.push({ from_player: name, to_player: to, day: today, created_at: new Date().toISOString() });
-      const body = `🛋️ Toque para ${to}: ` + (idle === null ? "todavía no ha fichado nunca. ¡Arriba!" : `lleva ${idle} días sin pisar el gym. ¡Arriba!`);
+      const body = `🛋️ Toque para ${to}: ` + (idle === null ? "todavía no ha ido nunca. ¡Arriba!" : `lleva ${idle} días sin pisar el gym. ¡Arriba!`);
       db.messages.push({ id: Date.now(), player: name, body, url: null, created_at: new Date().toISOString(), reply_to: null, pinned_at: null, pinned_by: null });
       save(db);
     },
     async addExcuse(name, tok, day, reason) {
       const db = await auth(name, tok);
       const today = todayStr();
-      if (!day || day < addDays(today, -1) || day > addDays(today, 14)) throw new Error("Solo se puede justificar desde ayer hasta dentro de 14 días");
+      if (!day || day < firstOpenDay() || day > addDays(today, 14)) throw new Error("Solo se puede justificar el mismo día (hasta las 2:00) o hasta 14 días antes");
       if (!reason || reason.trim().length < 3) throw new Error("Explica el motivo");
       if (db.excuses.some((e) => e.player === name && e.day === day)) throw new Error("Ya hay una justificación para ese día");
       db.excuses.push({ id: uid(), player: name, day, reason: reason.trim().slice(0, 200), created_at: new Date().toISOString(), appeal: null, appeal_at: null, votes: [] });
@@ -439,6 +436,7 @@ export function makeDemoBackend() {
     },
     async deleteExcuse(name, tok, id) {
       const db = await auth(name, tok);
+      if (db.excuses.some((e) => e.id === id && e.votes?.length)) throw new Error("Ya hay votos: no se puede retirar");
       db.excuses = db.excuses.filter((e) => !(e.id === id && e.player === name));
       save(db);
     },
@@ -459,8 +457,8 @@ export function makeDemoBackend() {
       const e = db.excuses.find((x) => x.id === id && x.player === name);
       if (!e) throw new Error("Solo el acusado puede recurrir");
       if (e.appeal_at) throw new Error("Ya usaste tu recurso");
-      const r1 = (e.votes || []).filter((v) => v.round === 1);
-      if (r1.filter((v) => !v.accept).length <= r1.filter((v) => v.accept).length) throw new Error("Tu justificación no está rechazada");
+      if (verdict(e).status !== "rejected") throw new Error("Tu justificación no está rechazada");
+      if (Date.now() >= Date.parse(e.created_at) + APPEAL_MS) throw new Error("Se ha pasado el plazo para recurrir");
       if (!text || text.trim().length < 5) throw new Error("Escribe tu alegato");
       e.appeal = text.trim().slice(0, 500);
       e.appeal_at = new Date().toISOString();
@@ -536,11 +534,11 @@ export function makeDemoBackend() {
     async openTrial(name, tok, id, kind, reason) {
       const db = await auth(name, tok);
       const c = db.checkins.find((x) => x.id === id);
-      if (!c) throw new Error("Ese fichaje ya no existe");
+      if (!c) throw new Error("Ese entreno ya no existe");
       if (c.player === name) throw new Error("No puedes denunciarte a ti mismo");
       if (!fresh(c)) throw new Error("Solo se puede denunciar durante las primeras 24 horas");
       if (kind === "otro" && reason.length < 3) throw new Error("Explica el motivo");
-      if (db.trials.some((t) => t.checkin_id === id)) throw new Error("Ese fichaje ya ha pasado por un juicio");
+      if (db.trials.some((t) => t.checkin_id === id)) throw new Error("Ese entreno ya ha pasado por un juicio");
       db.trials.push({ id: uid(), checkin_id: id, player: c.player, accuser: name, day: c.day, kind, reason: reason || null, created_at: new Date().toISOString(), appeal: null, appeal_at: null, votes: [] });
       save(db);
     },
@@ -596,7 +594,7 @@ export function makeDemoBackend() {
       db.summaries = db.summaries || [];
       if (db.summaries.includes(week)) return false;
       db.summaries.push(week);
-      db.messages.push({ id: Date.now(), player: name, body: body.slice(0, 1000), url: null, created_at: new Date().toISOString(), reply_to: null, pinned_at: null, pinned_by: null });
+      db.messages.push({ id: Date.now(), player: name, body: body.slice(0, 500), url: null, created_at: new Date().toISOString(), reply_to: null, pinned_at: null, pinned_by: null });
       save(db);
       return true;
     },

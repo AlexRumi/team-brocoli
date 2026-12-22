@@ -5,10 +5,10 @@
 /* ================================================================== */
 import { CONFIG } from "./config.js";
 import { state, app, DEMO, KEYS } from "./js/state.js";
-import { $, esc, toast, todayStr, keepDrafts } from "./js/util.js";
+import { $, esc, toast, keepDrafts } from "./js/util.js";
 import { icon } from "./js/icons.js";
 import { makeSupabaseBackend, makeDemoBackend } from "./js/backend.js";
-import { computeStats, medalsFor, weeklySummary, summaryText, SUMMARY_TAG } from "./js/stats.js";
+import { computeStats, medalsFor, weeklySummary, summaryText } from "./js/stats.js";
 import { avatar, mascot, openSheet, closeSheet } from "./js/ui.js";
 import { openCourt, SUMMARY_SEEN, renderHome, openBell, openCheckin, onPhotoChosen, updatePhotoWarn, submitCheckin, openExcuse, submitExcuse, onPlanClick, openPlanSheet, onNudge, togglePreseason, buildNews } from "./js/home.js";
 import { renderRanking, renderProfile, rankDelta } from "./js/ranking.js";
@@ -163,7 +163,8 @@ async function submitLogin(e) {
     if (res.status === "created") toast("PIN guardado. ¡Bienvenido al Team Brócoli!", "good");
     await enterApp();
   } catch (err) {
-    $("#pinError").textContent = "Error: " + err.message;
+    state.me = state.token = null;
+    $("#pinError").textContent = /Failed to fetch|NetworkError|Load failed/i.test(err.message) ? "Sin conexión. Inténtalo de nuevo en un momento." : "Error: " + err.message;
   } finally {
     btn.disabled = false;
   }
@@ -218,8 +219,15 @@ async function logout(remote = true, all = false) {
 /* ------------------------------------------------------------------ */
 async function refresh() {
   const [players, data] = await Promise.all([state.backend.players(), state.backend.loadAll()]);
+  const before = state.players.map((p) => p.name).join();
   state.players = players;
   await followRename();
+  if (players.map((p) => p.name).join() !== before) {
+    // Alguien ha cambiado de nombre, ha entrado o se ha ido: nada puede seguir apuntando al nombre viejo
+    const known = (n) => n === "__team" || players.some((p) => p.name === n);
+    for (const k of ["profileName", "medalsFor", "statsFor", "heatFor"]) if (state[k] && !known(state[k])) state[k] = null;
+    if (state.bets) loadBets(true);
+  }
   Object.assign(state, data);
   $("#netBanner").hidden = true;
   renderAll();
@@ -244,9 +252,9 @@ function openingNotices() {
 }
 
 async function enterApp() {
-  $("#tabs").hidden = false;
   state.lastVisit = localStorage.getItem(KEYS.lastVisit);
   await refresh();
+  $("#tabs").hidden = false;
   loadBets(true);
   buildNews();
   localStorage.setItem(KEYS.lastVisit, new Date().toISOString());
@@ -373,15 +381,14 @@ async function pushToggle(t, fn) {
   if (state.view === "settings") renderSettings();
 }
 
-// Lunes y martes: el primero que abre la app publica en el chat el resumen
-// de la semana pasada (la base de datos impide que salga dos veces)
+// Solo demo: en la app real el resumen lo manda la base de datos los lunes a las 12:00
 async function postWeeklySummary() {
-  if ((!DEMO && (new Date(todayStr()).getUTCDay() + 6) % 7 > 1) || !state.stats) return;
+  if (!DEMO || !state.stats) return;
   const s = weeklySummary();
   if (!s.team && !s.faltas.length) return;
-  const tag = `${SUMMARY_TAG} ${new Date(s.mon).getUTCDate()}–`;
-  if (state.messages.some((m) => m.body?.startsWith(tag))) return;
-  if (await state.backend.postSummary(state.me, state.token, s.mon, summaryText(s))) await refreshChat();
+  const text = summaryText(s), title = text.split("\n")[0]; // con el mes: hay semanas "1–7" en febrero y en marzo
+  if (state.messages.some((m) => m.body?.startsWith(title))) return;
+  if (await state.backend.postSummary(state.me, state.token, s.mon, text)) await refreshChat();
 }
 
 // Abrir la pantalla que indica el aviso: ./?go=chat&juicio=ID
@@ -462,6 +469,13 @@ function buildChrome() {
 /* ------------------------------------------------------------------ */
 Object.assign(app, { setMe, gotoJuicio, refresh, renderAll, go, back, fail, openProfile, openLightbox, openPhotoUrl, rankDelta });
 
+function noConnection(err) {
+  console.warn("arranque", err);
+  state.me = null;
+  $("#app").innerHTML = `<div class="card fatal"><h2>No se puede conectar 😵</h2><p class="muted">Comprueba que tienes internet y vuelve a intentarlo. No has perdido nada.</p><button class="btn primary wide" onclick="location.reload()">Reintentar</button><p class="muted xs center">${esc(err?.message || "")}</p></div>`;
+  window.addEventListener("online", () => location.reload(), { once: true });
+}
+
 async function init() {
   buildChrome();
   bindEvents();
@@ -478,8 +492,7 @@ async function init() {
     state.backend = DEMO ? makeDemoBackend() : await makeSupabaseBackend();
     state.players = await state.backend.players();
   } catch (err) {
-    $("#app").innerHTML = `<div class="card fatal"><h2>No se puede conectar 😵</h2><p class="muted">${esc(err.message)}</p><p class="muted small">Revisa tu conexión, SUPABASE_URL y SUPABASE_KEY en config.js y que hayas ejecutado setup.sql.</p><button class="btn primary wide" onclick="location.reload()">Reintentar</button></div>`;
-    return;
+    return noConnection(err);
   }
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(KEYS.session) || "null"); } catch {}
@@ -504,7 +517,11 @@ async function init() {
         await enterApp();
         return;
       }
-    } catch (err) { console.error(err); }
+    } catch (err) {
+      // La sesión sigue valiendo: es la conexión la que falla, no hay que pedir el PIN
+      if (!err?.auth) return noConnection(err);
+      state.me = state.token = null;
+    }
   } else if (saved) localStorage.removeItem(KEYS.session);
   renderLogin();
   show("login");

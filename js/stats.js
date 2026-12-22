@@ -4,8 +4,8 @@
 /*  reales: nada se inventa ni se guarda aparte.                         */
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
-import { state, GOAL, JUDGE_MS } from "./state.js";
-import { todayStr, addDays, mondayOf, daysBetween, monthName, maxDay, minDay, plural, addMonths, dowIndex, parseDay, shortDay } from "./util.js";
+import { state, GOAL, JUDGE_MS, APPEAL_MS } from "./state.js";
+import { todayStr, firstOpenDay, addDays, mondayOf, daysBetween, monthName, maxDay, minDay, plural, addMonths, dowIndex, parseDay, shortDay } from "./util.js";
 
 // Juicio: cada ronda dura JUDGE_HOURS. Gana la mayoría de los compañeros;
 // si al cerrar no hay mayoría, decide quién tiene más votos (empate = se acepta).
@@ -27,6 +27,8 @@ export function verdict(e) {
   const r2 = roundResult(e, 2);
   return { status: r2.res, round: 2, cur: r2, r1 };
 }
+// Rechazada en la primera votación y dentro de plazo
+export const canAppealExcuse = (e, v = verdict(e)) => v.status === "rejected" && v.round === 1 && Date.now() < Date.parse(e.created_at) + APPEAL_MS;
 export const excuseValid = (e) => verdict(e).status !== "rejected";
 
 // Pendiente de mí: juicios ajenos abiertos sin mi voto
@@ -86,7 +88,7 @@ export function computeStats() {
     const since = maxDay(start, state.players.find((p) => p.name === name)?.joined || start);
     for (let w = mondayOf(since); w <= end; w = addDays(w, 7)) {
       const from = maxDay(w, since), to = minDay(addDays(w, 6), end);
-      if (to >= today) break;
+      if (to >= firstOpenDay()) break; // el domingo se puede subir hasta las 2:00 del lunes
       const span = daysBetween(from, to) + 1;
       let n = 0, j = 0;
       for (let d = from; d <= to; d = addDays(d, 1)) { if (days.has(d)) n++; else if (justified.has(d)) j++; }
@@ -280,10 +282,10 @@ export function yearSummary(name, year) {
 /* ---------------- Logros y medallas ---------------- */
 // shape: hex | shield | crown | star ; tier: bronze | silver | gold | green | red
 export const MEDALS = [
-  { id: "m1", name: "Primer entrenamiento", desc: "Ficha tu primer entreno.", shape: "hex", tier: "green", label: "1", n: 1 },
-  { id: "m10", name: "10 entrenamientos", desc: "10 entrenos fichados.", shape: "hex", tier: "bronze", label: "10", n: 10 },
-  { id: "m25", name: "25 entrenamientos", desc: "25 entrenos fichados.", shape: "hex", tier: "silver", label: "25", n: 25 },
-  { id: "m50", name: "50 entrenamientos", desc: "50 entrenos fichados.", shape: "hex", tier: "gold", label: "50", n: 50 },
+  { id: "m1", name: "Primer entrenamiento", desc: "Sube tu primer entreno.", shape: "hex", tier: "green", label: "1", n: 1 },
+  { id: "m10", name: "10 entrenamientos", desc: "10 entrenos subidos.", shape: "hex", tier: "bronze", label: "10", n: 10 },
+  { id: "m25", name: "25 entrenamientos", desc: "25 entrenos subidos.", shape: "hex", tier: "silver", label: "25", n: 25 },
+  { id: "m50", name: "50 entrenamientos", desc: "50 entrenos subidos.", shape: "hex", tier: "gold", label: "50", n: 50 },
   { id: "m100", name: "100 entrenamientos", desc: "100 entrenos. Leyenda del Team Brócoli.", shape: "hex", tier: "legend", label: "100", n: 100 },
   { id: "s5", name: "5 semanas seguidas", desc: "Cinco semanas consecutivas cumpliendo el mínimo.", shape: "shield", tier: "silver", glyph: "🔥", streak: 5 },
   { id: "s10", name: "10 semanas seguidas", desc: "Diez semanas consecutivas cumpliendo el mínimo.", shape: "shield", tier: "gold", glyph: "🔥", streak: 10 },
@@ -448,10 +450,10 @@ export function weeklySummary(mon = addDays(mondayOf(todayStr()), -7)) {
 export function summaryText(s) {
   const range = `${parseDay(s.mon).getUTCDate()}–${shortDay(s.to)}`;
   const lines = [`${SUMMARY_TAG} ${range}`];
-  lines.push(s.mvp.length ? `🏆 MVP: ${s.mvp.map((m) => m.name).join(" y ")} (${plural(s.mvp[0].n, "entreno", "entrenos")})` : "🏆 MVP: desierto. Nadie fichó 🛋️");
+  lines.push(s.mvp.length ? `🏆 MVP: ${s.mvp.map((m) => m.name).join(" y ")} (${plural(s.mvp[0].n, "entreno", "entrenos")})` : "🏆 MVP: desierto. Nadie fue 🛋️");
   if (s.counted) lines.push(s.faltas.length ? `❌ Faltas: ${s.faltas.map((f) => `${f.name} ${f.n}`).join(", ")}` : "❌ Faltas: ninguna 🎉");
   if (s.rajadas.length) lines.push(`🐔 Rajadas: ${s.rajadas.map((r) => `${r.name} (${r.days.join(", ")})`).join(", ")}`);
   if (s.counted && s.cumplen.length) lines.push(`✅ Cumplen: ${s.cumplen.join(", ")}`);
   lines.push(`Equipo: ${plural(s.team, "entreno", "entrenos")}. ¡Nueva semana, a por ella! 🥦`);
-  return lines.join("\n");
+  return lines.join("\n").slice(0, 500);
 }

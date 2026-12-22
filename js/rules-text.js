@@ -20,7 +20,7 @@ export function RULES_HTML() {
     </ul>
     <p>Las faltas justificadas no computarán para el ranking de ausencias.</p>
     <p class="muted small">En la app: el mínimo es de <b>${GOAL} entrenamientos por semana</b> (lunes a domingo). Cada entrenamiento que falte para llegar al mínimo es 1 falta. Cada día justificado baja el mínimo de esa semana en 1.</p>
-    <p class="muted small"><b>Juicio:</b> cada justificación se vota en el chat durante ${CONFIG.JUDGE_HOURS ?? 48} h. Decide la mayoría de los compañeros (o, al cerrar, quien tenga más votos; empate = se acepta). Mientras se vota, no cuenta como falta. Si sale rechazada, el acusado tiene <b>un último recurso</b>: escribe su alegato y se vota otra vez. Si lo pierde, falta firme.</p>
+    <p class="muted small"><b>Juicio:</b> cada justificación se vota en el chat durante ${CONFIG.JUDGE_HOURS ?? 48} h. Decide la mayoría de los compañeros (o, al cerrar, quien tenga más votos; empate = se acepta). Mientras se vota, no cuenta como falta. Si sale rechazada, el acusado tiene <b>un último recurso</b>, hasta 4 días después de pedirla: escribe su alegato y se vota otra vez. Si lo pierde, falta firme.</p>
 
     <h3>3. Entrenamientos individuales y grupales</h3>
     <p>Se permite acudir al gimnasio tanto en grupo como individualmente. No es obligatorio entrenar acompañado para que una asistencia sea válida.</p>
@@ -32,7 +32,7 @@ export function RULES_HTML() {
     </ul>
     <p>Las pruebas deberán corresponder al día del entrenamiento.</p>
     <p><b>IMPORTANTE:</b> decir que has ido al gimnasio no equivale a demostrar que has ido.</p>
-    <p class="muted small">En la app no se puede fichar sin foto. Se puede subir el mismo día o, como mucho, al día siguiente.</p>
+    <p class="muted small">En la app no se puede subir un entreno sin foto. Se sube el mismo día, con margen hasta las 2:00 de la madrugada.</p>
 
     <h3>4. Sistema de faltas y sanciones</h3>
     <p>El integrante que acumule el mayor número de faltas injustificadas durante el periodo establecido (${esc(niceDay(CONFIG.SEASON_START))} – ${esc(niceDay(CONFIG.SEASON_END))}) será declarado oficialmente: <b>FUCKING LOSER DEL PERIODO</b>.</p>
