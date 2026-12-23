@@ -11,7 +11,7 @@
 /*  - Muestra las notificaciones push y abre la pantalla que indican.  */
 /*  Si cambias la lista de archivos, sube el número de VERSION.        */
 /* ------------------------------------------------------------------ */
-const VERSION = "v19";
+const VERSION = "v20";
 const CACHE = `team-brocoli-${VERSION}`;
 
 // Rutas relativas a donde está este archivo: funcionan en https://usuario.github.io/repo/
@@ -82,7 +82,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;        // Supabase, CDN del QR, etc.: sin tocar
   if (!url.pathname.startsWith(new URL("./", self.location).pathname)) return; // solo esta app
-  if (req.headers.has("range") || url.pathname.includes("/video/")) return;   // el vídeo se reproduce en directo
+  if (req.headers.has("range") || url.pathname.includes("/video/") || url.pathname.endsWith(".apk")) return; // el vídeo y la app de Android no se guardan
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);

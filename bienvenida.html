@@ -89,7 +89,12 @@
     .wb-note { margin-top: 12px; padding: 12px 14px; border-radius: var(--radius-sm); border: 1px dashed var(--line); color: var(--muted); font-size: .88rem; }
     .wb-note b { color: var(--text); }
     .wb-warn { border-style: solid; border-color: rgba(245, 197, 66, .45); background: var(--gold-soft); color: var(--text); }
-    #installNow { margin-bottom: 14px; }
+    #installNow { margin: 10px 0 14px; }
+    .wb-apk { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 54px; margin-bottom: 14px; color: var(--green-ink); font-weight: 800; text-decoration: none; }
+    .wb-mini { margin: 8px 0 0; padding-left: 20px; }
+    .wb-mini li { margin-top: 6px; }
+    .wb-alt { margin-top: 14px; }
+    .wb-alt summary { padding: 12px 0; color: var(--green); font-weight: 700; cursor: pointer; }
 
     /* Reglamento */
     .wb-sheet { position: fixed; inset: 0; z-index: 50; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch; animation: sheetIn .25s var(--ease); }
@@ -151,19 +156,36 @@
     <header><h2 id="installTitle">📲 Instalar Team Brócoli</h2><button class="close" type="button" data-close aria-label="Cerrar">✕</button></header>
     <div class="inner">
       <span class="wb-detected" id="detected" hidden></span>
-      <button class="btn primary wide" type="button" id="installNow" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></svg> Instalar ahora</button>
       <div class="wb-tabs" role="tablist" aria-label="Elige tu móvil">
         <button type="button" role="tab" id="tab-android" aria-controls="pane-android" aria-selected="false">Android</button>
         <button type="button" role="tab" id="tab-ios" aria-controls="pane-ios" aria-selected="false">iPhone</button>
       </div>
 
       <div role="tabpanel" id="pane-android" aria-labelledby="tab-android" hidden>
+        <a class="btn primary wide wb-apk" id="getApk" href="team-brocoli.apk" download="team-brocoli.apk"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></svg> Descargar para Android</a>
+        <ol class="wb-steps">
+          <li><span class="n">1</span><div>Toca <b>Descargar para Android</b>.<small>Si Chrome dice que el archivo puede ser peligroso, elige “Descargar igualmente”. Lo dice de cualquier app que no venga de Google Play.</small></div></li>
+          <li><span class="n">2</span><div>Abre el archivo <b>team-brocoli.apk</b>.<small>Está en el aviso de la descarga o en la carpeta Descargas.</small></div></li>
+          <li><span class="n">3</span><div>Si te pide permiso, entra en <b>Ajustes</b>, activa <b>Permitir desde esta fuente</b> y vuelve atrás.<small>Solo la primera vez.</small></div></li>
+          <li><span class="n">4</span><div>Toca <b>Instalar</b> y luego <b>Abrir</b>.<small>Si Google Play Protect avisa de que no conoce la app, toca “Más detalles” y “Instalar de todas formas”.</small></div></li>
+          <li><span class="n">5</span><div>Elige tu brócoli, mete tu PIN y <b>acepta los avisos</b>.</div></li>
+        </ol>
+        <div class="wb-note wb-warn"><b>¿Tienes un Samsung y no te deja?</b> Es el <b>Bloqueador automático</b>, que viene activado en muchos.
+          <ol class="wb-mini">
+            <li>Ve a <b>Ajustes → Seguridad y privacidad → Bloqueador automático</b> y apágalo.</li>
+            <li>Vuelve a abrir el archivo e instala la app.</li>
+            <li><b>Enciéndelo otra vez</b>: la app seguirá funcionando y tu móvil, protegido.</li>
+          </ol></div>
+        <details class="wb-alt"><summary>¿No quieres descargar nada? Úsala desde Chrome</summary>
+          <p class="muted small">Funciona igual, pero los avisos salen con el nombre de la web.</p>
+          <button class="btn primary wide" type="button" id="installNow" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></svg> Instalar ahora</button>
         <ol class="wb-steps">
           <li><span class="n">1</span><div>Abre esta página en <b>Chrome</b>.<small>Si la abriste desde WhatsApp o Instagram, usa “Abrir en Chrome”.</small></div></li>
           <li><span class="n">2</span><div>Toca el menú de <b>tres puntos</b>, arriba a la derecha.<span class="kbd blk" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg> Menú</span></div></li>
           <li><span class="n">3</span><div>Elige <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b> y confirma.<small>Según la versión de Chrome sale uno u otro; los dos sirven.</small></div></li>
           <li><span class="n">4</span><div>Abre <b>Team Brócoli</b> desde el icono del brócoli en tu pantalla de inicio.</div></li>
         </ol>
+        </details>
       </div>
 
       <div role="tabpanel" id="pane-ios" aria-labelledby="tab-ios" hidden>
@@ -200,7 +222,7 @@
     <div class="box">
       <img src="mascot.webp" alt="" aria-hidden="true">
       <h2 id="enterAskT">¿La instalas primero?</h2>
-      <p class="muted">Si la instalas, la abres desde el icono del brócoli como una app más, sin buscar el enlace cada vez. Tarda 10 segundos.</p>
+      <p class="muted">Si la instalas, la abres desde el icono del brócoli como una app más, sin buscar el enlace cada vez. Tarda un minuto.</p>
       <button class="btn primary" type="button" id="askInstall"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></svg> Instalar primero</button>
       <a class="btn ghost" href="./" id="askEnter">Entrar igualmente</a>
     </div>
@@ -273,7 +295,7 @@
     if (isIOS || isAndroid) {
       $("#detected").hidden = false;
       $("#detected").textContent = "✔ Hemos detectado " + (isIOS ? "un iPhone / iPad" : "un Android");
-      $("#installSub").textContent = isIOS ? "Pasos para iPhone con Safari" : "Pasos para Android con Chrome";
+      $("#installSub").textContent = isIOS ? "Pasos para iPhone con Safari" : "Descarga la app para Android";
     }
     if (inApp) {
       $("#inAppWarn").hidden = false;
@@ -292,6 +314,12 @@
       try { await deferred.userChoice; } catch {}
       deferred = null; $("#installNow").hidden = true;
     };
+    // En la demo no hay archivo que descargar
+    $("#getApk").addEventListener("click", (e) => {
+      if (CONFIG.SUPABASE_URL) return;
+      e.preventDefault();
+      $("#getApk").textContent = "En la demo no se descarga";
+    });
     addEventListener("appinstalled", () => { $("#installNow").hidden = true; $("#installSub").textContent = "¡Instalada! Búscala en tu pantalla de inicio"; });
 
     // ---------- Ventanas: normas, instalar y vídeo (con #normas, #instalar y #video) ----------
@@ -353,7 +381,6 @@
     });
     $("#askInstall").onclick = () => {
       $("#enterAsk").hidden = true;
-      if (deferred) return $("#installNow").click(); // Android con Chrome: instalación directa
       openSheet("instalar");
     };
     $("#enterAsk").addEventListener("click", (e) => { if (e.target.id === "enterAsk") $("#enterAsk").hidden = true; });

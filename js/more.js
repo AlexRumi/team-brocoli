@@ -411,7 +411,7 @@ function pushCardHtml() {
   if (st === "not-configured") return card(`<p class="muted small">Las notificaciones aún no están configuradas en el servidor.</p>`);
   const { on, prefs } = pushSettings();
   return card(`    <div class="set-row"><div><b>Activar en este móvil</b><span class="muted xs">Te avisamos aunque la app esté cerrada</span></div>${sw("data-push-on", on)}</div>
-    <div class="push-kinds ${on ? "" : "off"}">${PUSH_KINDS.map((k) => `<div class="set-row"><div><b>${esc(k.t)}</b><span class="muted xs">${esc(k.d)}</span></div>${sw(`data-push-kind="${k.key}"`, prefs[k.key], on ? "" : "disabled")}</div>`).join("")}</div>
+    <div class="push-kinds ${on ? "" : "off"}">${PUSH_KINDS.filter((k) => !k.admin || state.players.find((p) => p.name === state.me)?.admin).map((k) => `<div class="set-row"><div><b>${esc(k.t)}</b><span class="muted xs">${esc(k.d)}</span></div>${sw(`data-push-kind="${k.key}"`, prefs[k.key], on ? "" : "disabled")}</div>`).join("")}</div>
     ${DEMO ? `<button class="btn ghost wide" data-push-test>Probar notificación</button>` : ""}`);
 }
 
@@ -462,6 +462,7 @@ function renderQr() {
 
 export async function copyLink() {
   const text = `Te esperamos en Team Brócoli. Entra aquí, busca tu nombre y elige un PIN de 4 cifras: ${welcomeUrl()}`;
+  if (globalThis.BrocoliApp) return BrocoliApp.share(text);   // app de Android
   if (navigator.share) {
     try { return await navigator.share({ text }); } catch (err) { if (err.name === "AbortError") return; } // cancelado
   }
@@ -487,6 +488,7 @@ export function downloadReminder() {
     "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:¿Has subido tu entreno de hoy a Team Brócoli?", "TRIGGER:PT0M", "END:VALARM",
     "END:VEVENT", "END:VCALENDAR",
   ].join("\r\n");
+  if (globalThis.BrocoliApp) return BrocoliApp.calendar(ics);  // app de Android: abre el calendario
   const a = document.createElement("a");
   a.href = "data:text/calendar;charset=utf-8," + encodeURIComponent(ics);
   a.download = "team-brocoli-recordatorio.ics";

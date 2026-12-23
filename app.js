@@ -491,6 +491,8 @@ async function init() {
   navigator.serviceWorker?.addEventListener("message", (e) => {
     if (e.data?.type === "open" && state.me) { closeSheet(); openDeepLink(e.data.url); }
   });
+  // Lo mismo en la app de Android, que llama a esta función
+  window.brocoliOpen = (url) => { if (state.me) { closeSheet(); openDeepLink(url); } };
   $("#demoBanner").hidden = !DEMO;
   try {
     if (DEMO && CONFIG.DEMO_SAMPLE_DATA) {

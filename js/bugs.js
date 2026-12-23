@@ -35,9 +35,9 @@ async function deviceInfo() {
     out.push(ios ? `${ios[1]} iOS ${ios[2].replace(/_/g, ".")}` : ua.slice(0, 140));
   }
   const cache = (await globalThis.caches?.keys().catch(() => []))?.filter((k) => k.startsWith("team-brocoli-")).at(-1);
-  out.push(matchMedia("(display-mode: standalone)").matches || navigator.standalone ? "app instalada" : "en el navegador",
+  out.push(globalThis.BrocoliApp ? `app de Android ${BrocoliApp.version()}` : matchMedia("(display-mode: standalone)").matches || navigator.standalone ? "app instalada" : "en el navegador",
     `pantalla ${innerWidth}×${innerHeight}`, `versión ${cache ? cache.replace("team-brocoli-", "") : "sin guardar"}`,
-    `avisos ${globalThis.Notification?.permission || "no disponibles"}`);
+    `avisos ${globalThis.BrocoliApp ? (BrocoliApp.notifGranted() ? "granted" : "denied") : globalThis.Notification?.permission || "no disponibles"}`);
   if (errors.length) out.push("errores: " + errors.map((e) => `${e.at} ${e.msg}`).join(" | "));
   return out.filter(Boolean).join(" · ").slice(0, 1500);
 }
