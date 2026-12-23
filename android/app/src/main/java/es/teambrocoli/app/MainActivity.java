@@ -11,7 +11,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.provider.Settings;
-import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -112,7 +111,6 @@ public class MainActivity extends ComponentActivity {
     web.addJavascriptInterface(new Bridge(), "BrocoliApp");
     web.setWebViewClient(new Client());
     web.setWebChromeClient(new Chrome());
-    web.setDownloadListener((url, ua, disp, mime, len) -> { if (url.startsWith("data:text/calendar")) openCalendar(url); });
   }
 
   @Override protected void onNewIntent(Intent intent) {
@@ -181,19 +179,17 @@ public class MainActivity extends ComponentActivity {
     @JavascriptInterface public boolean notifGranted() { return notifOn(); }
     @JavascriptInterface public void enablePush() { runOnUiThread(MainActivity.this::enableNotif); }
     @JavascriptInterface public void pushToken() { runOnUiThread(MainActivity.this::sendToken); }
+    @JavascriptInterface public void calendar(String ics) { runOnUiThread(() -> openCalendar(ics)); }
     @JavascriptInterface public void share(String text) {
       runOnUiThread(() -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)));
     }
   }
 
   /* ---------------- Calendario ---------------- */
-  private void openCalendar(String dataUrl) {
+  private void openCalendar(String ics) {
     try {
-      int comma = dataUrl.indexOf(',');
-      String head = dataUrl.substring(0, comma), rest = dataUrl.substring(comma + 1);
-      byte[] body = head.endsWith(";base64") ? Base64.decode(rest, Base64.DEFAULT) : Uri.decode(rest).getBytes(StandardCharsets.UTF_8);
       File f = shared("recordatorio.ics");
-      try (FileOutputStream o = new FileOutputStream(f)) { o.write(body); }
+      try (FileOutputStream o = new FileOutputStream(f)) { o.write(ics.getBytes(StandardCharsets.UTF_8)); }
       startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri(f), "text/calendar").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
     } catch (ActivityNotFoundException e) {
       Toast.makeText(this, "No hay ninguna app de calendario que lo abra", Toast.LENGTH_LONG).show();

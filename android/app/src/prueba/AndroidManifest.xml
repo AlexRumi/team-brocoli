@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solo en la versión de prueba del emulador: permite lanzar un aviso a mano -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <receiver android:name=".PruebaReceiver" android:exported="true" />
+  </application>
+</manifest>

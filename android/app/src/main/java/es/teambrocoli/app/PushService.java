@@ -27,24 +27,25 @@ public class PushService extends FirebaseMessagingService {
       nm.createNotificationChannel(new NotificationChannel(k[0], k[1], NotificationManager.IMPORTANCE_HIGH));
   }
 
-  @Override public void onMessageReceived(RemoteMessage msg) {
-    Map<String, String> d = msg.getData();
+  @Override public void onMessageReceived(RemoteMessage msg) { show(this, msg.getData()); }
+
+  static void show(Context c, Map<String, String> d) {
     String title = d.get("title"), body = d.get("body");
     if (title == null || title.isEmpty()) return;
     if (Build.VERSION.SDK_INT >= 33
-        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+        && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
     String kind = "chat";
     int n = 0;
     for (int i = 0; i < KINDS.length; i++) if (KINDS[i][0].equals(d.get("kind"))) { kind = KINDS[i][0]; n = i; }
-    createChannels(this);
-    Intent open = new Intent(this, MainActivity.class)
+    createChannels(c);
+    Intent open = new Intent(c, MainActivity.class)
         .putExtra(MainActivity.EXTRA_URL, d.get("url"))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-    PendingIntent tap = PendingIntent.getActivity(this, n, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    PendingIntent tap = PendingIntent.getActivity(c, n, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     // Un aviso del mismo tipo sustituye al anterior: no se acumulan
-    getSystemService(NotificationManager.class).notify(kind, 1, new NotificationCompat.Builder(this, kind)
+    c.getSystemService(NotificationManager.class).notify(kind, 1, new NotificationCompat.Builder(c, kind)
         .setSmallIcon(R.drawable.ic_stat)
-        .setColor(getColor(R.color.green))
+        .setColor(c.getColor(R.color.green))
         .setContentTitle(title)
         .setContentText(body)
         .setStyle(new NotificationCompat.BigTextStyle().bigText(body))

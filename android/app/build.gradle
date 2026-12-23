@@ -11,13 +11,17 @@ android {
     versionName "1.0"
   }
   buildFeatures { buildConfig true }
-  buildTypes { release { minifyEnabled true; shrinkResources true
-    proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro" } }
+  buildTypes {
+    release { minifyEnabled true; shrinkResources true
+    proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro" }
+    prueba { initWith release; signingConfig signingConfigs.debug; matchingFallbacks = ["release"] }   // solo para el emulador
+  }
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 
 dependencies {
   implementation "androidx.activity:activity:1.9.3"
   implementation "androidx.core:core:1.15.0"
+  implementation "androidx.fragment:fragment:1.8.5"   // Firebase trae una muy antigua
   implementation "com.google.firebase:firebase-messaging:24.1.0"
 }
