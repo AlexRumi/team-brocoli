@@ -1,11 +1,11 @@
-// Reglamento Oficial v1.1 — v1.0 íntegro salvo la cena (cambio acordado: el Fucking Loser paga la mitad, sin tope)
+// Reglamento Oficial v1.0 (la del estreno, 30/12/2026) — texto aprobado por Alex el 23/12/2026 (juicios, apuestas, empates y abandonos)
 import { CONFIG } from "../config.js";
 import { GOAL } from "./state.js";
 import { esc, niceDay } from "./util.js";
 
 export function RULES_HTML() {
   return `
-    <div class="doc-head"><b>REGLAMENTO OFICIAL</b><span>Sistema de control de asistencia al gimnasio · Versión 1.1</span></div>
+    <div class="doc-head"><b>REGLAMENTO OFICIAL</b><span>Sistema de control de asistencia al gimnasio · Versión 1.0</span></div>
 
     <h3>1. Objetivo</h3>
     <p>Esta aplicación tiene como finalidad registrar y controlar la asistencia al gimnasio de todos los integrantes del grupo. El objetivo es fomentar la constancia, la motivación y el compromiso, todo ello acompañado de una sana competición entre amigos.</p>
@@ -19,8 +19,7 @@ export function RULES_HTML() {
       <li><b>JUSTIFICADA:</b> existe un motivo válido para no asistir.</li>
     </ul>
     <p>Las faltas justificadas no computarán para el ranking de ausencias.</p>
-    <p class="muted small">En la app: el mínimo es de <b>${GOAL} entrenamientos por semana</b> (lunes a domingo). Cada entrenamiento que falte para llegar al mínimo es 1 falta. Cada día justificado baja el mínimo de esa semana en 1.</p>
-    <p class="muted small"><b>Juicio:</b> cada justificación se vota en el chat durante ${CONFIG.JUDGE_HOURS ?? 48} h. Decide la mayoría de los compañeros (o, al cerrar, quien tenga más votos; empate = se acepta). Mientras se vota, no cuenta como falta. Si sale rechazada, el acusado tiene <b>un último recurso</b>, hasta 4 días después de pedirla: escribe su alegato y se vota otra vez. Si lo pierde, falta firme.</p>
+    <p class="muted small">En la app: el mínimo es de <b>${GOAL} entrenamientos por semana</b> (lunes a domingo). Cada entrenamiento que falte para llegar al mínimo es 1 falta. Cada día justificado baja el mínimo de esa semana en 1. Quien entre con la temporada empezada cuenta desde el día en que se une.</p>
 
     <h3>3. Entrenamientos individuales y grupales</h3>
     <p>Se permite acudir al gimnasio tanto en grupo como individualmente. No es obligatorio entrenar acompañado para que una asistencia sea válida.</p>
@@ -34,7 +33,17 @@ export function RULES_HTML() {
     <p><b>IMPORTANTE:</b> decir que has ido al gimnasio no equivale a demostrar que has ido.</p>
     <p class="muted small">En la app no se puede subir un entreno sin foto. Se sube el mismo día, con margen hasta las 2:00 de la madrugada.</p>
 
-    <h3>4. Sistema de faltas y sanciones</h3>
+    <h3>4. Juicios</h3>
+    <p>Las justificaciones y las denuncias se resolverán por votación en el chat, durante ${CONFIG.JUDGE_HOURS ?? 48} horas. El voto es definitivo y nadie podrá votar en su propio juicio.</p>
+    <ul>
+      <li><b>JUSTIFICACIÓN:</b> decide la mayoría de los compañeros. Si al cerrar no la hay, gana la opción con más votos; en caso de empate, se acepta. Mientras se vota, no cuenta como falta.</li>
+      <li><b>DENUNCIA:</b> cualquier entrenamiento podrá denunciarse durante las primeras 24 horas. No votan ni el acusado ni quien denuncia; en caso de empate, es inocente.</li>
+      <li><b>CULPABLE:</b> el entrenamiento no cuenta.</li>
+      <li><b>INOCENTE:</b> quien denunció le paga 100 puntos de apuestas.</li>
+      <li><b>ÚLTIMO RECURSO:</b> quien pierda podrá recurrir una sola vez, hasta 4 días después de haber pedido la justificación o de haberse presentado la denuncia. Escribe su alegato y se vota de nuevo. El segundo resultado es firme.</li>
+    </ul>
+
+    <h3>5. Sistema de faltas y sanciones</h3>
     <p>El integrante que acumule el mayor número de faltas injustificadas durante el periodo establecido (${esc(niceDay(CONFIG.SEASON_START))} – ${esc(niceDay(CONFIG.SEASON_END))}) será declarado oficialmente: <b>FUCKING LOSER DEL PERIODO</b>.</p>
     <p>Como consecuencia, deberá pagar <b>la mitad de la cena</b> del grupo. Condiciones de la cena:</p>
     <ul>
@@ -42,20 +51,22 @@ export function RULES_HTML() {
       <li>No hay presupuesto máximo.</li>
       <li>La cena deberá organizarse de común acuerdo.</li>
       <li>Si existe empate, cada uno de los implicados pagará la mitad de la cena. Si empatan más de dos, pagarán entre ellos la cena entera a partes iguales.</li>
+      <li>Si empatan todos o nadie tiene faltas, la cena se pagará entre todos a partes iguales.</li>
+      <li>Quien abandone el grupo a mitad de temporada seguirá contando para la cena con las faltas que tenga ese día.</li>
     </ul>
 
-    <h3>5. Categorías y reconocimientos</h3>
+    <h3>6. Categorías y reconocimientos</h3>
     <ul>
       <li><b>👑 REY DEL GYM:</b> integrante con mayor número de asistencias válidas.</li>
       <li><b>💀 FUCKING LOSER:</b> integrante con mayor número de faltas injustificadas.</li>
       <li><b>🔥 EL MÁS CONSTANTE:</b> integrante con la mejor racha de entrenamientos.</li>
-      <li><b>👻 EL FANTASMA:</b> integrante con más cancelaciones de última hora.</li>
-      <li><b>🚀 EL COMEBACK:</b> integrante que más haya mejorado su asistencia respecto al periodo anterior.</li>
+      <li><b>👻 EL FANTASMA:</b> integrante con más excusas rechazadas y planes cancelados el mismo día.</li>
+      <li><b>🚀 EL COMEBACK:</b> integrante que más mejore de un mes al siguiente.</li>
       <li><b>📣 EL MOTIVADOR:</b> integrante que más contribuya a animar al resto del grupo.</li>
     </ul>
     <p class="muted small">En la app: la racha son semanas seguidas cumpliendo el mínimo. El Fantasma suma las excusas que no colaron en el juicio y las veces que alguien se baja de "Hoy voy" el mismo día (hay 10 minutos para deshacer un error). Olvidarse de la app no cuenta. El Comeback compara el último mes cerrado con el anterior. El Motivador suma ánimos 💪 dados en fotos ajenas y mensajes en el chat.</p>
 
-    <h3>6. Clasificaciones</h3>
+    <h3>7. Clasificaciones</h3>
     <p>Las clasificaciones se actualizarán conforme se registren las asistencias y ausencias. Cada integrante podrá consultar:</p>
     <ul>
       <li>Su número de entrenamientos.</li>
@@ -66,22 +77,25 @@ export function RULES_HTML() {
     </ul>
     <p>Los resultados deberán ser transparentes y consultables por todos los integrantes.</p>
 
-    <h3>7. Normas generales</h3>
+    <h3>8. Apuestas</h3>
+    <p>Se juegan con puntos ficticios. No alteran las faltas, la clasificación ni la cena.</p>
+
+    <h3>9. Normas generales</h3>
     <ol>
       <li>Todos los integrantes tienen las mismas obligaciones.</li>
       <li>No se permite registrar entrenamientos falsos.</li>
       <li>Las asistencias deberán estar justificadas mediante pruebas.</li>
       <li>No se podrán modificar registros ajenos sin autorización.</li>
       <li>Las excusas no justificadas no eliminan una falta.</li>
-      <li>Las decisiones dudosas se resolverán entre los integrantes.</li>
+      <li>Las decisiones dudosas se resolverán por votación en el chat.</li>
       <li>El objetivo es competir, divertirse y conseguir que todos entrenen más.</li>
     </ol>
 
-    <h3>8. Acceso a la aplicación</h3>
+    <h3>10. Acceso a la aplicación</h3>
     <p>Todos los integrantes podrán acceder a la aplicación mediante un código QR que dirigirá directamente a su página web. La aplicación estará disponible para añadirla a la pantalla de inicio del móvil.</p>
     <p>Cada integrante será responsable de registrar correctamente su actividad.</p>
 
-    <h3>9. Disposición final</h3>
+    <h3>11. Disposición final</h3>
     <p>El presente reglamento entra en vigor desde su publicación. Toda persona que forme parte del grupo acepta participar bajo estas normas.</p>
 
     <p class="motto">LA CONSTANCIA SE DEMUESTRA.<br>LAS EXCUSAS SE REGISTRAN.</p>
