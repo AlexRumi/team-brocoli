@@ -129,7 +129,7 @@ export function celebrate(big) {
 // Ventana de logro desbloqueado
 export function medalPopup(m, text) {
   const el = $("#medalPop");
-  el.innerHTML = `<div class="mp-card">${medalSvg(m, 96)}<div class="mp-kicker">¡Nuevo logro!</div><div class="mp-name">${esc(m.name)}</div><div class="mp-desc">${esc(text || m.desc)}</div><button class="btn primary wide" data-close-pop>¡Vamos! 💪</button></div>`;
+  el.innerHTML = `<div class="mp-card">${medalSvg(m, 96)}<div class="mp-kicker">¡Nuevo logro!</div><div class="mp-name">${esc(m.name)}</div><div class="mp-desc">${esc(text || m.desc)}</div><button class="btn primary wide" data-close-pop>¡Vamos!</button></div>`;
   el.hidden = false;
   vibrate([40, 40, 80]);
 }

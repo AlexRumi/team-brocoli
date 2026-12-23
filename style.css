@@ -995,3 +995,14 @@ i.j { background: var(--gold); opacity: .8; }
 .inv-row { display: flex; gap: 8px; margin: 10px 0 4px; } .inv-row input { flex: 1; min-width: 0; padding: 0 14px; min-height: 46px; font: inherit; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .inv-wait { display: grid; gap: 6px; margin: 4px 0 14px; } .inv-wait div { display: flex; align-items: center; gap: 10px; } .inv-wait b { flex: 1; } .inv-wait .link { margin: 0; min-height: 36px; } #setInvite .error:empty { display: none; }
 .bt-pl.mine { opacity: .75; } .bt-h .muted { display: inline-flex; align-items: center; gap: 5px; } .bt-h .muted .ic { width: 14px; height: 14px; }
+
+/* Reportar un fallo */
+.vh-btns .icon-btn { position: relative; }
+.bug-n { min-width: 20px; padding: 0 6px; border-radius: 99px; background: var(--red); color: #fff; font-size: .78rem; font-weight: 700; line-height: 20px; text-align: center; }
+.bug { border-top: 1px solid var(--line); padding: 12px 0; } .bug.done { opacity: .6; } .bug p { margin: 6px 0; overflow-wrap: anywhere; white-space: pre-line; }
+.bug-h { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; } .bug-st { margin-left: auto; font-size: .78rem; font-weight: 700; color: var(--gold); } .bug-st.ok { color: var(--green); }
+.bug-img { padding: 0; border: 0; background: none; } .bug-img img { height: 110px; max-width: 100%; border-radius: 10px; display: block; }
+.bug-btns { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; } .bug-btns .link { margin: 0 0 0 auto; min-height: 36px; padding: 0 4px; } .bug-none { margin-top: 12px; }
+.bug-shot { display: flex; align-items: center; gap: 12px; margin: 10px 0; } .bug-shot img { height: 72px; border-radius: 8px; }
+/* Iconos dentro de los botones de "¿Quién va?" */
+.go-btn .ic { width: 19px; height: 19px; flex: none; } .go-btn .gb-e { display: inline-flex; } .go-btn .gb-on { display: inline-flex; align-items: center; gap: 6px; }

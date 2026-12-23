@@ -67,8 +67,8 @@ function nudgeBtn(name) {
   const idle = idleDays(name);
   if (idle !== null && idle < NUDGE_MIN_DAYS) return "";
   const why = idle === null ? "Aún no ha entrenado nunca" : `Lleva ${idle} días sin ir`;
-  if (nudgedToday(state.me, name)) return `<div class="nudge-box done"><button class="btn ghost sm" disabled>🛋️ Toque dado hoy</button><span class="muted xs">${why}. Mañana puedes volver a dárselo.</span></div>`;
-  return `<div class="nudge-box"><button class="btn nudge sm" data-nudge="${esc(name)}">🛋️ Dar un toque</button><span class="muted xs">${why}. Saldrá en el chat.</span></div>`;
+  if (nudgedToday(state.me, name)) return `<div class="nudge-box done"><button class="btn ghost sm" disabled>${icon("sofa")} Toque dado hoy</button><span class="muted xs">${why}. Mañana puedes volver a dárselo.</span></div>`;
+  return `<div class="nudge-box"><button class="btn nudge sm" data-nudge="${esc(name)}">${icon("sofa")} Dar un toque</button><span class="muted xs">${why}. Saldrá en el chat.</span></div>`;
 }
 
 export function renderProfile() {

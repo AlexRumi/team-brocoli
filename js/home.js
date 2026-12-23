@@ -331,7 +331,7 @@ function nudgesReceived(today) {
   const txt = me?.didToday ? "Ya has entrenado hoy: toque devuelto con creces 😎"
     : idle === null ? "Todavía no has entrenado ni una vez. El sofá te echa de menos… y ellos no."
     : `Llevas ${idle} ${idle === 1 ? "día" : "días"} sin pisar el gym. Ellos lo han notado.`;
-  const btn = me?.didToday || going ? "" : `<button class="btn primary sm" data-plan-open="${today}">🙋 Me apunto hoy</button>`;
+  const btn = me?.didToday || going ? "" : `<button class="btn primary sm" data-plan-open="${today}">${icon("hand")} Me apunto hoy</button>`;
   return `<div class="card nudge-in"><div class="ni-ic">🛋️</div><div class="ni-tx">
     <b>${esc(joinNames(from))} ${from.length === 1 ? "te ha" : "te han"} dado un toque</b>
     <span class="muted small">${esc(txt)}</span>${btn}</div></div>`;
@@ -361,11 +361,11 @@ function plansCard(today) {
     const top = Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
     const count = `<div class="pt-n">Nadie apuntado.<br>¿Abres tú?</div>`;
     let btn;
-    if (meDone) btn = `<button class="go-btn fichado" disabled>✅ Hecho</button>`;
-    else if (mine) btn = `<button class="go-btn on" data-plan-open="${day}" aria-pressed="true"><span>✅ Voy${mine.at_time ? ` · ${esc(mine.at_time)}` : ""}</span><small>Cambiar hora o bajarte</small></button>`;
-    else if (top) btn = `<button class="go-btn join" data-plan-set="${day}" data-time="${top[0]}"><span class="gb-e">🤝</span><span class="gb-t">Me uno<small>a las ${top[0]}</small></span></button>
+    if (meDone) btn = `<button class="go-btn fichado" disabled>${icon("check")} Hecho</button>`;
+    else if (mine) btn = `<button class="go-btn on" data-plan-open="${day}" aria-pressed="true"><span class="gb-on">${icon("check")} Voy${mine.at_time ? ` · ${esc(mine.at_time)}` : ""}</span><small>Cambiar o bajarte</small></button>`;
+    else if (top) btn = `<button class="go-btn join" data-plan-set="${day}" data-time="${top[0]}"><span class="gb-e">${icon("handshake")}</span><span class="gb-t">Me uno<small>a las ${top[0]}</small></span></button>
       <button class="link-btn pt-other" data-plan-open="${day}">Otra hora</button>`;
-    else btn = `<button class="go-btn" data-plan-open="${day}" aria-pressed="false"><span class="gb-e">🙋</span>Me apunto</button>`;
+    else btn = `<button class="go-btn" data-plan-open="${day}" aria-pressed="false"><span class="gb-e">${icon("hand")}</span>Me apunto</button>`;
     return `<div class="pt ${mine || meDone ? "in" : ""}" data-pt="${day}">
       <div class="pt-h"><span class="pt-day">${label}</span><span class="pt-date">${esc(shortDay(day))}</span></div>
       ${rows ? "" : `<div class="pt-count">${count}</div>`}
@@ -398,8 +398,8 @@ export function openPlanSheet(day) {
     <h3 class="ps-h">🕐 Elige hora</h3>
     ${chips ? `<div class="hour-grid">${chips}</div>` : `<p class="muted small">Ya es tarde para elegir hora, pero puedes apuntarte sin hora.</p>`}
     <div class="ps-other"><input type="time" id="planTime" step="900" value="${esc(mine?.at_time || "")}" aria-label="Otra hora"><button class="btn ghost sm" data-plan-custom="${day}">Esta hora</button></div>
-    <button class="btn ${mine ? "ghost" : "primary"} wide" data-plan-set="${day}" data-time="">${mine && !mine.at_time ? "✅ " : ""}Voy, sin hora fija</button>
-    ${mine ? `<button class="btn danger wide" style="margin-top:8px" data-plan-leave="${day}">👻 Me bajo del plan</button>
+    <button class="btn ${mine ? "ghost" : "primary"} wide" data-plan-set="${day}" data-time="">${mine && !mine.at_time ? icon("check") + " " : ""}Voy, sin hora fija</button>
+    ${mine ? `<button class="btn danger wide" style="margin-top:8px" data-plan-leave="${day}">${icon("ghost")} Me bajo del plan</button>
       <p class="muted xs center" style="margin-top:6px">${isToday ? "Si te bajas hoy después de 10 minutos, cuenta como rajada." : "Bajarse de mañana no cuenta como rajada."}</p>` : ""}
     <button class="btn ghost wide" style="margin-top:8px" data-close-sheet>Cancelar</button>`, "tall");
 }

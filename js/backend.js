@@ -244,6 +244,24 @@ export async function makeSupabaseBackend() {
       catch (err) { throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v15-invitar.sql en Supabase") : err; }
     },
     removePlayer: (name, tok, who) => rpc("remove_player", { p_name: name, p_pin: tok, p_who: who }),
+    // Fallos reportados (migración v18)
+    async reportBug(name, tok, { place, body, info, blob }) {
+      const path = blob ? await upload(`${slug(name)}/bug-${randName()}.jpg`, blob) : null;
+      try { await rpc("report_bug", { p_name: name, p_pin: tok, p_place: place, p_body: body, p_info: info, p_photo_path: path }); }
+      catch (err) { if (path) await removeQuiet([path]); throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v18-fallos.sql en Supabase") : err; }
+    },
+    async bugs(name, tok) {
+      try { return (await rpc("bug_list", { p_name: name, p_pin: tok })).map((b) => ({ ...b, url: pub(b.photo_path) })); }
+      catch (err) { if (missingFn(err.message)) return null; throw err; }
+    },
+    async setBugDone(name, tok, id, on) {
+      const path = await rpc("set_bug_done", { p_name: name, p_pin: tok, p_id: id, p_done: on });
+      if (path) await removeQuiet([path]);
+    },
+    async deleteBug(name, tok, id) {
+      const path = await rpc("delete_bug", { p_name: name, p_pin: tok, p_id: id });
+      if (path) await removeQuiet([path]);
+    },
     whoami: (tok) => rpc("session_player", { p_token: tok }),
     async rename(name, tok, to) {
       try { return await rpc("rename_player", { p_name: name, p_pin: tok, p_new: to }); }
@@ -505,6 +523,23 @@ export function makeDemoBackend() {
       if (db.bt) for (const k of ["grants", "bets", "porra"]) db.bt[k] = db.bt[k].filter((x) => x.player !== who);
       save(db);
     },
+    async reportBug(name, tok, { place, body, info, blob }) {
+      const db = await auth(name, tok);
+      if ((db.bugs || []).filter((b) => b.player === name && Date.now() - Date.parse(b.created_at) < 86400000).length >= 10) throw new Error("Ya has mandado 10 en un día. Dale un respiro al informático 😅");
+      db.bugs = [...(db.bugs || []), { id: uid(), player: name, place, body, info, url: blob ? await blobToDataURL(blob) : null, created_at: new Date().toISOString(), done_at: null }];
+      save(db);
+    },
+    async bugs(name, tok) {
+      const db = await auth(name, tok), adm = name === namesOf(db)[0];
+      return (db.bugs || []).filter((b) => adm || b.player === name).map((b) => (adm ? b : { ...b, info: "" }))
+        .sort((a, b) => !!a.done_at - !!b.done_at || b.created_at.localeCompare(a.created_at));
+    },
+    async setBugDone(name, tok, id, on) {
+      const db = await auth(name, tok);
+      db.bugs = (db.bugs || []).map((b) => (b.id === id ? { ...b, done_at: on ? new Date().toISOString() : null, url: on ? null : b.url } : b));
+      save(db);
+    },
+    async deleteBug(name, tok, id) { const db = await auth(name, tok); db.bugs = (db.bugs || []).filter((b) => b.id !== id); save(db); },
     async whoami(tok) { return load().sessions[await sha256(tok)] || null; },
     async rename(name, tok, to) {
       const db = await auth(name, tok);

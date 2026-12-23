@@ -15,6 +15,14 @@ export async function ensureSeed(force = false) {
     return [[B, 200, 3], [B, 190, 5], [C, 95, 7], [D, 20, 8], [D, 15, 2]]
       .map(([player, min, i], n) => ({ id: "s" + n, player, url: `demo/f${i}.jpg`, created_at: new Date(Date.now() - min * 60000).toISOString() }));
   };
+  const sampleBugs = (db) => {
+    const [, B, C] = db.names || CONFIG.PLAYERS, at = (h) => new Date(Date.now() - h * 3600000).toISOString();
+    const info = "SM-A546B Android 16 · Google Chrome 143 · app instalada · pantalla 360×780 · versión v17 · avisos granted";
+    db.bugs = [
+      { id: "b1", player: B, place: "Subir entreno", body: "Le doy a subir y no pasa nada. Solo me ha pasado una vez, en el gym, que hay cero cobertura.", info: info + " · errores: 19:42 Failed to fetch", url: null, created_at: at(3), done_at: null },
+      { id: "b2", player: C, place: "Ranking", body: "Salgo el último. Tiene que ser un fallo.", info, url: null, created_at: at(26), done_at: at(20) },
+    ];
+  };
   // Dos juicios: uno para votar y otro en el que Alex es culpable y puede recurrir
   const sampleTrials = (db) => {
     const [A, B, C, D, E] = CONFIG.PLAYERS;
@@ -53,6 +61,7 @@ export async function ensureSeed(force = false) {
     if (!force && old) {
       const db = JSON.parse(old);
       if (!db.stories) db.stories = sampleStories(); // demos guardadas de versiones anteriores
+      if (!db.bugs) sampleBugs(db);
       if (!db.trials) sampleTrials(db);
       if (!db.storyReacts) sampleReacts(db);
       freshen(db);
@@ -115,6 +124,7 @@ export async function ensureSeed(force = false) {
   const db = { pins, sessions: {}, avatars: {}, stories: sampleStories(), checkins, plans, nudges, excuses, kudos, messages, reactions, challenges };
   sampleTrials(db);
   sampleReacts(db);
+  sampleBugs(db);
   freshen(db);
   try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {}
 }

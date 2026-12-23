@@ -1,6 +1,7 @@
 /* ------------------------------------------------------------------ */
 /*  VISOR: foto de un fichaje o del chat a pantalla completa            */
 /* ------------------------------------------------------------------ */
+import { icon } from "./icons.js";
 import { state, app } from "./state.js";
 import { $, esc, joinNames, niceDay, toast } from "./util.js";
 import { avatar } from "./ui.js";
@@ -43,7 +44,7 @@ function showLb() {
   const kb = $("#lbKudos");
   kb.hidden = c.player === state.me;
   const mine = givers.includes(state.me);
-  kb.textContent = mine ? "💪 Ánimo dado" : "💪 Dar ánimo";
+  kb.innerHTML = `${icon("clap")} ${mine ? "Ánimo dado" : "Dar ánimo"}`;
   kb.disabled = mine; // un ánimo es para siempre
   kb.className = "btn " + (mine ? "ghost" : "primary");
   let rep = $("#lbReport");

@@ -28,6 +28,7 @@ export const state = {
   plans: [],
   nudges: [],
   bets: null,           // apuestas (null hasta cargarlas o si falta la migración v10)
+  bugs: undefined,      // fallos reportados (undefined sin cargar, null si falta la migración v18)
   stories: [],          // [{id, player, url, created_at}] de las últimas 24 h, sin contar las de fichar
   excuses: [],
   reactions: [],

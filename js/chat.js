@@ -24,14 +24,14 @@ export function juicioCard(e) {
     actions = `<div class="j-voted ${myVote}">🗳️ Has votado: ${myVote === "yes" ? "✅ Aceptar" : "❌ Rechazar"}</div>`;
   } else if (!mine && !v.cur.closed && v.status === "pending") {
     actions = `<div class="j-actions">
-      <button class="btn ghost yes" data-jvote="${esc(e.id)}" data-accept="1">✅ Aceptar</button>
-      <button class="btn ghost no" data-jvote="${esc(e.id)}" data-accept="0">❌ Rechazar</button></div>
+      <button class="btn ghost yes" data-jvote="${esc(e.id)}" data-accept="1">${icon("check")} Aceptar</button>
+      <button class="btn ghost no" data-jvote="${esc(e.id)}" data-accept="0">${icon("x")} Rechazar</button></div>
       <div class="muted small j-hint">El voto es definitivo: piénsalo bien.</div>`;
   } else if (mine && canAppealExcuse(e, v)) {
     actions = state.appealOpen === e.id
       ? `<form class="j-form" data-jappeal-form="${esc(e.id)}"><textarea maxlength="500" placeholder="Tu alegato final para convencer al jurado…"></textarea>
           <div class="j-actions"><button type="button" class="btn ghost" data-jappeal-cancel>Cancelar</button><button class="btn primary">Presentar recurso</button></div></form>`
-      : `<div class="j-actions"><button class="btn primary" data-jappeal="${esc(e.id)}">🗣️ Último recurso</button></div>`;
+      : `<div class="j-actions"><button class="btn primary" data-jappeal="${esc(e.id)}">${icon("megaphone")} Último recurso</button></div>`;
   } else if (mine && v.round === 1 && v.status === "pending" && !v.cur.yes.length && !v.cur.no.length) {
     actions = `<div class="j-actions"><button class="btn ghost" data-jdel="${esc(e.id)}">Retirar justificación</button></div>`;
   }

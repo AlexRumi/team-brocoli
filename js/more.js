@@ -11,6 +11,7 @@ import { avatar, avatarLook, avatarPreview, AV_COLORS, EMOJI_SETS, medalSvg, bar
 import { vhead } from "./ranking.js";
 import { medalsFor, yearSummary, monthlyCounts, challengeProgress, CHALLENGE_KINDS, wrappedData, heatLevel } from "./stats.js";
 import { RULES_HTML } from "./rules-text.js";
+import { bugsCard, loadBugs, openBugs } from "./bugs.js";
 import { PUSH_KINDS, pushStatus, pushSettings } from "./push.js";
 
 const playerChips = (cur, attr, extra = []) => `<div class="chips scroll-x">${[...extra, ...state.players.map((p) => ({ key: p.name, label: p.name, av: true }))]
@@ -28,7 +29,7 @@ const TILES = () => [
     : { locked: true, ic: "lock", t: "Wrapped", d: `Se abre el 1 de diciembre de ${WRAPPED_FROM.slice(0, 4)}`, cls: "locked" },
 ];
 export function renderMore() {
-  $("#view-more").innerHTML = `${vhead("Más", icon("more", "green"), false, `<div class="vh-btns"><button class="icon-btn" data-go="rules" aria-label="Normas">${icon("book")}</button><button class="icon-btn" data-go="settings" aria-label="Configuración">${icon("gear")}</button></div>`)}
+  $("#view-more").innerHTML = `${vhead("Más", icon("more", "green"), false, `<div class="vh-btns"><button class="icon-btn" data-go="rules" aria-label="Normas">${icon("book")}</button><button class="icon-btn" data-go="settings" aria-label="Configuración${openBugs() ? `, ${openBugs()} fallos por arreglar` : ""}">${icon("gear")}${openBugs() ? `<span class="badge">${openBugs()}</span>` : ""}</button></div>`)}
     <div class="tiles">${TILES().map((t) => `<button class="tile ${t.cls}" ${t.locked ? "disabled" : t.wrapped ? "data-wrapped" : `data-go="${t.view}"`}><span class="tile-ic">${icon(t.ic)}</span><b>${t.t}</b><small>${t.d}</small></button>`).join("")}</div>`;
 }
 
@@ -385,6 +386,7 @@ export function renderSettings() {
       <label class="field">Hora <input type="time" id="remTime" value="${esc(CONFIG.REMINDER_TIME || "21:30")}"></label>
       <button class="btn primary wide" id="remBtn">Añadir al calendario</button>`)}
     ${state.players.find((p) => p.name === state.me)?.admin ? inviteCard() : ""}
+    ${bugsCard()}
     <div class="card"><h2>Sesión</h2>
       <p class="muted small">Tu PIN no se guarda en el móvil: solo una llave de sesión que caduca a los 180 días sin uso.</p>
       <button class="btn ghost wide" id="logoutBtn">${icon("logout")} Cerrar sesión</button>
@@ -393,6 +395,7 @@ export function renderSettings() {
     <p class="muted xs center">Team Brócoli · v2.0${DEMO ? " · modo demo" : ""}</p>`;
   qrDone = false;
   renderQr();
+  loadBugs();
 }
 
 const sw = (attr, on, extra = "") => `<label class="switch"><input type="checkbox" ${attr} ${on ? "checked" : ""} ${extra}><span></span></label>`;
