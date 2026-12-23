@@ -164,7 +164,7 @@ export async function onChatClick(e) {
     const id = isNaN(Number(r.dataset.react)) ? r.dataset.react : Number(r.dataset.react);
     const on = !state.reactions.some((x) => x.message_id === id && x.player === state.me && x.emoji === r.dataset.emoji);
     state.reactOpen = null;
-    try { await state.backend.reactMessage(state.me, state.token, id, r.dataset.emoji, on); await refreshChat(true); }
+    try { await state.backend.reactMessage(state.me, state.token, id, r.dataset.emoji, on); await refreshChat(true, { msgs: false }); }
     catch (err) { app.fail(err); }
     return;
   }
@@ -184,7 +184,7 @@ export async function onChatClick(e) {
 async function pinMsg(id, on) {
   try {
     await state.backend.pinMessage(state.me, state.token, id, on);
-    await refreshChat(true);
+    await refreshChat(true, { reacts: false });
     toast(on ? "Mensaje fijado 📌" : "Mensaje desfijado");
   } catch (err) { app.fail(err); }
 }
@@ -201,7 +201,7 @@ export async function sendChat(e) {
     input.value = input.value.startsWith(typed) ? input.value.slice(typed.length).trimStart() : input.value;
     state.replyTo = null;
     clearChatPhoto();
-    await refreshChat(true);
+    await refreshChat(true, { reacts: false });
     scrollChatBottom();
   } catch (err) {
     app.fail(err);
@@ -229,9 +229,10 @@ export function clearChatPhoto() {
 
 // Cada parte lleva su turno: si llega tarde una respuesta antigua, no pisa a la nueva
 const turn = { chat: 0, game: 0 };
-export async function refreshChat(force = false, { chat = true, game = false } = {}) {
+export async function refreshChat(force = false, { msgs = true, reacts = true, game = false } = {}) {
+  const chat = msgs || reacts;
   const t = { chat: chat && ++turn.chat, game: game && ++turn.game };
-  const [c, g] = await Promise.all([chat ? state.backend.loadMessages() : null, game ? state.backend.loadGame() : null]);
+  const [c, g] = await Promise.all([chat ? state.backend.loadMessages({ msgs, reacts }) : null, game ? state.backend.loadGame() : null]);
   if (!state.me) return;
   // Alguien se ha cambiado el nombre: hay que recargar también los jugadores
   const known = new Set(state.players.map((p) => p.name));

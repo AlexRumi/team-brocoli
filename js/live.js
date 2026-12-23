@@ -6,8 +6,9 @@
 import { state } from "./state.js";
 import { refreshChat } from "./chat.js";
 
-const CHAT_TABLES = ["messages", "message_reactions"];
-const pending = new Set(); // "chat" | "game" (fichajes y juicios)
+const PART = { messages: "msgs", message_reactions: "reacts" }; // el resto es "game" (entrenos y juicios)
+const PARTS = ["msgs", "reacts", "game"];
+const pending = new Set();
 let stop = null, live = false, poll = null, timer = null, busy = false, tick = 0;
 
 function queue(...parts) {
@@ -18,12 +19,12 @@ function queue(...parts) {
 async function flush() {
   timer = null;
   if (!state.me || document.hidden) return pending.clear(); // al volver a la app se recarga todo
-  const parts = { chat: pending.has("chat"), game: pending.has("game") };
+  const parts = Object.fromEntries(PARTS.map((p) => [p, pending.has(p)]));
   pending.clear();
   busy = true;
   let ok = true;
   try { await refreshChat(true, parts); }
-  catch { ok = false; for (const p of ["chat", "game"]) if (parts[p]) pending.add(p); }
+  catch { ok = false; for (const p of PARTS) if (parts[p]) pending.add(p); }
   busy = false;
   if (pending.size && !timer && stop) timer = setTimeout(flush, ok ? 250 : 5000);
 }
@@ -31,9 +32,9 @@ async function flush() {
 function connect() {
   if (stop || !state.me || document.hidden) return;
   stop = state.backend.subscribe(
-    (table) => queue(CHAT_TABLES.includes(table) ? "chat" : "game"),
+    (table) => queue(PART[table] || "game"),
     (on) => {
-      if (on && !live) queue("chat", "game"); // lo que haya pasado mientras no había conexión
+      if (on && !live) queue(...PARTS); // lo que haya pasado mientras no había conexión
       live = on;
     },
   );

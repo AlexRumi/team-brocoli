@@ -39,27 +39,60 @@ export async function makeSupabaseBackend() {
     }
     return all;
   };
-  const loadMessages = async () => {
+  /* Chat con poco consumo: los 300 últimos mensajes se bajan una vez al abrir y se guardan en memoria.
+     Después solo se piden los nuevos, qué está fijado y, si han cambiado, las reacciones. */
+  const CHAT_MAX = 300;
+  let chatMem = null, reactSeq = 0; // {msgs, pins, extra, counts, reactions}
+  const loadMessages = async ({ msgs = true, reacts = true, full = false } = {}) => {
     const cols = v2 ? "id,player,body,photo_path,created_at,reply_to,pinned_at,pinned_by" : "id,player,body,photo_path,created_at";
-    const [msgs, counts] = await Promise.all([
-      sb.from("messages").select(cols).order("id", { ascending: false }).limit(300).then(check),
-      sb.from("message_counts").select("player,n").then(check),
-    ]);
-    const ids = msgs.map((m) => m.id);
-    const reactions = ids.length ? check(await sb.from("message_reactions").select("message_id,player,emoji").in("message_id", ids)) : [];
-    let pinned = msgs.filter((m) => m.pinned_at);
-    if (v2 && !pinned.length) {
-      // el fijado puede ser más antiguo que los 300 últimos
-      pinned = check(await sb.from("messages").select(cols).not("pinned_at", "is", null).order("pinned_at", { ascending: false }).limit(1));
-    }
     const withUrl = (m) => ({ ...m, url: pub(m.photo_path) });
-    const top = pinned.sort((a, b) => (b.pinned_at || "").localeCompare(a.pinned_at || ""))[0];
-    return {
-      messages: msgs.reverse().map(withUrl),
-      pinnedMessage: top ? withUrl(top) : null,
-      messageCounts: Object.fromEntries(counts.map((c) => [c.player, c.n])),
-      reactions,
-    };
+    const total = (c) => c.reduce((a, x) => a + x.n, 0);
+    const old = full ? null : chatMem;
+    if (!old) msgs = reacts = true;
+    if (msgs) {
+      // Se repiten los 3 últimos por si dos personas escribieron a la vez y uno se guardó con retraso
+      const from = old?.msgs.length ? old.msgs[Math.max(0, old.msgs.length - 3)].id : null;
+      let q = sb.from("messages").select(cols).order("id", { ascending: false }).limit(CHAT_MAX);
+      if (from !== null) q = q.gte("id", from);
+      const [rows, counts, pins] = await Promise.all([
+        q.then(check),
+        sb.from("message_counts").select("player,n").then(check),
+        v2 ? sb.from("messages").select("id,pinned_at,pinned_by").not("pinned_at", "is", null).order("pinned_at", { ascending: false }).limit(50).then(check) : [],
+      ]);
+      // Si hay menos mensajes que antes, se ha borrado algo: se vuelve a bajar todo
+      if (old && total(counts) < total(old.counts)) return loadMessages({ full: true });
+      const base = !full && chatMem && rows.length < CHAT_MAX ? chatMem.msgs : [];
+      const byId = new Map(base.map((m) => [m.id, m]));
+      rows.forEach((m) => byId.set(m.id, withUrl(m)));
+      const pinOf = new Map(pins.map((x) => [x.id, x]));
+      const list = [...byId.values()].sort((a, b) => a.id - b.id).slice(-CHAT_MAX)
+        .map((m) => ({ ...m, pinned_at: pinOf.get(m.id)?.pinned_at || null, pinned_by: pinOf.get(m.id)?.pinned_by || null }));
+      // El fijado puede ser más antiguo que los 300 últimos: se baja aparte, una sola vez
+      let extra = chatMem?.extra || null;
+      const top = pins[0];
+      if (top && !list.some((m) => m.id === top.id) && (full || extra?.id !== top.id)) {
+        const r = check(await sb.from("messages").select(cols).eq("id", top.id));
+        extra = r[0] ? withUrl(r[0]) : null;
+      }
+      chatMem = { msgs: list, pins, extra, counts, reactions: chatMem?.reactions || [] };
+    }
+    const mem = chatMem || old; // si se cierra sesión a medias, se termina con lo que había
+    if (reacts) {
+      const t = ++reactSeq, first = mem.msgs[0]?.id;
+      const reactions = first === undefined ? [] : await (async () => {
+        const all = [];
+        for (let k = 0; ; k += 1000) {
+          const rows = check(await sb.from("message_reactions").select("message_id,player,emoji").gte("message_id", first)
+            .order("message_id").order("player").order("emoji").range(k, k + 999));
+          all.push(...rows);
+          if (rows.length < 1000) return all;
+        }
+      })();
+      if (t === reactSeq) mem.reactions = reactions; // una respuesta atrasada no pisa a la nueva
+    }
+    const { msgs: messages, pins, extra, counts, reactions } = mem;
+    const pin = pins[0] && (messages.find((m) => m.id === pins[0].id) || (extra?.id === pins[0].id ? { ...extra, ...pins[0] } : null));
+    return { messages, pinnedMessage: pin || null, messageCounts: Object.fromEntries(counts.map((c) => [c.player, c.n])), reactions };
   };
   const loadCheckins = async () => (await selectAll("checkins", "*", "created_at")).map((r) => ({ ...r, url: pub(r.photo_path) }));
   const loadExcuses = async () => {
@@ -92,8 +125,9 @@ export async function makeSupabaseBackend() {
     } catch (err) { if (missingFn(err.message)) return []; throw err; }
   };
   let liveN = 0;
+  // Cada móvil guarda las fotos ya vistas para no volver a bajarlas: las del chat (no caducan), un año; el resto, un día
   const upload = async (path, blob) => {
-    check(await bucket.upload(path, blob, { contentType: "image/jpeg", upsert: false }));
+    check(await bucket.upload(path, blob, { contentType: "image/jpeg", upsert: false, cacheControl: path.startsWith("chat/") ? "31536000" : "86400" }));
     return path;
   };
   const removeQuiet = async (paths) => { try { if (paths.length) await bucket.remove(paths); } catch {} };
@@ -117,6 +151,7 @@ export async function makeSupabaseBackend() {
       return { status, token: pin, legacy: true };
     },
     async logout(name, token, all = false) {
+      chatMem = null;
       if (!v2) return;
       try { await rpc("logout_session", { p_name: name, p_token: token, p_all: all }); } catch {}
     },

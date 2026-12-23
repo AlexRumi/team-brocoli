@@ -229,6 +229,7 @@ async function refresh() {
     const known = (n) => n === "__team" || players.some((p) => p.name === n);
     for (const k of ["profileName", "medalsFor", "statsFor", "heatFor"]) if (state[k] && !known(state[k])) state[k] = null;
     if (state.bets) loadBets(true);
+    if (before) Object.assign(data, await state.backend.loadMessages({ full: true })); // los mensajes guardados llevan el nombre viejo
   }
   Object.assign(state, data);
   $("#netBanner").hidden = true;
