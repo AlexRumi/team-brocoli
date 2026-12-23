@@ -1,0 +1,17 @@
+<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<body style="background:#222;color:#fff;font:15px sans-serif;margin:12px;height:95vh;position:relative"><pre id="o" style="white-space:pre-wrap"></pre>
+<label style="position:absolute;left:0;right:0;top:68%;padding:14px;background:#060;text-align:center">FOTO <input type="file" accept="image/*" id="f"></label>
+<button id="in" style="position:absolute;left:0;right:0;width:100%;top:80%;height:70px">ENTRAR</button>
+<script type="module">
+const o=document.getElementById('o'), p=(t)=>o.textContent+=t+"\n";
+const A=window.BrocoliApp; p("puente "+!!A); p("version "+A?.version()); p("permiso "+A?.notifGranted());
+p("agente "+navigator.userAgent.slice(-40)); p("PushManager "+("PushManager" in window)+" · Notification "+("Notification" in window));
+p("sw "+("serviceWorker" in navigator)+" · hueco "+innerWidth+"x"+innerHeight);
+window.brocoliPushAnswer=(g,t,e)=>p("respuesta permiso="+g+" token="+(t?t.length+" letras, válido="+/^[A-Za-z0-9_:-]{20,}$/.test(t):t)+" error="+e);
+A?.pushToken();
+document.getElementById('f').onchange=(e)=>p("foto "+e.target.files[0]?.name);
+document.getElementById('in').onclick=async()=>{ try{
+ const {KEYS}=await import('/js/state.js'); await (await import('/js/demo-seed.js')).ensureSeed();
+ const b=(await import('/js/backend.js')).makeDemoBackend(); const r=await b.login('Alex','1234'); p(JSON.stringify(r));
+ localStorage.setItem(KEYS.session,JSON.stringify({me:'Alex',token:r.token})); location.href='/'; }catch(e){p("ERR "+e.message)} };
+</script>
