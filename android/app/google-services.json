@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "924555643582",
+    "project_id": "team-brocoli",
+    "storage_bucket": "team-brocoli.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:924555643582:android:b94561511dbd1f8fd0ecef",
+        "android_client_info": {
+          "package_name": "es.teambrocoli.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCGJS8Iwep74pQLVyC4afFOEiHnqFsE1aE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
