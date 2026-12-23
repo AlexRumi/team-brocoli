@@ -347,7 +347,7 @@ export function renderRules() {
 let qrDone = false;
 export function appUrl() { return location.origin + location.pathname.replace(/index\.html$/, ""); }
 // El QR y "Copiar enlace" llevan a la página de bienvenida (normas, instalación y acceso a la app)
-export function welcomeUrl() { return (DEMO ? "https://alexrumi.github.io/team-brocoli/" : appUrl()) + "bienvenida.html"; }
+export function welcomeUrl() { return (DEMO ? "https://teambrocoli.es/" : appUrl()) + "bienvenida.html"; }
 
 /* ---------------- Cambiar de nombre ---------------- */
 export function openRename() {
