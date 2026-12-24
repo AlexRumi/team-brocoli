@@ -381,8 +381,8 @@ const fold = (id, ic, title, body, attrs = "") => `<details class="card fold" id
 export function renderSettings() {
   const v2 = state.backend.v2;
   $("#view-settings").innerHTML = `${vhead("Configuración", icon("gear"), true)}
-    <div class="card set-profile">${avatar(state.me, 64)}<div><b>${esc(state.me)}</b><span class="muted small">Tu avatar: un emoji o una foto</span>
-      <div class="row-btns"><button class="btn primary sm" data-edit-avatar>Cambiar avatar</button><button class="btn ghost sm" data-rename>Cambiar nombre</button></div></div></div>
+    <div class="card set-profile">${avatar(state.me, 64)}<div><b>${esc(state.me)}</b><span class="muted small">Tu avatar: un emoji o una foto</span></div>
+      <div class="row-btns"><button class="btn primary sm" data-edit-avatar>Cambiar avatar</button><button class="btn primary sm" data-rename>Cambiar nombre</button></div></div>
     ${v2 ? "" : '<p class="nudge">Falta ejecutar <b>migracion-v2.sql</b> en Supabase: hasta entonces la foto de perfil, los retos, responder y fijar mensajes no están disponibles, y la app te pedirá el PIN cada vez que la abras.</p>'}
     ${pushCardHtml()}
     ${fold("setRem", "clock", "Recordatorio diario", `<p class="muted small">Añade un aviso diario al calendario de tu móvil para no olvidarte de subir el entreno los días que vas. No hace falta tener la app abierta.</p>
