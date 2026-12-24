@@ -16,7 +16,7 @@ export const CONFIG = {
   PHOTO_BUCKET: "brocoli-fotos",
 
   // Los brócolis. Deben coincidir con los nombres del archivo setup.sql
-  PLAYERS: ["Alex", "Fran", "Rúben", "John", "Greg"],
+  PLAYERS: ["Alex", "Fran", "Rubén", "John", "Greg"],
 
   // Periodo de competición: fechas en formato AAAA-MM-DD
   SEASON_START: "2027-01-04",

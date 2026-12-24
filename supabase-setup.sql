@@ -44,7 +44,7 @@ create policy "todos ven fichajes" on brocoli.checkins
 
 -- Los brócolis (cambia los nombres aquí si hace falta)
 insert into brocoli.players (name) values
-  ('Alex'), ('Fran'), ('Rúben'), ('John'), ('Greg')
+  ('Alex'), ('Fran'), ('Rubén'), ('John'), ('Greg')
 on conflict (name) do nothing;
 
 -- ---------- Funciones ----------

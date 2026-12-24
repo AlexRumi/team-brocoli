@@ -112,14 +112,7 @@
     .wb-sheet .inner { max-width: 520px; margin: 0 auto; padding: 16px 16px calc(28px + var(--safe-b)); }
     .wb-sheet .rules p, .wb-sheet .rules li { line-height: 1.5; }
 
-    .wb-modal { position: fixed; inset: 0; z-index: 60; display: grid; align-items: end; justify-items: center; background: rgba(0, 0, 0, .6); padding: 12px; }
-    .wb-modal .box { width: 100%; max-width: 480px; background: linear-gradient(180deg, var(--surface-2), var(--surface)); border: 1px solid var(--line);
-      border-radius: 22px; padding: 22px 18px calc(18px + var(--safe-b)); text-align: center; animation: sheetIn .25s var(--ease); }
-    .wb-modal img { width: 96px; height: auto; }
-    .wb-modal h2 { font-size: 1.7rem; text-transform: uppercase; margin: 6px 0 4px; }
-    .wb-modal .btn { width: 100%; margin-top: 10px; min-height: 52px; font-weight: 800; text-decoration: none; color: inherit; }
-    .wb-modal .btn.primary { color: var(--green-ink); }
-    .wb-videolink { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 16px; min-height: 44px; color: var(--green); font-weight: 700; text-align: center; }
+    .wb-planb { display: block; margin-top: 8px; padding: 14px 8px; text-align: center; color: var(--muted); font-size: .92rem; }
     .wb-sheet .inner > .card:last-child { margin-bottom: 0; }
   </style>
 </head>
@@ -141,20 +134,18 @@
         <span><b>Leer las normas</b><span class="d">El reglamento oficial completo</span></span>
         <span class="go" aria-hidden="true">›</span>
       </button>
-      <button class="wb-act" type="button" id="openInstall">
+      <button class="wb-act" type="button" id="openVideo">
+        <span class="ico" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></svg></span>
+        <span><b>Ver el vídeo</b><span class="d">Qué es esto, en minuto y medio</span></span>
+        <span class="go" aria-hidden="true">›</span>
+      </button>
+      <button class="wb-act main" type="button" id="openInstall">
         <span class="ico" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></svg></span>
         <span><b>Instalar Team Brócoli</b><span class="d" id="installSub">Tenla en el móvil como una app más</span></span>
         <span class="go" aria-hidden="true">›</span>
       </button>
-      <a class="wb-act main" href="./" id="enterApp">
-        <span class="ico" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 17 5-5-5-5" /><path d="M15 12H3" /><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /></svg></span>
-        <span><b>Entrar en la app</b><span class="d">Elige tu brócoli y mete tu PIN</span></span>
-        <span class="go" aria-hidden="true">›</span>
-      </a>
     </nav>
     <!--DEMO-NOTE-->
-    <!-- Solo aparece cuando el vídeo existe (ver VIDEO en el script) -->
-    <button class="wb-videolink" type="button" id="openVideo" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></svg> Ver el vídeo de bienvenida</button>
   </main>
 
   <!-- Instalación -->
@@ -206,6 +197,7 @@
 
       <p class="wb-note wb-warn" id="inAppWarn" hidden></p>
       <p class="wb-note">Se abre a pantalla completa, sin barra del navegador, como una app normal. <b>Necesita internet</b> para subir entrenos, ver el ranking y el chat: los datos están en el servidor, no en el móvil.</p>
+      <a class="wb-planb" href="./">¿No consigues instalarla? Entra desde el navegador</a>
     </div>
   </div>
 
@@ -222,23 +214,12 @@
     <button class="close" type="button" data-close>Saltar</button>
   </div>
 
-  <!-- Aviso la primera vez que alguien entra sin tener la app instalada -->
-  <div class="wb-modal" id="enterAsk" role="dialog" aria-modal="true" aria-labelledby="enterAskT" hidden>
-    <div class="box">
-      <img src="mascot.webp" alt="" aria-hidden="true">
-      <h2 id="enterAskT">¿La instalas primero?</h2>
-      <p class="muted">Si la instalas, la abres desde el icono del brócoli como una app más, sin buscar el enlace cada vez. Tarda un minuto.</p>
-      <button class="btn primary" type="button" id="askInstall"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></svg> Instalar primero</button>
-      <a class="btn ghost" href="./" id="askEnter">Entrar igualmente</a>
-    </div>
-  </div>
-
   <!-- Reglamento: se carga del mismo archivo que usa la app (js/rules-text.js), así no hay dos versiones -->
   <div class="wb-sheet" id="rulesSheet" role="dialog" aria-modal="true" aria-labelledby="rulesTitle" hidden>
     <header><h2 id="rulesTitle">📜 Normas</h2><button class="close" type="button" data-close aria-label="Cerrar las normas">✕</button></header>
     <div class="inner">
       <div class="acc-body rules" id="rulesBody"><p class="muted">Cargando el reglamento…</p></div>
-      <a class="btn primary wide" href="./" style="margin-top:18px">Entrar en la app</a>
+      <button class="btn primary wide" type="button" style="margin-top:18px" id="rulesNext">Instalar Team Brócoli</button>
       <p class="muted small center">Dentro de la app, en <b>Más → Normas</b>, tienes además un resumen con buscador.</p>
     </div>
   </div>
@@ -359,7 +340,7 @@
     $("#openRules").onclick = () => openSheet("normas");
     $("#openInstall").onclick = () => openSheet("instalar");
     $("#openVideo").onclick = () => { openSheet("video"); playVideo(); };
-    addEventListener("keydown", (e) => { if (e.key === "Escape") { $("#enterAsk").hidden = true; closeSheet(); } });
+    addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
     function syncHash() {
       const name = location.hash.slice(1);
       if (SHEETS[name] && (name !== "video" || !videoMissing)) openSheet(name, false); else closeSheet(true);
@@ -378,20 +359,7 @@
       }
     }
 
-    // ---------- Aviso al entrar sin instalar (solo en móvil y solo la primera vez) ----------
-    const ASK_KEY = "brocoli-entrar-aviso";
-    $("#enterApp").addEventListener("click", (e) => {
-      if (!(isIOS || isAndroid) || store.get(ASK_KEY)) return; // entra directo
-      e.preventDefault();
-      store.set(ASK_KEY, "1");
-      $("#enterAsk").hidden = false;
-      $("#askInstall").focus();
-    });
-    $("#askInstall").onclick = () => {
-      $("#enterAsk").hidden = true;
-      openSheet("instalar");
-    };
-    $("#enterAsk").addEventListener("click", (e) => { if (e.target.id === "enterAsk") $("#enterAsk").hidden = true; });
+    $("#rulesNext").onclick = () => openSheet("instalar"); // al final de las normas
 
     // ---------- Vídeo: a pantalla completa la primera vez y, después, desde el enlace ----------
     const SEEN_KEY = "brocoli-video-visto";
