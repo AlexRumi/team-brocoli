@@ -929,6 +929,8 @@ i.j { background: var(--gold); opacity: .8; }
 .bt-when { margin: -6px 0 12px; font-size: .84rem; color: var(--muted); } .bt-when.open { color: var(--green); }
 .bt-h { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; } .bt-h .muted { margin-left: auto; }
 .odds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.odds:not(.three, .duel, .one) { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.18fr); gap: 6px; } .odds:not(.three, .duel, .one) .odd { padding-inline: 1px; min-height: 54px; } .odds:not(.three, .duel, .one) span { white-space: nowrap; }
+@media (max-width: 355px) { .odds:not(.three, .duel, .one) span { font-size: .7rem; } }
 .odds.three { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 8px; } .odds.duel { grid-template-columns: 1fr 1fr; margin-bottom: 8px; } .odds.one { grid-template-columns: 1fr; }
 .odd { display: grid; justify-items: center; align-content: space-between; gap: 3px; min-height: 60px; padding: 8px 4px; border-radius: var(--radius-sm); background: var(--surface-3); border: 1px solid transparent; }
 .odd span { font-size: .76rem; line-height: 1.2; color: var(--muted); text-align: center; } .odd b { font-family: var(--display); font-size: 1.2rem; font-weight: 700; }
