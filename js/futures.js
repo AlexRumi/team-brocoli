@@ -4,7 +4,7 @@
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
 import { state, app, DEMO } from "./state.js";
-import { $, BC, esc, plural, joinNames, shortDay, addDays, monthName, dayOfTs, toast } from "./util.js";
+import { $, BC, esc, plural, joinNames, shortDay, addDays, monthName, dayOfTs, toast, errText } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, openSheet, closeSheet } from "./ui.js";
 import { monthRanking } from "./stats.js";
@@ -49,7 +49,7 @@ export function futureTab() {
     ${open.map(periodCard).join("") || `<p class="muted center empty">${f.periods.length ? "Ahora no hay ninguna abierta. Las del mes que viene abren el día 1." : `Abren el ${esc(shortDay(CONFIG.SEASON_START))}, con la temporada.`}</p>`}
     ${rest.length ? `<details class="card fold" id="ftRest" ${$("#ftRest")?.open ? "open" : ""}><summary><h2>Las de los demás (${rest.length})</h2>${icon("chevron")}</summary>${rest.map(ticket).join("")}</details>` : ""}
     ${past.length ? `<h3 class="sec-h">Ya pagadas</h3>${past.map(ticket).join("")}` : ""}
-    <p class="muted xs">Las cuotas cambian cada lunes, pero tú conservas la que cogiste. El Cash Out cierra la apuesta antes de tiempo, hasta una semana antes del final. Si empatan, ganan todos los empatados. No cuentan para los títulos ni para el poder del mes.</p>
+    <p class="muted xs">Las cuotas cambian cada noche, pero tú conservas la que cogiste. El Cash Out cierra la apuesta antes de tiempo, hasta una semana antes del final. Si empatan, ganan todos los empatados. No cuentan para los títulos ni para el poder del mes.</p>
     ${DEMO ? '<button class="btn ghost wide" data-ft-sim>Simular el final del mes (solo demo)</button>' : ""}`;
 }
 function periodCard(p) {
@@ -104,7 +104,7 @@ function openCash(b) {
     <div class="slip-legs"><div><span>${esc(label(b))}<small class="muted ft-when">${nameOf(b.period)} · ${esc(progress(b))}</small></span><b>${od(b.odds)}</b></div></div>
     <div class="ft-two"><div class="${d >= 0 ? "up" : "down"}"><small>${d >= 0 ? "Si cierras, cobras" : "Si cierras, recuperas"}</small><b>${pts(b.cash)}</b><span>${d >= 0 ? `pusiste ${pts(b.stake)}: ganas ${pts(d)}` : `pusiste ${pts(b.stake)}: pierdes ${pts(-d)}`}</span></div>
       <div><small>Si esperas y aciertas</small><b>${pts(Math.round(b.stake * b.odds))}</b><span>si fallas, nada</span></div></div>
-    <p class="muted xs">El precio cambia cada lunes, según cómo vaya cada uno. Una vez cerrada, no hay vuelta atrás.</p>
+    <p class="muted xs">El precio cambia cada noche, según cómo vaya cada uno. Una vez cerrada, no hay vuelta atrás.</p>
     <div class="row"><button type="button" class="btn ghost" data-close-sheet>Seguir en juego</button><button type="button" class="btn primary" data-ft-cashok="${esc(b.id)}">${d >= 0 ? "Cobrar" : "Recuperar"} ${pts(b.cash)}</button></div>
     <p class="error" id="futError"></p>`);
 }
@@ -117,7 +117,7 @@ export function onFutureClick(t, reload) {
     try { await fn(); if (close) closeSheet(); await reload(); toast(msg, "good"); }
     catch (err) {
       if (err.auth || !close) { app.fail(err); btn.disabled = false; return; }
-      if ($("#futError")) $("#futError").textContent = err.message;
+      if ($("#futError")) $("#futError").textContent = errText(err);
       btn.disabled = false;
       reload().catch(() => {});
     }

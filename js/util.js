@@ -11,7 +11,11 @@ export function keepDrafts(root, render) {
     const sel = el.id ? "#" + CSS.escape(el.id) : form ? `[data-jappeal-form="${CSS.escape(form.dataset.jappealForm)}"] textarea` : null;
     return { sel, value: el.value, dirty: el.value !== el.defaultValue, focus: el === document.activeElement, start: el.selectionStart, end: el.selectionEnd };
   }).filter((d) => d.sel && (d.dirty || d.focus));
+  // Los desplegables que estén abiertos (normas, perfil, premios…) siguen abiertos
+  const folds = () => $$("details", root).map((el, i) => [el.id || `${i} ${$("summary", el)?.textContent.replace(/\d+/g, "")}`, el]);
+  const wasOpen = new Map(folds().map(([k, el]) => [k, el.open]));
   render();
+  for (const [k, el] of folds()) if (wasOpen.has(k)) el.open = wasOpen.get(k);
   for (const d of drafts) {
     const el = $(d.sel, root);
     if (!el) continue;
@@ -44,6 +48,8 @@ export const monthShort = (ym) => parseDay(ym + "-01").toLocaleDateString("es-ES
 export const addMonths = (ym, n) => { const [y, m] = ym.split("-").map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
 export const maxDay = (a, b) => (a > b ? a : b);
 export const minDay = (a, b) => (a < b ? a : b);
+// Semana de lunes a domingo: "4–10 ene" · "28 dic–3 ene"
+export const weekRange = (mon) => { const to = addDays(mon, 6); return `${mon.slice(0, 7) === to.slice(0, 7) ? parseDay(mon).getUTCDate() : shortDay(mon)}–${shortDay(to)}`; };
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export const dowIndex = (s) => (parseDay(s).getUTCDay() + 6) % 7; // 0 = lunes
 
@@ -61,6 +67,12 @@ export const slug = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").to
 export const uid = () => crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
 export const joinNames = (arr) => arr.length <= 1 ? arr.join("") : arr.slice(0, -1).join(", ") + " y " + arr[arr.length - 1];
 export const randName = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+// Los errores de conexión llegan en inglés
+export const isOffline = (err) => /Failed to fetch|NetworkError|Load failed|network connection was lost/i.test(err?.message || "");
+export const errText = (err) => (isOffline(err) ? "Sin conexión. No se ha perdido nada: prueba otra vez en un momento." : err?.message || String(err));
+// Mensaje nuevo para mí. El resumen y las apuestas pagadas van a nombre de un jugador, pero son para todos
+export const isNews = (m, me) => m.player !== me || /^(📋 Resumen|🎰 Apuestas)/u.test(m.body || "");
 
 let toastTimer;
 export function toast(msg, kind = "") {

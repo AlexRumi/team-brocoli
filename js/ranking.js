@@ -6,7 +6,7 @@ import { state, GOAL } from "./state.js";
 import { esc, plural, joinNames, niceDay, shortDay, addMonths, monthShort, todayStr } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, medalSvg, barChart } from "./ui.js";
-import { verdict, excuseLabel, trialVerdict, rankingFor, RANK_FILTERS, medalsFor, monthlyCounts } from "./stats.js";
+import { awayOn, verdict, excuseLabel, trialVerdict, rankingFor, RANK_FILTERS, medalsFor, monthlyCounts } from "./stats.js";
 import { moteOf, betTitles } from "./bets.js";
 import { idleDays, NUDGE_MIN_DAYS, nudgedToday } from "./home.js";
 
@@ -23,10 +23,11 @@ export function renderRanking() {
   const pct = (r) => (r.pct === null ? "–" : r.pct + "%");
   const podium = rows.slice(0, 3);
   const order = [podium[1], podium[0], podium[2]].filter(Boolean);
-  const podiumHtml = `<div class="podium">${order.map((r) => `
-    <button class="pod p${r.pos}" data-profile="${esc(r.name)}">
-      ${r.pos === 1 ? '<span class="crown">👑</span>' : ""}
-      <span class="pod-av">${avatar(r.name, r.pos === 1 ? 76 : 60)}<i class="pod-n">${r.pos}</i></span>
+  const flat = podium.every((r) => !r.n); // aún no ha ido nadie: sin oro ni corona
+  const podiumHtml = `<div class="podium ${flat ? "flat" : ""}">${order.map((r) => `
+    <button class="pod p${podium.indexOf(r) + 1} ${r.pos === 1 && r.n ? "first" : ""}" data-profile="${esc(r.name)}">
+      ${r.pos === 1 && r.n ? '<span class="crown">👑</span>' : ""}
+      <span class="pod-av">${avatar(r.name, r === podium[0] && !flat ? 76 : 60)}<i class="pod-n">${r.pos}</i></span>
       <span class="pod-name">${esc(r.name)}</span>
       <span class="pod-block"><b>${r.n}</b><span>${r.n === 1 ? "entreno" : "entrenos"}</span><span class="pod-x">${pct(r)}${r.weekMode ? "" : ` · ${r.faltas} ${r.faltas === 1 ? "falta" : "faltas"}`}</span>${deltaHtml(r.delta)}</span>
     </button>`).join("")}</div>`;
@@ -44,7 +45,7 @@ export function renderRanking() {
     <div class="seg filters" role="tablist">${RANK_FILTERS.map((f) => `<button role="tab" class="${state.rankFilter === f.key ? "active" : ""}" data-rank="${f.key}">${f.label}</button>`).join("")}</div>
     ${podiumHtml}
     <ol class="ranking">${list}</ol>
-    <p class="muted xs rank-note">${esc(note)} ${official ? `Ordenado por asistencias; si empatan, menos faltas. Cada semana cerrada por debajo de ${GOAL} suma faltas.` : "La clasificación oficial es la de Temporada."}</p>
+    <p class="muted xs rank-note">${esc(note)} ${official ? `Ordenado por asistencias; si empatan, menos faltas; si siguen igual, comparten puesto. Cada semana cerrada por debajo de ${GOAL} suma faltas.` : "La clasificación oficial es la de Temporada."}</p>
     <div class="card awards"><div class="card-h"><h2>${icon("star", "gold")} Premios especiales</h2></div>
       <div class="award-grid">${awards.map((a) => `
         <div class="award ${a.key}"><div class="a-emoji">${a.emoji}</div><div class="a-name">${esc(a.name)}</div>
@@ -66,6 +67,9 @@ export function rankDelta(name) {
 function nudgeBtn(name) {
   const idle = idleDays(name);
   if (idle !== null && idle < NUDGE_MIN_DAYS) return "";
+  const away = awayOn(name, todayStr());
+  if (away) return `<div class="nudge-box done"><span class="muted xs">${away.kind === "lesion" ? "Lesión" : "Vacaciones"} hasta el ${esc(shortDay(away.day_end))}: no se le puede dar un toque.</span></div>`;
+  if (state.stats.byName[name].justified.has(todayStr())) return '<div class="nudge-box done"><span class="muted xs">Hoy tiene el día justificado: no se le puede dar un toque.</span></div>';
   const why = idle === null ? "Aún no ha entrenado nunca" : `Lleva ${idle} días sin ir`;
   if (nudgedToday(state.me, name)) return `<div class="nudge-box done"><button class="btn ghost sm" disabled>${icon("sofa")} Toque dado hoy</button><span class="muted xs">${why}. Mañana puedes volver a dárselo.</span></div>`;
   return `<div class="nudge-box"><button class="btn nudge sm" data-nudge="${esc(name)}">${icon("sofa")} Dar un toque</button><span class="muted xs">${why}. Saldrá en el chat.</span></div>`;

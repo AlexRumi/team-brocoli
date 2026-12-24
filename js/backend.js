@@ -296,6 +296,10 @@ export async function makeSupabaseBackend() {
       catch (err) { throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v15-invitar.sql en Supabase") : err; }
     },
     removePlayer: (name, tok, who) => rpc("remove_player", { p_name: name, p_pin: tok, p_who: who }),
+    async resetPin(name, tok, who) {
+      try { await rpc("reset_pin", { p_name: name, p_pin: tok, p_who: who }); }
+      catch (err) { throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v26-segunda-revision.sql en Supabase") : err; }
+    },
     // Fallos reportados (migración v18)
     async reportBug(name, tok, { place, body, info, blob, kind = "fallo" }) {
       const path = blob ? await upload(`${slug(name)}/bug-${randName()}.jpg`, blob) : null;
@@ -505,6 +509,7 @@ export function makeDemoBackend() {
       const last = db.checkins.filter((c) => c.player === to).map((c) => c.day).sort().pop();
       const idle = last ? Math.round((new Date(today) - new Date(last)) / 86400000) : null;
       if (idle !== null && idle < 3) throw new Error(`${to} fue hace poco: solo se puede dar un toque a quien lleva 3 días sin ir`);
+      if (db.excuses.some((e) => e.player === to && e.day <= today && (e.day_end || e.day) >= today && verdict({ votes: [], ...e }).status !== "rejected")) throw new Error(`${to} tiene el día justificado: hoy no se le puede dar un toque`);
       db.nudges = db.nudges || [];
       if (db.nudges.some((n) => n.from_player === name && n.to_player === to && n.day === today)) throw new Error(`Ya le has dado un toque hoy a ${to}`);
       db.nudges.push({ from_player: name, to_player: to, day: today, created_at: new Date().toISOString() });
@@ -593,6 +598,12 @@ export function makeDemoBackend() {
       if (db.pins[who]) throw new Error("Ya ha entrado en la app: no se puede quitar desde aquí");
       db.names = namesOf(db).filter((n) => n !== who);
       if (db.bt) for (const k of ["grants", "bets", "porra"]) db.bt[k] = db.bt[k].filter((x) => x.player !== who);
+      save(db);
+    },
+    async resetPin(name, tok, who) {
+      const db = await auth(name, tok);
+      delete db.pins[who];
+      for (const k of Object.keys(db.sessions)) if (db.sessions[k] === who) delete db.sessions[k];
       save(db);
     },
     async reportBug(name, tok, { place, body, info, blob, kind = "fallo" }) {

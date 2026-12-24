@@ -2,7 +2,7 @@
 /*  JUICIOS A FICHAJES: denunciar, votar y recurrir                     */
 /* ------------------------------------------------------------------ */
 import { state, app, APPEAL_MS } from "./state.js";
-import { $, esc, niceDay, shortDay, whenFmt, toast } from "./util.js";
+import { $, esc, niceDay, shortDay, whenFmt, toast, errText } from "./util.js";
 import { icon } from "./icons.js";
 import { openSheet, closeSheet } from "./ui.js";
 import { withMates, trialVerdict, trialsToVote } from "./stats.js";
@@ -24,7 +24,7 @@ export function openReport(id) {
     <div class="rp-c"><img src="${esc(c.url)}" alt=""><p>Entreno del ${esc(niceDay(c.day))}.${old ? ` <b class="sv-old">La foto es del ${esc(shortDay(c.photo_day))}.</b>` : ""}</p></div>
     <div class="rp-k">${Object.entries(TRIAL_KINDS).map(([k, t], i) => `<label><input type="radio" name="rk" value="${k}" ${(old ? k === "antigua" : !i) ? "checked" : ""}><span>${t}</span></label>`).join("")}</div>
     <label class="field">Explícalo (opcional) <input id="reportText" maxlength="200" autocomplete="off" placeholder="Ej: lleva la misma camiseta que el jueves"></label>
-    <p class="rp-warn">Si sale inocente, le pagas <b>100 brocoins</b> de apuestas.</p>
+    <p class="rp-warn">Si sale inocente, le pagas <b>100 brocoins</b>.</p>
     <div class="row"><button type="button" class="btn ghost" data-close-sheet>Cancelar</button><button class="btn danger">Denunciar</button></div>
     <p class="error" id="reportError"></p></form>`, "tall");
 }
@@ -40,7 +40,7 @@ export async function submitReport(e) {
     toast("Denuncia presentada. Que decida el jurado", "good");
   } catch (err) {
     if (err.auth) return app.fail(err);
-    $("#reportError").textContent = err.message;
+    $("#reportError").textContent = errText(err);
     btn.disabled = false;
   }
 }

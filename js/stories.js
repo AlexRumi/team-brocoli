@@ -3,7 +3,7 @@
 /*  puede subir las que quiera.                                         */
 /* ------------------------------------------------------------------ */
 import { state, app, DEMO } from "./state.js";
-import { $, esc, plural, ago, shortDay, compressImage, toast } from "./util.js";
+import { $, esc, plural, ago, shortDay, compressImage, toast, errText } from "./util.js";
 import { withMates } from "./stats.js";
 import { pickPhoto } from "./photo.js";
 import { icon } from "./icons.js";
@@ -79,7 +79,7 @@ export async function sendStories(btn) {
     btn.disabled = false;
     btn.textContent = "Reintentar";
     const el = $("#storyError");
-    if (el) el.textContent = err.message;
+    if (el) el.textContent = errText(err);
   }
   await app.refresh().catch(() => {});
 }

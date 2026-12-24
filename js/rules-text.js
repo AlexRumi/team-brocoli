@@ -39,7 +39,7 @@ export function RULES_HTML() {
       <li><b>JUSTIFICACIÓN:</b> decide la mayoría de los compañeros. Si al cerrar no la hay, gana la opción con más votos; en caso de empate, se acepta. Mientras se vota, no cuenta como falta.</li>
       <li><b>DENUNCIA:</b> cualquier entrenamiento podrá denunciarse durante las primeras 24 horas. No votan ni el acusado ni quien denuncia; en caso de empate, es inocente.</li>
       <li><b>CULPABLE:</b> el entrenamiento no cuenta.</li>
-      <li><b>INOCENTE:</b> quien denunció le paga 100 brocoins de apuestas.</li>
+      <li><b>INOCENTE:</b> quien denunció le paga 100 brocoins.</li>
       <li><b>ÚLTIMO RECURSO:</b> quien pierda podrá recurrir una sola vez, hasta 4 días después de haber pedido la justificación o de haberse presentado la denuncia. Escribe su alegato y se vota de nuevo. El segundo resultado es firme.</li>
     </ul>
 
@@ -65,7 +65,7 @@ export function RULES_HTML() {
       <li><b>📣 EL MOTIVADOR:</b> integrante que más contribuya a animar al resto del grupo.</li>
       <li><b>🤝 LA PAREJITA:</b> los dos integrantes que más días entrenen juntos.</li>
     </ul>
-    <p class="muted small">En la app: la racha son semanas seguidas cumpliendo el mínimo. El Fantasma suma las excusas que no colaron en el juicio y las veces que alguien se baja de "Hoy voy" el mismo día (hay 10 minutos para deshacer un error). Olvidarse de la app no cuenta. El Comeback compara el último mes cerrado con el anterior. El Motivador suma ánimos 💪 dados en fotos ajenas y mensajes en el chat. La Parejita cuenta los días en que uno etiqueta al otro y los dos suben su entreno.</p>
+    <p class="muted small">En la app: la racha son semanas seguidas cumpliendo el mínimo. El Fantasma suma las excusas que no colaron en el juicio y las veces que alguien se baja de "Hoy voy" el mismo día (hay 10 minutos para deshacer un error). Olvidarse de la app no cuenta. El Comeback compara el último mes cerrado con el anterior. El Motivador suma los ánimos 💪 dados en fotos ajenas. La Parejita cuenta los días en que uno etiqueta al otro y los dos suben su entreno.</p>
 
     <h3>7. Clasificaciones</h3>
     <p>Las clasificaciones se actualizarán conforme se registren las asistencias y ausencias. Cada integrante podrá consultar:</p>

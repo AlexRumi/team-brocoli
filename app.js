@@ -5,17 +5,17 @@
 /* ================================================================== */
 import { CONFIG } from "./config.js";
 import { state, app, DEMO, KEYS } from "./js/state.js";
-import { $, esc, toast, keepDrafts } from "./js/util.js";
+import { $, esc, toast, keepDrafts, isOffline, errText } from "./js/util.js";
 import { icon } from "./js/icons.js";
 import { makeSupabaseBackend, makeDemoBackend } from "./js/backend.js";
 import { computeStats, medalsFor, weeklySummary, summaryText } from "./js/stats.js";
 import { avatar, mascot, openSheet, closeSheet } from "./js/ui.js";
-import { openCourt, SUMMARY_SEEN, renderHome, openBell, openCheckin, onPhotoChosen, updatePhotoWarn, submitCheckin, openExcuse, submitExcuse, onPlanClick, openPlanSheet, onNudge, onTag, togglePreseason, buildNews } from "./js/home.js";
+import { openCourt, SUMMARY_SEEN, renderHome, openBell, openCheckin, onPhotoChosen, updatePhotoWarn, submitCheckin, openExcuse, submitExcuse, onPlanClick, openPlanSheet, onNudge, onTag, onPushAsk, togglePreseason, buildNews } from "./js/home.js";
 import { renderRanking, renderProfile, rankDelta } from "./js/ranking.js";
 import { renderChat, onChatClick, sendChat, onChatPhoto, clearChatPhoto, refreshChat, gotoJuicio, onJuicioSubmit, markChatSeen, updateChatBadge, scrollChatBottom } from "./js/chat.js";
 import { openLightbox, openPhotoUrl, closeLightbox, lbStep, toggleKudos, deleteFromLightbox, bindSwipe } from "./js/gallery.js";
 import {
-  openRename, submitRename, submitInvite, uninvite, renderMore, renderAchievements, openMedal, renderStats, renderChallenges, openNewChallenge, onChallengeKind, applyTemplate, submitChallenge,
+  openRename, submitRename, submitInvite, uninvite, resetPin, renderMore, renderAchievements, openMedal, renderStats, renderChallenges, openNewChallenge, onChallengeKind, applyTemplate, submitChallenge,
   deleteChallenge, renderHeatmap, openWrapped, wrStep, closeWrapped, renderRules, renderSettings, copyLink, downloadBackup, downloadReminder, onAvatarChosen, openAvatarEditor, avatarEditorPick, saveAvatarStyle,
 } from "./js/more.js";
 import { openStories, closeStories, storiesOpen, step as storyStep, pickStories, sendStories } from "./js/stories.js";
@@ -152,7 +152,7 @@ const LOGIN_ERR = {
   bad_pin: "El PIN tienen que ser 4 números.",
   wrong: "PIN incorrecto. ¿Seguro que eres tú? 🤨",
   unknown: "Ese nombre no está en la base de datos.",
-  locked: "Demasiados intentos fallidos. Espera 15 minutos (o pide que te reseteen el PIN).",
+  locked: "Demasiados intentos fallidos. Espera 15 minutos o, si lo has olvidado, pídele a ADMIN que te lo borre.",
 };
 
 async function submitLogin(e) {
@@ -162,7 +162,7 @@ async function submitLogin(e) {
   btn.disabled = true;
   try {
     const res = await state.backend.login(loginName, pin);
-    if (LOGIN_ERR[res.status]) { $("#pinError").textContent = LOGIN_ERR[res.status]; return; }
+    if (LOGIN_ERR[res.status]) { $("#pinError").textContent = LOGIN_ERR[res.status].replace("ADMIN", state.players.find((p) => p.admin)?.name || "quien lleva la app"); return; }
     state.me = loginName;
     state.token = res.token;
     state.legacy = !!res.legacy;
@@ -172,7 +172,7 @@ async function submitLogin(e) {
     await enterApp();
   } catch (err) {
     state.me = state.token = null;
-    $("#pinError").textContent = /Failed to fetch|NetworkError|Load failed/i.test(err.message) ? "Sin conexión. Inténtalo de nuevo en un momento." : "Error: " + err.message;
+    $("#pinError").textContent = isOffline(err) ? errText(err) : "Error: " + err.message;
   } finally {
     btn.disabled = false;
   }
@@ -203,7 +203,7 @@ async function fail(err) {
   }
   const msg = err?.message || String(err);
   noteError(err);
-  if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) { $("#netBanner").hidden = false; return toast("Sin conexión. Inténtalo de nuevo en un momento.", "bad"); }
+  if (isOffline(err)) { $("#netBanner").hidden = false; return toast("Sin conexión. Inténtalo de nuevo en un momento.", "bad"); }
   toast("Error: " + msg, "bad");
 }
 
@@ -342,6 +342,8 @@ async function onClick(e) {
   if (q("[data-bug-new], [data-idea-new], [data-bug-copy], [data-bug-done], [data-bug-del]")) return onBugClick(q);
   if (q("[data-rename]")) return openRename();
   if ((b = q("[data-uninvite]"))) return uninvite(b);
+  if ((b = q("[data-pin-reset]"))) return resetPin(b);
+  if ((b = q("[data-push-ask]"))) return onPushAsk(b);
   if ((b = q("[data-demo-season]"))) { localStorage.setItem("brocoli-demo-season", b.dataset.demoSeason); return go("home"); }
   if ((b = q("[data-checkin]"))) return openCheckin();
   if ((b = q("[data-excuse]"))) return openExcuse();
@@ -513,7 +515,7 @@ function noConnection(err) {
   console.warn("arranque", err);
   hideSplash();
   state.me = null;
-  $("#app").innerHTML = `<div class="card fatal"><h2>No se puede conectar 😵</h2><p class="muted">Comprueba que tienes internet y vuelve a intentarlo. No has perdido nada.</p><button class="btn primary wide" onclick="location.reload()">Reintentar</button><p class="muted xs center">${esc(err?.message || "")}</p></div>`;
+  $("#app").innerHTML = `<div class="card fatal"><h2>No se puede conectar 😵</h2><p class="muted">Comprueba que tienes internet y vuelve a intentarlo. No has perdido nada.</p><button class="btn primary wide" onclick="location.reload()">Reintentar</button><p class="muted xs center">${isOffline(err) ? "" : esc(err?.message || "")}</p></div>`;
   window.addEventListener("online", () => location.reload(), { once: true });
 }
 

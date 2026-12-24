@@ -5,7 +5,7 @@
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
 import { state, GOAL, JUDGE_MS, APPEAL_MS, DEMO } from "./state.js";
-import { todayStr, dayOfTs, firstOpenDay, addDays, mondayOf, daysBetween, monthName, maxDay, minDay, plural, joinNames, addMonths, dowIndex, parseDay, shortDay, niceDay } from "./util.js";
+import { todayStr, dayOfTs, firstOpenDay, addDays, mondayOf, daysBetween, monthName, maxDay, minDay, plural, joinNames, addMonths, dowIndex, parseDay, shortDay, niceDay, weekRange } from "./util.js";
 
 // Juicio: cada ronda dura JUDGE_HOURS. Gana la mayoría de los compañeros;
 // si al cerrar no hay mayoría, decide quién tiene más votos (empate = se acepta).
@@ -143,7 +143,7 @@ export function computeStats() {
       name, days, allDays, justified, weeks, faltas, required, achieved, streakReached,
       pct: required ? Math.round((100 * achieved) / required) : null,
       total: inSeason, allTime: days.size, week, weekJ, streak, bestStreak,
-      cancels: cancels.length, comeback, kudosGiven, kudosReceived, messages, motivation: kudosGiven + messages,
+      cancels: cancels.length, comeback, kudosGiven, kudosReceived, messages, motivation: kudosGiven,
       // ya fichado aunque se lo hayan anulado: solo hay un fichaje por día
       didToday: state.allCheckins.some((c) => c.player === name && c.day === today), didYesterday: state.allCheckins.some((c) => c.player === name && c.day === yesterday),
     };
@@ -168,25 +168,33 @@ export function computeStats() {
     { key: "constante", emoji: "🔥", name: "El Más Constante", desc: "Mejor racha de semanas seguidas cumpliendo el mínimo.", who: leaders("bestStreak"), unit: (s) => plural(s.bestStreak, "semana", "semanas") },
     { key: "fantasma", emoji: "👻", name: "El Fantasma", desc: "Más excusas que no colaron en el juicio y planes cancelados el mismo día.", who: leaders("cancels"), unit: (s) => plural(s.cancels, "espantada", "espantadas") },
     { key: "comeback", emoji: "🚀", name: "El Comeback", desc: comebackReady ? `El que más ha mejorado en ${monthName(prevMonth)} frente a ${monthName(prevPrevMonth)}.` : "El que más mejora de un mes al siguiente. Se decide al cerrar el segundo mes del periodo.", who: leaders("comeback"), unit: (s) => `+${s.comeback} entrenos` },
-    { key: "motivador", emoji: "📣", name: "El Motivador", desc: "El que más anima: ánimos 💪 en fotos ajenas + mensajes en el chat.", who: leaders("motivation"), unit: (s) => `${plural(s.kudosGiven, "ánimo", "ánimos")} · ${plural(s.messages, "mensaje", "mensajes")}` },
+    { key: "motivador", emoji: "📣", name: "El Motivador", desc: "El que más anima: más ánimos 💪 dados en fotos ajenas.", who: leaders("motivation"), unit: (s) => plural(s.kudosGiven, "ánimo", "ánimos") },
     { key: "pareja", emoji: "🤝", name: "La Parejita", desc: "Los dos que más días han entrenado juntos (dos como mínimo). Hay que etiquetarse al subir la foto y que los dos suban su entreno.", who: [...new Set(duo.flatMap((p) => [p.a, p.b]))], label: duo.map((p) => `${p.a} y ${p.b}`).join(" · "), unit: () => plural(duo[0].n, "día juntos", "días juntos") },
   ];
   const byName = Object.fromEntries(stats.map((s) => [s.name, s]));
   const reyWho = awards[0].who, loserWho = awards[1].who;
-  let mid = 0;
-  stats.forEach((s, i) => {
-    s.pos = i + 1;
+  let mid = -1, midPos = 0;
+  setPos(stats, (s) => s.attendance);
+  stats.forEach((s) => {
     s.badges = awards.filter((a) => a.who.includes(s.name)).map((a) => a.emoji);
     s.awardKeys = awards.filter((a) => a.who.includes(s.name)).map((a) => a.key);
     if (loserWho.includes(s.name)) s.title = "💀 Fucking Loser";
     else if (reyWho.includes(s.name)) s.title = "👑 Rey del Gym";
     else if (!reyWho.length && !loserWho.length) s.title = "🥚 Por estrenar";
-    else s.title = CONFIG.MIDDLE_TITLES[Math.min(mid++, CONFIG.MIDDLE_TITLES.length - 1)];
+    else {
+      if (s.pos !== midPos) { mid++; midPos = s.pos; } // los empatados comparten título
+      s.title = CONFIG.MIDDLE_TITLES[Math.min(mid, CONFIG.MIDDLE_TITLES.length - 1)];
+    }
   });
 
   const result = { stats, byName, awards, pairs, today, preseason, loserWho, reyWho };
   result.remontada = computeRemontada(result);
   return result;
+}
+
+// Puestos de una lista ya ordenada: quien empata a entrenos y a faltas comparte puesto (1, 1, 3…)
+function setPos(rows, n) {
+  rows.forEach((r, i) => { const p = rows[i - 1]; r.pos = p && n(p) === n(r) && p.faltas === r.faltas ? p.pos : i + 1; });
 }
 
 /* ---------------- Rankings por periodo (solo para consultar) ---------------- */
@@ -205,7 +213,7 @@ function rankRows(from, to, { weekMode = false } = {}) {
     return { name: s.name, n, faltas, pct, title: s.title, weekMode };
   });
   rows.sort((a, b) => b.n - a.n || a.faltas - b.faltas || a.name.localeCompare(b.name));
-  rows.forEach((r, i) => (r.pos = i + 1));
+  setPos(rows, (r) => r.n);
   return rows;
 }
 
@@ -472,9 +480,6 @@ export function wrappedData(year) {
   // Mejor mes individual del año
   let recordMonth = null;
   for (const p of players) for (const m of p.months) if (m.n > 0 && (!recordMonth || m.n > recordMonth.n)) recordMonth = { name: p.name, ...m };
-  const kudosBy = (id) => state.kudos.filter((k) => k.checkin_id === id).length;
-  const moments = inYear.map((c) => ({ ...c, k: kudosBy(c.id) })).filter((c) => c.k > 0 && c.url)
-    .sort((a, b) => b.k - a.k || b.day.localeCompare(a.day)).slice(0, 6);
   const activeDays = new Set(inYear.map((c) => c.day)).size;
   const togetherDays = Object.values(inYear.reduce((a, c) => ((a[c.day] = (a[c.day] || 0) + 1), a), {})).filter((n) => n >= 2).length;
   const seasonYear = CONFIG.SEASON_START.slice(0, 4) === y;
@@ -482,7 +487,7 @@ export function wrappedData(year) {
     year: y, total: inYear.length, activeDays, togetherDays, players,
     rey: top("total"), loser: top("faltas"), streak: top("bestStreak"),
     remontada: seasonYear ? { who: st.remontada.who, value: st.remontada.best || 0 } : { who: [], value: 0 },
-    recordMonth, moments,
+    recordMonth,
     me: players.find((p) => p.name === state.me),
     final: todayStr() > y + "-12-31" || (seasonYear && todayStr() > CONFIG.SEASON_END),
   };
@@ -531,7 +536,7 @@ export function weeklySummary(mon = addDays(mondayOf(todayStr()), -7)) {
 }
 
 export function summaryText(s) {
-  const range = `${parseDay(s.mon).getUTCDate()}–${shortDay(s.to)}`;
+  const range = weekRange(s.mon);
   const lines = [`${SUMMARY_TAG} ${range}`];
   lines.push(s.mvp.length ? `🏆 MVP: ${s.mvp.map((m) => m.name).join(" y ")} (${plural(s.mvp[0].n, "entreno", "entrenos")})` : "🏆 MVP: desierto. Nadie fue 🛋️");
   if (s.counted) lines.push(s.faltas.length ? `❌ Faltas: ${s.faltas.map((f) => `${f.name} ${f.n}`).join(", ")}` : "❌ Faltas: ninguna 🎉");

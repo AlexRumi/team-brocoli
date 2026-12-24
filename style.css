@@ -304,7 +304,7 @@ input[type="date"], input[type="time"] { color-scheme: dark; min-height: 46px; }
 i.ok, i.ko { display: inline-flex; align-items: center; gap: 2px; font-style: normal; font-weight: 700; }
 i.ok { color: var(--green); } i.ko { color: var(--red); margin-left: 6px; }
 i.ok .ic, i.ko .ic { width: 14px; height: 14px; stroke-width: 3; }
-.ranking { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ranking { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .ranking li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); cursor: pointer; }
 .ranking li.me { border-color: rgba(139, 211, 70, .5); background: linear-gradient(90deg, var(--green-soft), var(--surface) 60%); }
 .ranking li.last { border-color: rgba(255, 90, 78, .45); }
@@ -1048,3 +1048,10 @@ i.j { background: var(--gold); opacity: .8; }
 
 /* moneda de las apuestas */
 .bc { white-space: nowrap; font-style: normal; font-weight: 400; }
+
+/* Segunda revisión: empates en el podio y móviles estrechos */
+.pod.first .pod-n { background: var(--gold); color: #1d1500; } .pod.first .av { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--gold), 0 0 24px rgba(245, 197, 66, .35); }
+.podium.flat { grid-template-columns: repeat(3, 1fr); } .podium.flat .av { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--line); } .podium.flat .pod-n { background: var(--surface-3); color: var(--text); } .podium.flat .pod-block { min-height: 92px; background: var(--surface); border-color: var(--line); }
+.bt-rank .r-title { white-space: normal; }
+@media (max-width: 370px) { .seg.sm button, .seg.filters button { font-size: .74rem; padding-inline: 2px; } }
+@media (max-width: 340px) { #view-stats .vhead h1, #view-heatmap .vhead h1 { font-size: 1.35rem; } .po-t { font-size: .76rem; } .po-t th, .po-t td { padding-inline: 3px; } }

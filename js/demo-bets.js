@@ -116,7 +116,7 @@ function settle(db, players, week, cnt) {
   if (mx >= 2) t.push({ key: "freno", names: who(nb, mx), text: `${mx} apuestas` });
   if (lo < 0) t.push({ key: "arruinado", names: who(nets, lo), text: `${lo} brocoins` });
   const top = bets.filter((b) => b.status === "won").sort((a, b) => b.odds - a.odds)[0];
-  if (top) t.push({ key: "vidente", names: [top.player], text: `cuota ${top.odds.toFixed(2)}` });
+  if (top) t.push({ key: "vidente", names: [top.player], text: `cuota ${top.odds.toFixed(2).replace(".", ",")}` });
   const hen = players.filter((p) => ![...bets, ...porra].some((x) => x.player === p));
   if (hen.length) t.push({ key: "gallina", names: hen, text: "no jugó: sin los 100 brocoins" });
   w.titles = t;

@@ -5,8 +5,9 @@ import { trialAlerts } from "./trials.js";
 import { storiesBar } from "./stories.js";
 import { CONFIG } from "../config.js";
 import { state, app, GOAL, DEMO, KEYS } from "./state.js";
-import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, parseDay, daysBetween, niceDay, shortDay, hourMadrid, lateNight, firstOpenDay, ago, compressImage, dayOfTs, toast, vibrate, madridMidnightMs, countdownParts, photoDay } from "./util.js";
+import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, parseDay, daysBetween, niceDay, shortDay, hourMadrid, lateNight, firstOpenDay, ago, compressImage, dayOfTs, toast, vibrate, madridMidnightMs, countdownParts, photoDay, errText, weekRange, isNews } from "./util.js";
 import { icon } from "./icons.js";
+import { pushAsk, pushLater, setPushOn } from "./push.js";
 import { photoButtons } from "./photo.js";
 import { avatar, mascot, progress, openSheet, closeSheet, celebrate, medalPopup } from "./ui.js";
 import { withMates, verdict, excuseEnd, excuseWhat, awayOn, canAppealExcuse, juiciosToVote, trialsToVote, medalsFor, challengeProgress, CHALLENGE_KINDS, weeklySummary } from "./stats.js";
@@ -65,7 +66,7 @@ export function bellItems() {
   const since = state.lastVisit || new Date(Date.now() - 86400000).toISOString();
   const items = [];
   for (const ev of activityEvents(since).filter((x) => x.who !== state.me)) items.push({ kind: ev.kind, ts: ev.ts, html: `${ev.emoji} <b>${esc(ev.who)}</b> ${esc(ev.text)}` });
-  const msgs = state.messages.filter((m) => m.created_at > since && m.player !== state.me).length;
+  const msgs = state.messages.filter((m) => m.created_at > since && isNews(m, state.me)).length;
   if (msgs) items.push({ kind: "chat", ts: new Date().toISOString(), html: `💬 ${plural(msgs, "mensaje nuevo", "mensajes nuevos")} en el chat` });
   const me = state.stats.byName[state.me];
   const tip = me && nudgeText(me, todayStr());
@@ -132,7 +133,7 @@ export function renderHome() {
       ${icon(both ? "check" : "camera")}<b>${both ? "Entreno de hoy subido" : "Subir entreno"}</b></button>
     <button class="dock-ex" data-excuse>${icon("note")}<span>Justificar</span></button></div>`;
 
-  html(header + storiesBar() + hello + preseasonCard(today) + newsCard() + nudgesReceived(today) + taggedCard() + weekCard + plansCard(today) + summaryCard(today)
+  html(header + storiesBar() + hello + preseasonCard(today) + pushCard() + newsCard() + nudgesReceived(today) + taggedCard() + weekCard + plansCard(today) + summaryCard(today)
     + loserCard(stats, byName, loserWho, today) + groupWeekCard() + challengeCard() + activityCard() + dock, $("#view-home"));
   startCountdown();
 }
@@ -163,6 +164,23 @@ export function openCourt() {
     <div class="row"><button class="btn ghost" data-close-sheet>Cerrar</button><button class="btn ghost" data-go="court">Ver El Juzgado</button></div>`);
 }
 
+// Quien no usa la app de Android tiene que activar los avisos: se le ofrece hasta que decida
+function pushCard() {
+  const ask = pushAsk();
+  if (!ask) return "";
+  return `<div class="card nudge-in tagged"><div class="ni-ic">🔔</div><div class="ni-tx"><b>${ask === "on" ? "Activa los avisos" : "¿Quieres avisos?"}</b>
+    <span class="muted small">${ask === "on" ? "Juicios, toques y el recordatorio de las 21:00 antes de que te caiga una falta." : "En iPhone solo llegan con la app instalada en la pantalla de inicio."}</span>
+    <div class="row-btns">${ask === "on" ? '<button class="btn primary sm" data-push-ask="on">Activar</button>' : '<a class="btn primary sm" style="text-decoration:none" href="bienvenida.html#instalar">Cómo instalarla</a>'}<button class="btn ghost sm" data-push-ask="no">Ahora no</button></div></div></div>`;
+}
+export async function onPushAsk(b) {
+  b.disabled = true;
+  try {
+    if (b.dataset.pushAsk === "on") await setPushOn(true);
+    else { pushLater(); toast("Puedes activarlos en Más → Configuración → Notificaciones"); }
+  } catch (err) { app.fail(err); }
+  renderHome();
+}
+
 const newsCard = () => (state.news ? `<div class="news"><div>${state.news}</div><button class="icon-btn sm" data-news-x aria-label="Cerrar">${icon("x")}</button></div>` : "");
 
 // Resumen de la semana pasada: lunes y martes, hasta que lo cierras
@@ -173,7 +191,7 @@ function summaryCard(today) {
   if (localStorage.getItem(SUMMARY_SEEN) === s.mon || (!s.team && !s.faltas.length)) return "";
   const names = (arr) => arr.map((x) => `<span class="sm-p">${avatar(x.name, 22)}${esc(x.name)}${x.n != null ? ` · ${x.n}` : ""}</span>`).join("");
   const m = s.mvp[0];
-  const range = `${parseDay(s.mon).getUTCDate()}–${shortDay(s.to)}`;
+  const range = weekRange(s.mon);
   const nF = s.faltas.reduce((a, f) => a + f.n, 0), nR = s.rajadas.reduce((a, r) => a + r.days.length, 0);
   if (!state.summaryOpen) {
     return `<div class="card summary-card compact">
@@ -508,7 +526,7 @@ export async function onPhotoChosen(file) {
     $("#photoLabel").hidden = true;
     $("#submitCheckin").disabled = false;
   } catch (err) {
-    $("#checkinError").textContent = err.message;
+    $("#checkinError").textContent = errText(err);
     $("#photoDrop").hidden = true;
   }
 }
@@ -557,7 +575,7 @@ export async function submitCheckin(e) {
     document.querySelector(".cta")?.classList.add("pop");
   } catch (err) {
     if (err.auth) return app.fail(err);
-    $("#checkinError").textContent = err.message;
+    $("#checkinError").textContent = errText(err);
     btn.disabled = false;
     btn.textContent = "Subir";
   }
@@ -612,7 +630,7 @@ export async function submitExcuse(e) {
     toast("Justificación enviada a juicio ⚖️ Que no te la tumben 🤞");
   } catch (err) {
     if (err.auth) return app.fail(err);
-    $("#excuseError").textContent = err.message;
+    $("#excuseError").textContent = errText(err);
     btn.disabled = false;
   }
 }
@@ -673,7 +691,7 @@ export function buildNews() {
   state.news = "";
   if (!last) return;
   const gym = [...new Set(state.checkins.filter((c) => c.created_at > last && c.player !== state.me).map((c) => c.player))];
-  const msgs = state.messages.filter((m) => m.created_at > last && m.player !== state.me).length;
+  const msgs = state.messages.filter((m) => m.created_at > last && isNews(m, state.me)).length;
   const parts = [];
   if (gym.length) parts.push(`💪 ${esc(joinNames(gym))} ${gym.length === 1 ? "ha" : "han"} entrenado`);
   if (msgs) parts.push(`💬 ${plural(msgs, "mensaje nuevo", "mensajes nuevos")}`);

@@ -56,6 +56,14 @@ export function pushStatus() {
   return "ok";
 }
 
+// ¿Hay que ofrecer los avisos en Inicio? "on": activarlos · "install": iPhone sin instalar · "": no
+export function pushAsk() {
+  if (native || load().known) return "";
+  const st = pushStatus();
+  return st === "ok" ? "on" : st === "ios-install" ? "install" : "";
+}
+export const pushLater = () => save({ on: false, prefs: load().prefs });
+
 function keyToBytes(b64) {
   const pad = "=".repeat((4 - (b64.length % 4)) % 4);
   const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));

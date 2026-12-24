@@ -2,8 +2,9 @@
 /*  APUESTAS: brocoins ficticios, combinadas, porra, títulos y poder del  */
 /*  mes. Cuotas y pagos los calcula la base de datos.                   */
 /* ------------------------------------------------------------------ */
+import { CONFIG } from "../config.js";
 import { state, app, DEMO } from "./state.js";
-import { $, BC, esc, plural, joinNames, shortDay, addDays, monthName, parseDay, toast } from "./util.js";
+import { $, BC, esc, plural, joinNames, shortDay, addDays, monthName, parseDay, toast, errText, weekRange, todayStr } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, openSheet, closeSheet } from "./ui.js";
 import { vhead } from "./ranking.js";
@@ -51,7 +52,7 @@ const cur = () => B().weeks.find((w) => w.week === B().week);
 const isOpen = () => !!cur() && !cur().settled_at && Date.parse(cur().closes_at) > Date.now();
 const me = () => B().table.find((t) => t.player === state.me);
 const market = (key, week = B().week) => B().markets.find((m) => m.week === week && m.key === key);
-const range = (w) => `${parseDay(w).getUTCDate()}–${shortDay(addDays(w, 6))}`;
+const range = weekRange;
 const aboutMe = (m) => m.a === state.me || m.b === state.me; // sobre uno mismo no se apuesta
 
 /* ---------------- Pantalla ---------------- */
@@ -64,7 +65,7 @@ export function renderBets() {
   }
   el.innerHTML = `${vhead("Apuestas", icon("ticket", "green"), false, `<span class="bt-bal"><b>${pts(me().balance)}</b> ${BC}</span>`)}
     ${powerCard()}
-    <p class="bt-when ${tab === "future" ? "gone" : ""} ${isOpen() ? "open" : ""}">${isOpen() ? (DEMO ? "Abiertas. En la app real se cierran el martes a las 23:59" : "Abiertas hasta el martes a las 23:59") : cur() ? `Cerradas. Se pagan a partir del ${esc(shortDay(addDays(B().week, 8)))}` : "Abren el lunes"}</p>
+    <p class="bt-when ${tab === "future" ? "gone" : ""} ${isOpen() ? "open" : ""}">${isOpen() ? (DEMO ? "Abiertas. En la app real se cierran el martes a las 23:59" : "Abiertas hasta el martes a las 23:59") : cur() ? `Cerradas. Se pagan a partir del ${esc(shortDay(addDays(B().week, 8)))}` : todayStr() < CONFIG.SEASON_START ? `Abren el ${esc(shortDay(CONFIG.SEASON_START))}` : "Abren el lunes"}</p>
     <div class="seg sm" role="tablist">${TABS.filter(([k]) => k !== "future" || B().futures).map(([k, t]) => [k, k === "bet" && cur() && !isOpen() ? "En juego" : t]).map(([k, t]) => `<button role="tab" class="${tab === k ? "active" : ""}" data-bt-tab="${k}">${t}</button>`).join("")}</div>
     ${{ bet: betTab, future: futureTab, mine: mineTab, porra: porraTab, table: tableTab }[tab]()}
     ${DEMO && tab !== "future" ? `<button class="btn ghost wide" data-bt-closed>${isOpen() ? "Ver cómo queda de miércoles a domingo" : "Volver a lunes y martes"} (solo demo)</button><button class="btn ghost wide" data-bt-sim>Simular el final de la semana (solo demo)</button>` : ""}
@@ -78,6 +79,7 @@ function oddBtn(m, label) {
 
 function betTab() {
   const ms = B().markets.filter((m) => m.week === B().week);
+  if (todayStr() < CONFIG.SEASON_START && !B().weeks.length) return `<p class="muted center empty">Las apuestas abren el ${esc(shortDay(CONFIG.SEASON_START))}, con la temporada. Empezaréis con 1.000 brocoins cada uno.</p>`;
   if (!ms.length) return '<p class="muted center empty">Esta semana ya no se puede apostar. Las próximas apuestas abren el lunes.</p>';
   const of = (k) => ms.filter((m) => m.kind === k);
   if (!isOpen()) return liveTab(of("total")[0]);
@@ -173,7 +175,7 @@ async function place(btn) {
     toast(n > 1 ? `${n} apuestas hechas. Suerte` : "Apuesta hecha. Suerte", "good");
   } catch (err) {
     if (err.auth) return app.fail(err);
-    $("#betError").textContent = err.message;
+    $("#betError").textContent = errText(err);
     btn.disabled = false;
   }
   await loading; await loadBets(true);
@@ -213,7 +215,7 @@ function porraTab() {
     form = `<div class="card"><div class="card-h"><h2>¿Cuántos entrenos hará cada uno?</h2></div>
       ${others.map((n) => `<div class="po-row">${avatar(n, 34)}<b>${esc(n)}</b><div class="stepper"><button data-bt-g="${esc(n)}" data-d="-1" aria-label="Uno menos para ${esc(n)}" ${guess[n] <= 0 ? "disabled" : ""}>−</button><span>${guess[n]}</span><button data-bt-g="${esc(n)}" data-d="1" aria-label="Uno más para ${esc(n)}" ${guess[n] >= 7 ? "disabled" : ""}>+</button></div></div>`).join("")}
       <button class="btn primary wide" data-bt-porra>${mine ? "Cambiar mi porra" : "Jugar la porra"}</button>
-      <p class="muted xs">Es gratis. Quien más acierte se lleva 500 brocoins; si empatan, se reparten. Tienen que jugar al menos dos.</p></div>`;
+      <p class="muted xs">Es gratis. Quien más acierte se lleva 500 brocoins; si empatan, gana quien menos se equivoque y, si siguen igual, se reparten. Tienen que jugar al menos dos.</p></div>`;
   } else form = cur() ? `<div class="card"><div class="card-h"><h2>Porra de esta semana</h2></div>${board(cur())}</div>` : "";
   return `${form}${last && last !== cur() ? `<div class="card"><div class="card-h"><h2>Semana ${esc(range(last.week))}</h2></div>${board(last)}</div>` : ""}`;
 }
@@ -223,7 +225,7 @@ function tableTab() {
   const rows = [...B().table].sort((a, b) => b.balance - a.balance);
   const last = lastSettled();
   const lead = [...rows].sort((a, b) => b.month - a.month)[0];
-  return `<ol class="ranking bt-rank">${rows.map((r, i) => `<li class="${r.player === state.me ? "me" : ""}" data-profile="${esc(r.player)}"><span class="r-pos">${i + 1}</span>${avatar(r.player, 38)}
+  return `<ol class="ranking bt-rank">${rows.map((r) => `<li class="${r.player === state.me ? "me" : ""}" data-profile="${esc(r.player)}"><span class="r-pos">${1 + rows.filter((x) => x.balance > r.balance).length}</span>${avatar(r.player, 38)}
       <div class="r-main"><b>${esc(r.player)}</b><span class="r-title">${r.month > 0 ? "+" : r.month < 0 ? "−" : ""}${pts(Math.abs(r.month))} este mes${isOpen() && !r.played ? " · aún no ha jugado" : ""}</span></div><b class="bt-pts">${pts(r.balance)}</b></li>`).join("")}</ol>
     ${last?.titles?.length ? `<div class="card"><div class="card-h"><h2>Títulos de la semana</h2><span class="muted xs">${esc(range(last.week))}</span></div>${last.titles.map((t) => `<div class="bt-title"><span>${TITLES[t.key][0]}</span><div><b>${TITLES[t.key][1]}</b><small>${esc(t.text).replace(/(\d) brocoins/g, `$1 ${BC}`)}</small></div><em>${esc(joinNames(t.names))}</em></div>`).join("")}</div>` : ""}
     <div class="card"><div class="card-h"><h2>El poder del mes</h2></div><p class="muted small">Quien más brocoins gane en el mes decide algo sobre el último: un mote, un reto para todos o una sentencia. ${lead.month > 0 ? `De momento va ganando <b>${esc(lead.player)}</b>.` : "De momento nadie va ganando."}</p></div>`;
@@ -268,7 +270,7 @@ export async function submitPower(e) {
     await app.refresh();
   } catch (err) {
     if (err.auth) return app.fail(err);
-    $("#powerError").textContent = err.message;
+    $("#powerError").textContent = errText(err);
     btn.disabled = false;
   }
 }

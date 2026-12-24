@@ -2,7 +2,7 @@
 /*  CHAT: mensajes, respuestas, fijados, reacciones, juicios y eventos  */
 /* ------------------------------------------------------------------ */
 import { state, app, APPEAL_MS, REACTIONS, DEMO, KEYS } from "./state.js";
-import { $, esc, todayStr, dayOfTs, niceDay, shortDay, timeFmt, whenFmt, compressImage, toast, addDays, keepDrafts } from "./util.js";
+import { $, esc, todayStr, dayOfTs, niceDay, shortDay, timeFmt, whenFmt, compressImage, toast, addDays, keepDrafts, errText, isNews } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, mascot } from "./ui.js";
 import { withMates, verdict, excuseWhat, canAppealExcuse, juiciosToVote, trialsToVote, medalsFor, SUMMARY_TAG } from "./stats.js";
@@ -17,7 +17,7 @@ export function juicioCard(e) {
   const statusText = {
     pending: `⏳ ${v.round === 2 ? "Recurso en votación" : "En votación"} hasta ${whenFmt(v.cur.endsAt)} · deciden ${v.cur.need} votos`,
     accepted: v.round === 2 ? `✅ Aceptada en el recurso: ${e.day_end ? "esos días bajan el mínimo" : "no cuenta como falta"}` : `✅ Aceptada: ${e.day_end ? "esos días bajan el mínimo" : "no cuenta como falta"}`,
-    rejected: v.round === 2 ? `❌ Rechazada en el recurso: ${e.day_end ? "esos días cuentan como siempre" : "falta firme"}` : `❌ Rechazada: ${e.day_end ? "esos días cuentan como siempre" : "cuenta como falta"}${!canAppealExcuse(e, v) ? "" : mine ? `. Puedes recurrir hasta ${whenFmt(Date.parse(e.created_at) + APPEAL_MS)}` : ". Puede recurrir"}`,
+    rejected: v.round === 2 ? `❌ Rechazada en el recurso: ${e.day_end ? "esos días cuentan como siempre" : `ese día no baja ${mine ? "tu" : "su"} mínimo`}` : `❌ Rechazada: ${e.day_end ? "esos días cuentan como siempre" : `ese día no baja ${mine ? "tu" : "su"} mínimo`}${!canAppealExcuse(e, v) ? "" : mine ? `. Puedes recurrir hasta ${whenFmt(Date.parse(e.created_at) + APPEAL_MS)}` : ". Puede recurrir"}`,
   }[v.status];
   let actions = "";
   if (!mine && myVote) {
@@ -111,7 +111,7 @@ export function renderChat() {
 export function unreadCount() {
   const seen = localStorage.getItem(KEYS.chatSeen) || "";
   if (state.view === "chat") return 0;
-  return state.messages.filter((m) => m.player !== state.me && m.created_at > seen).length;
+  return state.messages.filter((m) => isNews(m, state.me) && m.created_at > seen).length;
 }
 
 export function updateChatBadge() {
@@ -216,7 +216,7 @@ export async function onChatPhoto(file) {
     $("#chatPreviewImg").src = URL.createObjectURL(state.chatPhoto);
     $("#chatPreview").hidden = false;
     $("#chatInput").focus();
-  } catch (err) { toast(err.message); }
+  } catch (err) { toast(errText(err)); }
 }
 
 export function clearChatPhoto() {
