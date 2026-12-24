@@ -1,0 +1,7 @@
+Starting: Intent { cmp=es.teambrocoli.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: es.teambrocoli.app/.MainActivity
+TotalTime: 1427
+WaitTime: 1480
+Complete

@@ -1,0 +1,89 @@
+    NotificationRecord(0x0197f83b: pkg=es.teambrocoli.app user=UserHandle{0} id=2147483647 tag=ranker_group importance=4 key=0|es.teambrocoli.app|2147483647|ranker_group|10209|ranker_group: Notification(channel=chat shortcut=null contentView=null vibrate=null sound=null defaults=0 flags=AUTO_CANCEL|LOCAL_ONLY|GROUP_SUMMARY|AUTOGROUP_SUMMARY color=0xff8bd346 groupKey=ranker_group vis=PRIVATE))
+      uid=10209 userId=0
+      opPkg=es.teambrocoli.app
+      icon=Icon(typ=RESOURCE pkg=es.teambrocoli.app id=0x7f06001d)
+      flags=AUTO_CANCEL|LOCAL_ONLY|GROUP_SUMMARY|AUTOGROUP_SUMMARY
+      originalFlags=AUTO_CANCEL|LOCAL_ONLY|GROUP_SUMMARY|AUTOGROUP_SUMMARY
+      pri=0
+      key=0|es.teambrocoli.app|2147483647|ranker_group|10209|ranker_group
+      seen=true
+      groupKey=0|es.teambrocoli.app|g:ranker_group
+      notification=
+            fullscreenIntent=null
+            contentIntent=PendingIntent{3f8db58: PendingIntentRecord{5b86692 es.teambrocoli.app startActivity}}
+            deleteIntent=null
+            number=0
+            groupAlertBehavior=2
+            when=1798101230804/1798101230804
+            tickerText=null
+            vis=0
+            contentView=null
+            bigContentView=null
+            headsUpContentView=null
+            color=0xff8bd346
+            timeout=PT0S
+            extras={
+                android.reduced.images=Boolean (true)
+                android.appInfo=ApplicationInfo (ApplicationInfo{1da64b1 es.teambrocoli.app})
+            }
+      publicNotification=
+--
+    NotificationRecord(0x0690fd96: pkg=es.teambrocoli.app user=UserHandle{0} id=1 tag=chat importance=4 key=0|es.teambrocoli.app|1|chat|10209: Notification(channel=chat shortcut=null contentView=null vibrate=null sound=null defaults=0 flags=AUTO_CANCEL color=0xff8bd346 vis=PRIVATE))
+      uid=10209 userId=0
+      opPkg=es.teambrocoli.app
+      icon=Icon(typ=RESOURCE pkg=es.teambrocoli.app id=0x7f06001d)
+      flags=AUTO_CANCEL
+      originalFlags=AUTO_CANCEL
+      pri=1
+      key=0|es.teambrocoli.app|1|chat|10209
+      seen=true
+      groupKey=0|es.teambrocoli.app|g:ranker_group
+      notification=
+            fullscreenIntent=null
+            contentIntent=PendingIntent{103dd17: PendingIntentRecord{4ddf6eb es.teambrocoli.app startActivity (allowlist: 80b492e:+30s0ms/0/NOTIFICATION_SERVICE/NotificationManagerService)}}
+            deleteIntent=null
+            number=0
+            groupAlertBehavior=0
+            when=1798101233621/1798101233621
+            tickerText=null
+            vis=0
+            contentView=null
+            bigContentView=null
+            headsUpContentView=null
+            color=0xff8bd346
+            timeout=PT0S
+            extras={
+                android.title=String (💬 Greg)
+                android.reduced.images=Boolean (true)
+                android.subText=null
+                android.template=String (android.app.Notification$BigTextStyle)
+--
+    NotificationRecord(0x07ff9aed: pkg=es.teambrocoli.app user=UserHandle{0} id=1 tag=plan importance=4 key=0|es.teambrocoli.app|1|plan|10209: Notification(channel=plan shortcut=null contentView=null vibrate=null sound=null defaults=0 flags=AUTO_CANCEL color=0xff8bd346 vis=PRIVATE))
+      uid=10209 userId=0
+      opPkg=es.teambrocoli.app
+      icon=Icon(typ=RESOURCE pkg=es.teambrocoli.app id=0x7f06001d)
+      flags=AUTO_CANCEL
+      originalFlags=AUTO_CANCEL
+      pri=1
+      key=0|es.teambrocoli.app|1|plan|10209
+      seen=true
+      groupKey=0|es.teambrocoli.app|g:ranker_group
+      notification=
+            fullscreenIntent=null
+            contentIntent=PendingIntent{9575d22: PendingIntentRecord{6c26730 es.teambrocoli.app startActivity (allowlist: 80b492e:+30s0ms/0/NOTIFICATION_SERVICE/NotificationManagerService)}}
+            deleteIntent=null
+            number=0
+            groupAlertBehavior=0
+            when=1798101230571/1798101230571
+            tickerText=null
+            vis=0
+            contentView=null
+            bigContentView=null
+            headsUpContentView=null
+            color=0xff8bd346
+            timeout=PT0S
+            extras={
+                android.title=String (🥦 Fran va hoy al gym)
+                android.reduced.images=Boolean (true)
+                android.subText=null
+                android.template=String (android.app.Notification$BigTextStyle)

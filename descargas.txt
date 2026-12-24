@@ -1,0 +1,4 @@
+total 16
+-rwxrwx--- 1 u0_a187 media_rw 18 2026-12-24 08:32 prueba_copia (1).json
+-rwxrwx--- 1 u0_a187 media_rw 18 2026-12-24 08:31 prueba_copia.json
+{"hola":"ñandú"}{"hola":"ñandú"}
