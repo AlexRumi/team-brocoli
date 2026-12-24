@@ -11,7 +11,7 @@
 /*  - Muestra las notificaciones push y abre la pantalla que indican.  */
 /*  Si cambias la lista de archivos, sube el número de VERSION.        */
 /* ------------------------------------------------------------------ */
-const VERSION = "v22";
+const VERSION = "v23";
 const CACHE = `team-brocoli-${VERSION}`;
 
 // Rutas relativas a donde está este archivo: funcionan en https://usuario.github.io/repo/
@@ -22,6 +22,7 @@ const SHELL = [
   "manifest.json",
   "style.css",
   "app.js",
+  "cierre.js",
   "config.js",
   "logo.webp",
   "mascot.webp",

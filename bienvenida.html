@@ -20,6 +20,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="preload" href="fonts/barlow-condensed-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
+  <script src="cierre.js"></script>
   <style>
     /* Solo para la página de bienvenida. Colores y tipos vienen de style.css (los mismos de la app). */
     body.wb { padding-bottom: 0; background:
@@ -443,8 +444,11 @@
 
     syncHash();
     // La primera vez, el vídeo sale antes que nada (en la demo, siempre, para poder verlo)
-    if (!location.hash && (!CONFIG.SUPABASE_URL || !store.get(SEEN_KEY))) openSheet("video", false);
-    checkVideo();
+    const alAbrir = window.brocoliAlAbrir || ((fn) => fn()); // cierre.js: espera al día del estreno
+    alAbrir(() => {
+      if (!location.hash && (!CONFIG.SUPABASE_URL || !store.get(SEEN_KEY))) openSheet("video", false);
+      checkVideo();
+    });
 
     // ---------- PWA: Service Worker ----------
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {

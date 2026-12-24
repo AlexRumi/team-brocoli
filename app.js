@@ -537,4 +537,4 @@ async function init() {
   show("login");
 }
 
-init();
+(window.brocoliAlAbrir || ((fn) => fn()))(init); // cierre.js: espera al día del estreno
