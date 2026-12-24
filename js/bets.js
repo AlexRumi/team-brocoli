@@ -3,7 +3,7 @@
 /*  mes. Cuotas y pagos los calcula la base de datos.                   */
 /* ------------------------------------------------------------------ */
 import { state, app, DEMO } from "./state.js";
-import { $, esc, plural, joinNames, shortDay, addDays, monthName, parseDay, toast } from "./util.js";
+import { $, BC, esc, plural, joinNames, shortDay, addDays, monthName, parseDay, toast } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, openSheet, closeSheet } from "./ui.js";
 import { vhead } from "./ranking.js";
@@ -62,7 +62,7 @@ export function renderBets() {
     el.innerHTML = `${vhead("Apuestas", icon("ticket", "green"))}<p class="muted center empty">${loading ? "Cargando…" : "Las apuestas todavía no están disponibles."}</p>`;
     return;
   }
-  el.innerHTML = `${vhead("Apuestas", icon("ticket", "green"), false, `<span class="bt-bal"><b>${pts(me().balance)}</b> brocoins</span>`)}
+  el.innerHTML = `${vhead("Apuestas", icon("ticket", "green"), false, `<span class="bt-bal"><b>${pts(me().balance)}</b> ${BC}</span>`)}
     ${powerCard()}
     <p class="bt-when ${tab === "future" ? "gone" : ""} ${isOpen() ? "open" : ""}">${isOpen() ? (DEMO ? "Abiertas. En la app real se cierran el martes a las 23:59" : "Abiertas hasta el martes a las 23:59") : cur() ? `Cerradas. Se pagan a partir del ${esc(shortDay(addDays(B().week, 8)))}` : "Abren el lunes"}</p>
     <div class="seg sm" role="tablist">${TABS.filter(([k]) => k !== "future" || B().futures).map(([k, t]) => [k, k === "bet" && cur() && !isOpen() ? "En juego" : t]).map(([k, t]) => `<button role="tab" class="${tab === k ? "active" : ""}" data-bt-tab="${k}">${t}</button>`).join("")}</div>
@@ -184,7 +184,7 @@ function ticket(b) {
   const st = { open: "En juego", won: `+${pts(b.payout - b.stake)}`, lost: `−${pts(b.stake)}`, void: "Devuelta" }[b.status];
   return `<div class="card tk ${b.status}"><div class="tk-h">${b.player === state.me ? "" : avatar(b.player, 26)}<b>${b.player === state.me ? (b.legs.length > 1 ? "Combinada" : "Sencilla") : esc(b.player)}</b><span class="tk-st">${st}</span></div>
     ${b.legs.map((k) => { const m = market(k, b.week); if (!m) return ""; const live = b.status === "open" && !open; const [txt, now] = live ? progressOf(m) : ["", m.result]; return `<div class="tk-leg ${now || ""}"><i>${now === "won" ? icon("check") : now === "lost" ? icon("x") : ""}</i><span>${esc(m.label)}${txt ? `<small>${esc(txt)}</small>` : ""}</span><b>${od(m.odds)}</b></div>`; }).join("")}
-    <div class="tk-f"><span>${pts(b.stake)} brocoins a ${od(b.odds)}${b.status === "open" ? ` · cobras ${pts(Math.round(b.stake * b.odds))}` : ""}</span>${open && b.player === state.me ? `<button class="link danger" data-bt-cancel="${esc(b.id)}">Retirar</button>` : ""}</div>${b.status === "open" && b.player === state.me ? NO_CASH : ""}</div>`;
+    <div class="tk-f"><span>${pts(b.stake)} ${BC} a ${od(b.odds)}${b.status === "open" ? ` · cobras ${pts(Math.round(b.stake * b.odds))}` : ""}</span>${open && b.player === state.me ? `<button class="link danger" data-bt-cancel="${esc(b.id)}">Retirar</button>` : ""}</div>${b.status === "open" && b.player === state.me ? NO_CASH : ""}</div>`;
 }
 
 function mineTab() {
@@ -225,7 +225,7 @@ function tableTab() {
   const lead = [...rows].sort((a, b) => b.month - a.month)[0];
   return `<ol class="ranking bt-rank">${rows.map((r, i) => `<li class="${r.player === state.me ? "me" : ""}" data-profile="${esc(r.player)}"><span class="r-pos">${i + 1}</span>${avatar(r.player, 38)}
       <div class="r-main"><b>${esc(r.player)}</b><span class="r-title">${r.month > 0 ? "+" : r.month < 0 ? "−" : ""}${pts(Math.abs(r.month))} este mes${isOpen() && !r.played ? " · aún no ha jugado" : ""}</span></div><b class="bt-pts">${pts(r.balance)}</b></li>`).join("")}</ol>
-    ${last?.titles?.length ? `<div class="card"><div class="card-h"><h2>Títulos de la semana</h2><span class="muted xs">${esc(range(last.week))}</span></div>${last.titles.map((t) => `<div class="bt-title"><span>${TITLES[t.key][0]}</span><div><b>${TITLES[t.key][1]}</b><small>${esc(t.text)}</small></div><em>${esc(joinNames(t.names))}</em></div>`).join("")}</div>` : ""}
+    ${last?.titles?.length ? `<div class="card"><div class="card-h"><h2>Títulos de la semana</h2><span class="muted xs">${esc(range(last.week))}</span></div>${last.titles.map((t) => `<div class="bt-title"><span>${TITLES[t.key][0]}</span><div><b>${TITLES[t.key][1]}</b><small>${esc(t.text).replace(/(\d) brocoins/g, `$1 ${BC}`)}</small></div><em>${esc(joinNames(t.names))}</em></div>`).join("")}</div>` : ""}
     <div class="card"><div class="card-h"><h2>El poder del mes</h2></div><p class="muted small">Quien más brocoins gane en el mes decide algo sobre el último: un mote, un reto para todos o una sentencia. ${lead.month > 0 ? `De momento va ganando <b>${esc(lead.player)}</b>.` : "De momento nadie va ganando."}</p></div>`;
 }
 
@@ -234,7 +234,7 @@ function powerCard() {
   if (!p) return "";
   const mes = monthName(p.month), mine = p.winner === state.me;
   if (!p.used_at) return mine
-    ? `<div class="card bt-power"><div><b>Tienes el poder de ${esc(mes)}</b><span>Ganaste ${pts(p.net)} brocoins. Decide qué le toca a ${esc(p.loser)}.</span></div><button class="btn sm" data-bt-power>Usarlo</button></div>`
+    ? `<div class="card bt-power"><div><b>Tienes el poder de ${esc(mes)}</b><span>Ganaste ${pts(p.net)} ${BC}. Decide qué le toca a ${esc(p.loser)}.</span></div><button class="btn sm" data-bt-power>Usarlo</button></div>`
     : `<div class="card bt-power off"><div><b>${esc(p.winner)} tiene el poder de ${esc(mes)}</b><span>Aún no ha decidido qué hacer con ${p.loser === state.me ? "contigo" : esc(p.loser)}.</span></div></div>`.replace("hacer con contigo", "hacer contigo");
   if (p.kind === "sentencia" && !p.done_at) return `<div class="card bt-power off"><div><b>Sentencia para ${esc(p.loser)}</b><span>${esc(p.body)}</span></div>${mine ? '<button class="btn sm ghost" data-bt-done>Cumplida</button>' : ""}</div>`;
   return moteOf(p.loser) ? `<div class="card bt-power off"><div><b>${esc(p.loser)} ahora es «${esc(p.body)}»</b><span>Durante una semana, por orden de ${esc(p.winner)}.</span></div></div>` : "";

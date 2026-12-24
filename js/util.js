@@ -174,3 +174,6 @@ function tiffDate(v, t) {
   const m = raw && /^(\d{4}):(\d{2}):(\d{2})/.exec(raw);
   return m && m[1] !== "0000" ? `${m[1]}-${m[2]}-${m[3]}` : null;
 }
+
+// La moneda de las apuestas: junto a un número sale el brócoli; en las frases se dice «brocoins»
+export const BC = '<span class="bc" role="img" aria-label="brocoins">🥦</span>';

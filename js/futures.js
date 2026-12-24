@@ -4,7 +4,7 @@
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
 import { state, app, DEMO } from "./state.js";
-import { $, esc, plural, joinNames, shortDay, addDays, monthName, dayOfTs, toast } from "./util.js";
+import { $, BC, esc, plural, joinNames, shortDay, addDays, monthName, dayOfTs, toast } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, openSheet, closeSheet } from "./ui.js";
 import { monthRanking } from "./stats.js";
@@ -71,8 +71,8 @@ function ticket(b) {
   const undo = b.player === state.me && b.status === "open" && Date.now() - Date.parse(b.created_at) < 600000;
   return `<div class="card tk ${b.status}"><div class="tk-h">${b.player === state.me ? "" : avatar(b.player, 26)}<b>${b.player === state.me ? nameOf(b.period) : `${esc(b.player)} · ${nameOf(b.period)}`}</b><span class="tk-st">${st}</span></div>
     <div class="tk-leg ${b.status === "open" ? "" : b.status}"><i>${b.status === "won" ? icon("check") : b.status === "lost" ? icon("x") : ""}</i><span>${esc(label(b))}${b.status === "open" ? `<small>${esc(progress(b))}</small>` : ""}</span><b>${od(b.odds)}</b></div>
-    <div class="tk-f"><span>${pts(b.stake)} brocoins a ${od(b.odds)}${b.status === "open" ? ` · cobras ${pts(Math.round(b.stake * b.odds))}` : ""}</span>${undo ? `<button class="link danger" data-ft-cancel="${esc(b.id)}">Retirar</button>` : ""}</div>
-    ${b.player !== state.me || b.status !== "open" || undo ? "" : b.cash ? `<button class="btn ghost wide cash-out ${b.cash >= b.stake ? "up" : "down"}" data-ft-cash="${esc(b.id)}"><span>Cash Out</span><b>${pts(b.cash)} brocoins</b></button>` : NO_CASH}</div>`;
+    <div class="tk-f"><span>${pts(b.stake)} ${BC} a ${od(b.odds)}${b.status === "open" ? ` · cobras ${pts(Math.round(b.stake * b.odds))}` : ""}</span>${undo ? `<button class="link danger" data-ft-cancel="${esc(b.id)}">Retirar</button>` : ""}</div>
+    ${b.player !== state.me || b.status !== "open" || undo ? "" : b.cash ? `<button class="btn ghost wide cash-out ${b.cash >= b.stake ? "up" : "down"}" data-ft-cash="${esc(b.id)}"><span>Cash Out</span><b>${pts(b.cash)} ${BC}</b></button>` : NO_CASH}</div>`;
 }
 
 /* ---------------- Boleto ---------------- */
