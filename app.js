@@ -260,11 +260,17 @@ function openingNotices() {
   localStorage.setItem(seenKey, JSON.stringify(done));
 }
 
+// El logo se queda al menos SPLASH_MIN (si no, es un parpadeo) y se desvanece mientras aparece la app
+const SPLASH_MIN = 1100, SPLASH_FADE = 700;
+let splashFrom = 0;
 function hideSplash() {
   const s = $("#splash");
-  if (!s) return;
-  s.classList.add("off");
-  setTimeout(() => s.remove(), 250);
+  if (!s || s.dataset.bye) return;
+  s.dataset.bye = "1";
+  setTimeout(() => {
+    s.classList.add("off");
+    setTimeout(() => s.remove(), SPLASH_FADE);
+  }, Math.max(0, SPLASH_MIN - (performance.now() - splashFrom)));
 }
 
 async function enterApp(first) {
@@ -519,6 +525,7 @@ function watchUpdates() {
 }
 
 async function init() {
+  splashFrom = performance.now();
   watchUpdates();
   buildChrome();
   bindEvents();

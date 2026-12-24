@@ -1033,6 +1033,10 @@ i.j { background: var(--gold); opacity: .8; }
 .ft-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; } .ft-two > div { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 14px 8px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); } .ft-two b { font-family: var(--display); font-size: 1.7rem; line-height: 1.1; } .ft-two small, .ft-two span { color: var(--muted); font-size: .78rem; }
 
 /* arranque: el logo hasta que hay algo que enseñar */
-.splash { position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 18px; background: var(--bg, #0c0d0c); transition: opacity .2s; } .splash.off { opacity: 0; pointer-events: none; }
+.splash { position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 18px; background: var(--bg, #0c0d0c); } .splash.off { pointer-events: none; animation: splashBg .7s ease-in-out forwards; }
 .splash img { width: 128px; height: 128px; animation: splash 1.6s ease-in-out infinite; } .splash p { margin: 0; opacity: 0; color: var(--muted); font-size: .9rem; animation: fade .4s 10s forwards; } .splash a { color: var(--green); }
+.splash.off img { animation: splashLogo .7s ease-in forwards; }
+@keyframes splashBg { 30% { opacity: 1; } to { opacity: 0; } }
+@keyframes splashLogo { to { transform: scale(1.35); opacity: 0; filter: blur(8px); } }
+@media (prefers-reduced-motion: reduce) { .splash img { animation: none; } .splash.off img { animation: none; } }
 @keyframes splash { 50% { transform: scale(1.05); } }
