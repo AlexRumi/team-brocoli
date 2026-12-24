@@ -12,7 +12,7 @@ import { vhead } from "./ranking.js";
 import { medalsFor, yearSummary, monthlyCounts, challengeProgress, CHALLENGE_KINDS, wrappedData, heatLevel } from "./stats.js";
 import { RULES_HTML } from "./rules-text.js";
 import { bugsCard, loadBugs, openBugs } from "./bugs.js";
-import { PUSH_KINDS, pushStatus, pushSettings } from "./push.js";
+import { isIOS, PUSH_KINDS, pushStatus, pushSettings } from "./push.js";
 
 const playerChips = (cur, attr, extra = []) => `<div class="chips scroll-x">${[...extra, ...state.players.map((p) => ({ key: p.name, label: p.name, av: true }))]
   .map((o) => `<button class="chip ${cur === o.key ? "active" : ""}" ${attr}="${esc(o.key)}">${o.av ? avatar(o.key, 22) : ""}${esc(o.label)}</button>`).join("")}</div>`;
@@ -425,6 +425,7 @@ function pushCardHtml() {
   const { on, prefs } = pushSettings();
   return card(`    <div class="set-row"><div><b>Activar en este móvil</b><span class="muted xs">Te avisamos aunque la app esté cerrada</span></div>${sw("data-push-on", on)}</div>
     <div class="push-kinds ${on ? "" : "off"}">${PUSH_KINDS.filter((k) => !k.admin || state.players.find((p) => p.name === state.me)?.admin).map((k) => `<div class="set-row"><div><b>${esc(k.t)}</b><span class="muted xs">${esc(k.d)}</span></div>${sw(`data-push-kind="${k.key}"`, prefs[k.key], on ? "" : "disabled")}</div>`).join("")}</div>
+    ${isIOS() || DEMO ? `<p class="muted small"><b>¿Tienes iPhone y no ves salir los avisos en pantalla?</b> En <b>Ajustes → Notificaciones → Team Brócoli</b>, marca <b>Tiras</b>, <b>Pantalla bloqueada</b> y <b>Sonidos</b>, y comprueba que no tienes puesto <b>No molestar</b>.</p>` : ""}
     ${DEMO ? `<button class="btn ghost wide" data-push-test>Probar notificación</button>` : ""}`);
 }
 

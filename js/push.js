@@ -23,7 +23,7 @@ export const PUSH_KINDS = [
 ];
 const DEFAULT_PREFS = Object.fromEntries(PUSH_KINDS.map((k) => [k.key, true]));
 
-const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+export const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const device = () => (isIOS() ? "ios" : /Android/i.test(navigator.userAgent) ? "android" : "pc");
 // Lo que ofrece la app de Android (ver android/ en la rama "android"). En el navegador no existe.
