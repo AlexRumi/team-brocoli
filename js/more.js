@@ -426,9 +426,10 @@ function backupCard() {
   let last = null;
   try { last = localStorage.getItem(BACKUP_KEY); } catch {}
   const app = !!globalThis.BrocoliApp && !BrocoliApp.save;
-  return fold("setBackup", "download", "Copia de seguridad", `<p class="muted small">Descarga un archivo con todos los datos: entrenos, faltas, juicios, chat y apuestas. Guárdalo en el ordenador o en Drive. No lleva los PIN ni las fotos, y las apuestas abiertas de los demás no salen.</p>
+  return fold("setBackup", "download", "Copia de seguridad", `<p class="muted small"><b>Cada lunes se guarda una copia sola</b> en tu repositorio privado de GitHub. Si quieres otra, descárgala aquí.</p>
+    <p class="muted small">Es un archivo con todos los datos: entrenos, faltas, juicios, chat y apuestas. Guárdalo en el ordenador o en Drive. No lleva los PIN ni las fotos, y las apuestas abiertas de los demás no salen.</p>
     ${app ? '<div class="nudge">Esta versión de la app de Android no sabe guardar archivos. Instala la nueva desde <b>teambrocoli.es/bienvenida.html</b> o saca la copia desde el navegador:<br><b>1.</b> Abre Chrome, en el móvil o en el ordenador, y entra en <b>teambrocoli.es</b> con tu PIN.<br><b>2.</b> Ve a <b>Más → Configuración → Copia de seguridad</b> y pulsa <b>Descargar copia</b>.<br><b>3.</b> El archivo se queda en Descargas.</div>' : `<button class="btn primary wide" id="backupBtn">${icon("download")} Descargar copia</button>`}
-    <p class="muted xs">${last ? `Última copia desde aquí: ${esc(shortDay(last))}. ` : ""}Con una al mes sobra.</p>`);
+    <p class="muted xs">${last ? `Última copia desde aquí: ${esc(shortDay(last))}. ` : ""}No hace falta que lo hagas tú: es por si quieres tener otra a mano.</p>`);
 }
 export async function downloadBackup() {
   if (DEMO) return toast("En la demo no se puede descargar. En la app publicada sí funciona.");
