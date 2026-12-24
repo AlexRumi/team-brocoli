@@ -16,12 +16,13 @@ import { renderChat, onChatClick, sendChat, onChatPhoto, clearChatPhoto, refresh
 import { openLightbox, openPhotoUrl, closeLightbox, lbStep, toggleKudos, deleteFromLightbox, bindSwipe } from "./js/gallery.js";
 import {
   openRename, submitRename, submitInvite, uninvite, renderMore, renderAchievements, openMedal, renderStats, renderChallenges, openNewChallenge, onChallengeKind, applyTemplate, submitChallenge,
-  deleteChallenge, renderHeatmap, openWrapped, wrStep, closeWrapped, renderRules, renderSettings, copyLink, downloadReminder, onAvatarChosen, openAvatarEditor, avatarEditorPick, saveAvatarStyle,
+  deleteChallenge, renderHeatmap, openWrapped, wrStep, closeWrapped, renderRules, renderSettings, copyLink, downloadBackup, downloadReminder, onAvatarChosen, openAvatarEditor, avatarEditorPick, saveAvatarStyle,
 } from "./js/more.js";
 import { openStories, closeStories, storiesOpen, step as storyStep, pickStories, sendStories } from "./js/stories.js";
 import { renderCourt } from "./js/court.js";
 import { openReport, submitReport } from "./js/trials.js";
 import { renderBets, loadBets, clearBets, onBetsClick, slipWin, submitPower } from "./js/bets.js";
+import { renderFame, renderDinner, onBill } from "./js/fame.js";
 import { noteError, onBugClick, onBugShot, submitBug, submitIdea, loadBugsAdmin, clearBugs } from "./js/bugs.js";
 import { startLive, stopLive } from "./js/live.js";
 import { setPushOn, setPushPref, refreshPush, testPush, clearPushLocal, renamePushLocal } from "./js/push.js";
@@ -36,12 +37,14 @@ const TABS = [
   { view: "bets", ic: "ticket", label: "Apuestas" },
   { view: "more", ic: "more", label: "Más" },
 ];
-const SUB_OF = { achievements: "more", stats: "more", challenges: "more", court: "more", heatmap: "more", rules: "more", settings: "more" };
+const SUB_OF = { achievements: "more", stats: "more", challenges: "more", court: "more", fame: "more", dinner: "more", heatmap: "more", rules: "more", settings: "more" };
 const RENDER = {
   home: renderHome, ranking: renderRanking, profile: renderProfile, chat: renderChat, bets: renderBets, more: renderMore,
-  achievements: renderAchievements, stats: renderStats, challenges: renderChallenges, court: renderCourt, heatmap: renderHeatmap, rules: renderRules, settings: renderSettings,
+  achievements: renderAchievements, stats: renderStats, challenges: renderChallenges, court: renderCourt, fame: renderFame, dinner: renderDinner, heatmap: renderHeatmap, rules: renderRules, settings: renderSettings,
 };
 const stack = [];
+// Apartados que no están en index.html
+for (const v of ["fame", "dinner"]) $("#app").insertAdjacentHTML("beforeend", `<section id="view-${v}" class="view" hidden></section>`);
 let curTab = "home";
 
 function renderView(name) {
@@ -360,6 +363,7 @@ async function onClick(e) {
   if ((b = q("[data-push-test]"))) return testPush();
   if ((b = q("[data-summary-toggle]"))) { state.summaryOpen = !state.summaryOpen; return renderHome(); }
   if ((b = q("[data-summary-x]"))) { localStorage.setItem(SUMMARY_SEEN, b.dataset.summaryX); return renderHome(); }
+  if (q("#backupBtn")) return downloadBackup();
   if ((b = q("#remBtn"))) return downloadReminder();
   if ((b = q("#copyLink"))) return copyLink();
   if ((b = q("#logoutBtn"))) return logout(true);
@@ -430,6 +434,7 @@ function bindEvents() {
   document.addEventListener("submit", onSubmit);
   document.addEventListener("input", (e) => {
     if (e.target.id === "betStake") return slipWin();
+    if (e.target.id === "dinnerBill") return onBill(e.target.value);
     if (e.target.id === "rulesSearch") {
       state.rulesQuery = e.target.value;
       const pos = e.target.selectionStart;

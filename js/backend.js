@@ -297,6 +297,10 @@ export async function makeSupabaseBackend() {
       try { return (await rpc("bug_list", { p_name: name, p_pin: tok })).map((b) => ({ ...b, url: pub(b.photo_path) })); }
       catch (err) { if (missingFn(err.message)) return null; throw err; }
     },
+    async backup(name, tok) {
+      try { return await rpc("admin_backup", { p_name: name, p_pin: tok }); }
+      catch (err) { throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v22-copia.sql en Supabase") : err; }
+    },
     async setBugDone(name, tok, id, on) {
       const path = await rpc("set_bug_done", { p_name: name, p_pin: tok, p_id: id, p_done: on });
       if (path) await removeQuiet([path]);

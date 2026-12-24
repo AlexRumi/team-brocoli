@@ -4,8 +4,8 @@
 /*  reales: nada se inventa ni se guarda aparte.                         */
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
-import { state, GOAL, JUDGE_MS, APPEAL_MS } from "./state.js";
-import { todayStr, firstOpenDay, addDays, mondayOf, daysBetween, monthName, maxDay, minDay, plural, addMonths, dowIndex, parseDay, shortDay, niceDay } from "./util.js";
+import { state, GOAL, JUDGE_MS, APPEAL_MS, DEMO } from "./state.js";
+import { todayStr, dayOfTs, firstOpenDay, addDays, mondayOf, daysBetween, monthName, maxDay, minDay, plural, addMonths, dowIndex, parseDay, shortDay, niceDay } from "./util.js";
 
 // Juicio: cada ronda dura JUDGE_HOURS. Gana la mayoría de los compañeros;
 // si al cerrar no hay mayoría, decide quién tiene más votos (empate = se acepta).
@@ -250,6 +250,8 @@ function computeRemontada(st) {
   return { who: best > 0 ? Object.keys(by).filter((n) => by[n] === best) : [], by, best };
 }
 
+export const monthRanking = (ym) => rankRows(maxDay(ym + "-01", CONFIG.SEASON_START), minDay(addDays(addMonths(ym, 1) + "-01", -1), CONFIG.SEASON_END));
+
 /* ---------------- Series para estadísticas ---------------- */
 export function monthlyCounts(name, fromYm, toYm) {
   const out = [];
@@ -308,7 +310,58 @@ export const MEDALS = [
   { id: "comeback", name: "El Comeback", desc: "El que más ha mejorado de un mes cerrado al siguiente.", shape: "crown", tier: "green", glyph: "🚀", live: true },
   { id: "motivador", name: "El Motivador", desc: "El que más anima al grupo.", shape: "crown", tier: "green", glyph: "📣", live: true },
   { id: "loser", name: "Fucking Loser", desc: "La medalla que nadie quiere: más faltas injustificadas. Paga la mitad de la cena.", shape: "crown", tier: "red", glyph: "💀", live: true, shame: true },
+  // Ocultas: salen como «???» hasta que alguien del grupo las gana
+  { id: "x1", secret: true, name: "El gallo del corral", desc: "Subir un entreno antes de las 8 de la mañana.", shape: "star", tier: "gold", glyph: "🐓" },
+  { id: "x2", secret: true, name: "Por los pelos", desc: "Subir tres entrenos pasada la medianoche, antes de las 2:00.", shape: "star", tier: "silver", glyph: "🦉" },
+  { id: "x3", secret: true, name: "Ni en festivo", desc: "Entrenar en Navidad, Año Nuevo o Reyes.", shape: "star", tier: "red", glyph: "🎄" },
+  { id: "x4", secret: true, name: "Domingo de resurrección", desc: "Entrenar cuatro domingos.", shape: "hex", tier: "silver", glyph: "🪦" },
+  { id: "x5", secret: true, name: "Sin días libres", desc: "Entrenar los siete días de una semana.", shape: "shield", tier: "legend", glyph: "🤖" },
+  { id: "x6", secret: true, name: "Despertado a toques", desc: "Entrenar el mismo día que te dan un toque.", shape: "hex", tier: "bronze", glyph: "⏰" },
+  { id: "x7", secret: true, name: "Pico de oro", desc: "Darle la vuelta a un juicio en el último recurso.", shape: "crown", tier: "gold", glyph: "🦜" },
+  { id: "x8", secret: true, name: "Falso testigo", desc: "Perder dos denuncias que pusiste tú.", shape: "crown", tier: "red", glyph: "🤥" },
+  { id: "x9", secret: true, name: "La manada", desc: "Que entrenéis todos el mismo día.", shape: "star", tier: "green", glyph: "🐺" },
+  { id: "x10", secret: true, name: "Número redondo", desc: "Llegar a 69 entrenos.", shape: "hex", tier: "legend", glyph: "😏" },
+  // La demo no destripa las de verdad: enseña una inventada
+  ...(DEMO ? [{ id: "x0", secret: true, name: "Medalla de mentira", desc: "Solo existe en la demo, para ver cómo queda una oculta cuando alguien la destapa.", shape: "star", tier: "gold", glyph: "🥸" }] : []),
 ];
+
+// Quién ha ganado cada medalla oculta: { x1: { Alex: { day, at } } }. Se calcula una vez por cada carga
+const secretMemo = new WeakMap();
+function secretWins() {
+  if (secretMemo.has(state.stats)) return secretMemo.get(state.stats);
+  if (DEMO) { const c = state.checkins.find((x) => x.player === state.players[0]?.name); return c ? { x0: { [c.player]: { day: c.day, at: null } } } : {}; }
+  const wins = {}, win = (id, name, c) => { (wins[id] ??= {})[name] ??= { day: c.day || dayOfTs(c.at), at: c.created_at || c.at || null }; };
+  const hour = (ts) => Number(new Date(ts).toLocaleString("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hourCycle: "h23" }));
+  const byDay = {};
+  for (const { name } of state.players) {
+    const mine = state.checkins.filter((c) => c.player === name).sort((a, b) => a.day.localeCompare(b.day));
+    let late = 0, sundays = 0;
+    const week = {};
+    mine.forEach((c, i) => {
+      const h = hour(c.created_at), same = dayOfTs(c.created_at) === c.day, w = mondayOf(c.day);
+      (byDay[c.day] ??= []).push(c);
+      if (same && h >= 4 && h < 8) win("x1", name, c);
+      if (!same && ++late === 3) win("x2", name, c);
+      if (/-(12-25|01-01|01-06)$/.test(c.day)) win("x3", name, c);
+      if (dowIndex(c.day) === 6 && ++sundays === 4) win("x4", name, c);
+      if ((week[w] = (week[w] || 0) + 1) === 7) win("x5", name, c);
+      if (state.nudges.some((n) => n.to_player === name && n.day === c.day && n.created_at < c.created_at)) win("x6", name, c);
+      if (i === 68) win("x10", name, c);
+    });
+  }
+  for (const e of state.excuses) { const v = verdict(e); if (v.round === 2 && v.status === "accepted") win("x7", e.player, { at: e.appeal_at }); }
+  const lies = {};
+  for (const t of [...state.trials].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+    const v = trialVerdict(t);
+    if (v.status !== "innocent") continue;
+    if (v.round === 2) win("x7", t.player, { at: t.appeal_at });
+    if ((lies[t.accuser] = (lies[t.accuser] || 0) + 1) === 2) win("x8", t.accuser, { at: t.appeal_at || t.created_at });
+  }
+  const day = state.players.length > 1 && Object.keys(byDay).sort().find((d) => byDay[d].length === state.players.length);
+  if (day) { const last = byDay[day].reduce((a, c) => (c.created_at > a.created_at ? c : a)); for (const p of state.players) win("x9", p.name, last); }
+  secretMemo.set(state.stats, wins);
+  return wins;
+}
 
 export function medalsFor(name) {
   const st = state.stats;
@@ -320,9 +373,14 @@ export function medalsFor(name) {
   let fullDay = null;
   const perWeek = {};
   for (const c of sorted) { const w = mondayOf(c.day); perWeek[w] = (perWeek[w] || 0) + 1; if (perWeek[w] === 5 && !fullDay) fullDay = c.day; }
-  const has = (k) => s.awardKeys.includes(k);
+  const has = (k) => s.awardKeys.includes(k), secrets = secretWins();
   return MEDALS.map((m) => {
     let done = false, progress = 0, target = 1, date = null, at = null;
+    if (m.secret) {
+      const found = Object.keys(secrets[m.id] || {}), w = secrets[m.id]?.[name];
+      if (!found.length) return { ...m, name: "???", desc: "Nadie la ha descubierto todavía. Alguien la ganará sin querer.", shape: "hex", glyph: "", label: "?", hidden: true, done, progress, target, date, at };
+      return { ...m, done: !!w, progress: w ? 1 : 0, target, date: w?.day || null, at: w?.at || null };
+    }
     if (m.n) { target = m.n; progress = Math.min(count, m.n); done = count >= m.n; if (done) { date = sorted[m.n - 1]?.day; at = sorted[m.n - 1]?.created_at; } }
     else if (m.streak) { target = m.streak; progress = Math.min(s.bestStreak, m.streak); done = s.bestStreak >= m.streak; if (done) date = s.streakReached[m.streak]; }
     else if (m.id === "full") { target = 5; progress = Math.min(5, Math.max(0, ...Object.values(perWeek))); done = !!fullDay; date = fullDay; }

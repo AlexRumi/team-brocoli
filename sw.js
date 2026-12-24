@@ -11,7 +11,7 @@
 /*  - Muestra las notificaciones push y abre la pantalla que indican.  */
 /*  Si cambias la lista de archivos, sube el número de VERSION.        */
 /* ------------------------------------------------------------------ */
-const VERSION = "v26";
+const VERSION = "v27";
 const CACHE = `team-brocoli-${VERSION}`;
 
 // Rutas relativas a donde está este archivo: funcionan en https://usuario.github.io/repo/
@@ -44,6 +44,7 @@ const SHELL = [
   "js/court.js",
   "js/demo-bets.js",
   "js/demo-seed.js",
+  "js/fame.js",
   "js/gallery.js",
   "js/home.js",
   "js/icons.js",
