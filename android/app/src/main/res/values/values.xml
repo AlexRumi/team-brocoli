@@ -4,7 +4,7 @@
   <color name="bg">#0C0D0C</color>
   <color name="green">#8BD346</color>
   <style name="App" parent="@android:style/Theme.Material.NoActionBar">
-    <item name="android:windowBackground">@color/bg</item>
+    <item name="android:windowBackground">@drawable/arranque</item>
     <item name="android:statusBarColor">@color/bg</item>
     <item name="android:navigationBarColor">@color/bg</item>
     <item name="android:colorAccent">@color/green</item>

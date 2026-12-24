@@ -7,8 +7,9 @@ import { CONFIG } from "../config.js";
 import { state, app, GOAL, DEMO, KEYS } from "./state.js";
 import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, parseDay, daysBetween, niceDay, shortDay, hourMadrid, lateNight, firstOpenDay, ago, compressImage, dayOfTs, toast, vibrate, madridMidnightMs, countdownParts, photoDay } from "./util.js";
 import { icon } from "./icons.js";
+import { photoButtons } from "./photo.js";
 import { avatar, mascot, progress, openSheet, closeSheet, celebrate, medalPopup } from "./ui.js";
-import { verdict, canAppealExcuse, juiciosToVote, trialsToVote, medalsFor, challengeProgress, CHALLENGE_KINDS, weeklySummary } from "./stats.js";
+import { withMates, verdict, excuseEnd, excuseWhat, awayOn, canAppealExcuse, juiciosToVote, trialsToVote, medalsFor, challengeProgress, CHALLENGE_KINDS, weeklySummary } from "./stats.js";
 
 const WD = ["L", "M", "X", "J", "V", "S", "D"];
 
@@ -29,7 +30,7 @@ export function activityEvents(sinceTs) {
   const ev = [];
   for (const c of state.checkins) {
     if (sinceTs && c.created_at < sinceTs) continue;
-    ev.push({ ts: c.created_at, who: c.player, kind: "checkin", text: `ha entrenado${c.day !== dayOfTs(c.created_at) ? " (ayer)" : ""}`, emoji: "💪", photo: c.url, id: c.id });
+    ev.push({ ts: c.created_at, who: c.player, kind: "checkin", text: `ha entrenado${withMates(c)}${c.day !== dayOfTs(c.created_at) ? " (ayer)" : ""}`, emoji: "💪", photo: c.url, id: c.id });
   }
   for (const p of state.plans) {
     if (p.cancelled_at || (sinceTs && p.created_at < sinceTs)) continue;
@@ -47,7 +48,7 @@ export function activityEvents(sinceTs) {
   }
   for (const e of state.excuses) {
     if (sinceTs && e.created_at < sinceTs) continue;
-    ev.push({ ts: e.created_at, who: e.player, kind: "juicio", text: `ha pedido justificar el ${niceDay(e.day)}`, emoji: "⚖️" });
+    ev.push({ ts: e.created_at, who: e.player, kind: "juicio", text: `ha pedido justificar ${excuseWhat(e)}`, emoji: "⚖️" });
   }
   // Logros por número de entrenos: se fechan con el fichaje que los desbloqueó
   for (const p of state.players) {
@@ -93,7 +94,7 @@ export function renderHome() {
   const me = byName[state.me];
   if (!me) return;
   const weekGoal = Math.max(0, GOAL - me.weekJ);
-  const left = weekGoal - me.week;
+  const left = weekGoal - me.week, away = awayOn(state.me, today);
   const nBell = bellCount();
   const nCourt = courtAlerts(today).filter((a) => a.cls !== "mine").length; // solo lo que espera algo de ti
   const rk = app.rankDelta?.(state.me);
@@ -120,8 +121,8 @@ export function renderHome() {
 
   const done = left <= 0;
   const weekCard = `<div class="card week-card">
-      <div class="wk-top"><div class="wk-n ${done ? "ok" : ""}">${me.week}<small>/${weekGoal}</small></div>
-        <div class="wk-t"><b>${done ? "Semana cumplida" : `Te ${left === 1 ? "falta 1 entreno" : `faltan ${left} entrenos`}`}</b><span>${done ? "Esta semana no sumas faltas" : preseasonTarget(today) ? "Calentamiento: aún no hay faltas" : "para no sumar faltas"}${me.weekJ ? ` · ${plural(me.weekJ, "día justificado", "días justificados")}` : ""}</span></div>
+      <div class="wk-top"><div class="wk-n ${done ? "ok" : ""}">${me.week}${weekGoal ? `<small>/${weekGoal}</small>` : ""}</div>
+        <div class="wk-t"><b>${away && !weekGoal ? (away.kind === "lesion" ? "A recuperarse" : "De vacaciones") : done ? "Semana cumplida" : `Te ${left === 1 ? "falta 1 entreno" : `faltan ${left} entrenos`}`}</b><span>${away && !weekGoal ? `Hasta el ${esc(shortDay(away.day_end))}` : done ? "Esta semana no sumas faltas" : preseasonTarget(today) ? "Calentamiento: aún no hay faltas" : "para no sumar faltas"}${me.weekJ ? ` · ${plural(me.weekJ, "día justificado", "días justificados")}` : ""}</span></div>
         <div class="wk-s" aria-label="Racha de ${plural(me.streak, "semana", "semanas")}"><b>🔥 ${me.streak}</b><span>racha</span></div></div>
       <div class="week-cal">${cal}</div></div>`;
 
@@ -131,7 +132,7 @@ export function renderHome() {
       ${icon(both ? "check" : "camera")}<b>${both ? "Entreno de hoy subido" : "Subir entreno"}</b></button>
     <button class="dock-ex" data-excuse>${icon("note")}<span>Justificar</span></button></div>`;
 
-  html(header + storiesBar() + hello + preseasonCard(today) + newsCard() + nudgesReceived(today) + weekCard + plansCard(today) + summaryCard(today)
+  html(header + storiesBar() + hello + preseasonCard(today) + newsCard() + nudgesReceived(today) + taggedCard() + weekCard + plansCard(today) + summaryCard(today)
     + loserCard(stats, byName, loserWho, today) + groupWeekCard() + challengeCard() + activityCard() + dock, $("#view-home"));
   startCountdown();
 }
@@ -145,12 +146,12 @@ function courtAlerts(today = todayStr()) {
   const alerts = trialAlerts();
   for (const e of juiciosToVote().sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     const v = verdict(e);
-    alerts.push({ id: e.id, cls: "", text: `<b>${v.round === 2 ? "Recurso" : "Juicio"} en curso:</b> ${esc(e.player)} ${v.round === 2 ? "recurre" : "justifica"} la falta del ${esc(niceDay(e.day))}. Falta tu voto.`, btn: "Votar" });
+    alerts.push({ id: e.id, cls: "", text: `<b>${v.round === 2 ? "Recurso" : "Juicio"} en curso:</b> ${esc(e.player)} ${v.round === 2 ? "recurre" : "justifica"} ${esc(excuseWhat(e))}. Falta tu voto.`, btn: "Votar" });
   }
-  for (const e of state.excuses.filter((x) => x.player === state.me && x.day >= addDays(today, -14))) {
+  for (const e of state.excuses.filter((x) => x.player === state.me && excuseEnd(x) >= addDays(today, -14))) {
     const v = verdict(e);
-    if (v.status === "pending") alerts.push({ id: e.id, cls: "mine", text: `<b>Tu ${v.round === 2 ? "recurso" : "juicio"} está en votación</b> (falta del ${esc(niceDay(e.day))}): ✅ ${v.cur.yes.length} · ❌ ${v.cur.no.length}`, btn: "Ver" });
-    else if (canAppealExcuse(e, v)) alerts.push({ id: e.id, cls: "bad", text: `<b>Te han rechazado la justificación</b> del ${esc(niceDay(e.day))}. Puedes recurrir hasta 4 días después de pedirla.`, btn: "Recurrir" });
+    if (v.status === "pending") alerts.push({ id: e.id, cls: "mine", text: `<b>Tu ${v.round === 2 ? "recurso" : "juicio"} está en votación</b> (${esc(excuseWhat(e).replace(/^las? /, ""))}): ✅ ${v.cur.yes.length} · ❌ ${v.cur.no.length}`, btn: "Ver" });
+    else if (canAppealExcuse(e, v)) alerts.push({ id: e.id, cls: "bad", text: `<b>Te han rechazado la justificación</b> de ${esc(excuseWhat(e))}. Puedes recurrir hasta 4 días después de pedirla.`, btn: "Recurrir" });
   }
   return alerts;
 }
@@ -202,6 +203,7 @@ function nudgeText(me, today) {
   const gap = last ? daysBetween(last, today) : null;
   let msg = "";
   if (today < CONFIG.SEASON_START || today > CONFIG.SEASON_END) msg = "";
+  else if (awayOn(me.name, today)) msg = "";
   else if (!me.didToday && hourMadrid() >= 21) msg = "Son más de las 21:00 y hoy no has subido tu entreno. Si has ido, sube la foto 📸 Tienes hasta las 2:00.";
   else if (left <= 0) msg = "";
   else if (left > daysLeft) msg = `Esta semana ya no llegas: vas a sumar ${plural(left - daysLeft, "falta", "faltas")} como mínimo 😬`;
@@ -322,6 +324,30 @@ export const canNudge = (name) => { const d = idleDays(name); return d === null 
 export const nudgedToday = (from, to) => (state.nudges || []).some((n) => n.from_player === from && n.to_player === to && n.day === todayStr());
 
 // Aviso en Inicio cuando alguien te ha dado un toque hoy
+// «X dice que fuisteis juntos»: durante 2 días, hasta que respondas
+const TAG_SEEN = "brocoli-tags-seen";
+const tagsSeen = () => { try { return JSON.parse(localStorage.getItem(TAG_SEEN)) || []; } catch { return []; } };
+function taggedCard() {
+  const seen = tagsSeen(), since = new Date(Date.now() - 2 * 86400000).toISOString();
+  const me = state.stats.byName[state.me];
+  return state.checkins.filter((c) => c.mates?.includes(state.me) && c.created_at > since && !seen.includes(c.id)).map((c) => {
+    const txt = me.days.has(c.day) ? "Los dos habéis subido el entreno: cuenta como día juntos."
+      : c.day >= firstOpenDay() ? "Tú aún no has subido el tuyo. Sin tu foto no te cuenta."
+        : "No subiste tu entreno ese día, así que no te cuenta.";
+    return `<div class="card nudge-in tagged"><div class="ni-ic">🤝</div><div class="ni-tx">
+      <b>${esc(c.player)} dice que fuisteis juntos el ${esc(niceDay(c.day))}</b><span class="muted small">${txt}</span>
+      <div class="row-btns"><button class="btn primary sm" data-tag-ok="${esc(c.id)}">Es verdad</button><button class="btn ghost sm" data-tag-no="${esc(c.id)}">No, quitarme</button></div></div></div>`;
+  }).join("");
+}
+export async function onTag(b) {
+  const id = b.dataset.tagOk || b.dataset.tagNo;
+  b.disabled = true;
+  try {
+    if (b.dataset.tagNo) { await state.backend.untagMe(state.me, state.token, id); await app.refresh(); toast("Ya no sales en ese entreno"); }
+    else { try { localStorage.setItem(TAG_SEEN, JSON.stringify([...tagsSeen(), id].slice(-30))); } catch {} renderHome(); }
+  } catch (err) { b.disabled = false; app.fail(err); }
+}
+
 function nudgesReceived(today) {
   const from = [...new Set((state.nudges || []).filter((n) => n.to_player === state.me && n.day === today).map((n) => n.from_player))];
   if (!from.length) return "";
@@ -452,23 +478,26 @@ export function openCheckin() {
       <label><input type="radio" name="day" value="${addDays(today, -1)}" ${pickYesterday ? "checked" : "disabled"}><span>Ayer, ${esc(niceDay(addDays(today, -1)))}</span></label>
       <label><input type="radio" name="day" value="${today}" ${me.didToday ? "disabled" : pickYesterday ? "" : "checked"}><span>Hoy, ${esc(niceDay(today))}</span></label>
     </div>` : `<input type="hidden" id="checkinDay" value="${today}">`}
-    <label class="photo-drop" id="photoDrop">
-      <input type="file" accept="image/*" id="photoInput" hidden>
-      <img id="photoPreview" alt="" hidden>
-      <span id="photoLabel">${icon("camera")}<br>Toca para hacer la foto o elegir la captura</span>
-    </label>
+    <div class="photo-drop" id="photoDrop" hidden><img id="photoPreview" alt="" hidden><span id="photoLabel"></span></div>
+    ${photoButtons()}
     <p class="photo-warn" id="photoWarn" hidden></p>
+    ${state.players.length > 1 ? `<div class="mates"><span class="muted small">¿Con quién has ido? (opcional)</span><div class="chips wrap">${state.players.filter((p) => p.name !== state.me).map((p) => `<label class="chip"><input type="checkbox" name="mates" value="${esc(p.name)}">${avatar(p.name, 22)}${esc(p.name)}</label>`).join("")}</div>
+      <span class="muted xs">Le llegará un aviso. Etiquetar no cuenta como entreno: cada uno sube el suyo.</span></div>` : ""}
     <div class="row">
       <button type="button" class="btn ghost" data-close-sheet>Cancelar</button>
       <button type="submit" class="btn primary" id="submitCheckin" disabled>Subir</button>
     </div>
     <p class="error" id="checkinError"></p></form>`, "tall");
-  setTimeout(() => $("#photoInput")?.click(), 50);
 }
 
-export async function onPhotoChosen() {
-  const file = $("#photoInput").files[0];
-  if (!file) return;
+export async function onPhotoChosen(file) {
+  if (!$("#checkinForm")) return;
+  $("#photoDrop").hidden = false;
+  $("#photoPreview").hidden = true;
+  $("#photoLabel").hidden = false;
+  $("#checkinError").textContent = "";
+  $("#submitCheckin").disabled = true;
+  state.photoBlob = null;
   $("#photoLabel").textContent = "Procesando foto…";
   try {
     state.photoDay = await photoDay(file); // antes de comprimir: luego se pierde la fecha
@@ -480,7 +509,7 @@ export async function onPhotoChosen() {
     $("#submitCheckin").disabled = false;
   } catch (err) {
     $("#checkinError").textContent = err.message;
-    $("#photoLabel").textContent = "Toca para hacer la foto o elegir la captura";
+    $("#photoDrop").hidden = true;
   }
 }
 
@@ -513,7 +542,8 @@ export async function submitCheckin(e) {
     const wasDone = before.week >= Math.max(0, GOAL - before.weekJ);
     const posBefore = before.pos;
     const medalsBefore = new Set(medalsFor(state.me).filter((m) => m.done).map((m) => m.id));
-    await state.backend.addCheckin(state.me, state.token, day, state.photoBlob, state.photoDay);
+    await state.backend.addCheckin(state.me, state.token, day, state.photoBlob, state.photoDay,
+      [...document.querySelectorAll("#checkinForm input[name=mates]:checked")].map((x) => x.value));
     state.photoBlob = null;
     closeSheet();
     await app.refresh();
@@ -534,14 +564,41 @@ export async function submitCheckin(e) {
 }
 
 /* ---------------- Justificar ---------------- */
+const EXCUSE_KINDS = {
+  dia: { t: "Un día", max: 14, ph: "Ej: viaje de trabajo, enfermo…", help: "Para hoy (hasta las 2:00 de la madrugada) o hasta dentro de 14 días." },
+  vacaciones: { t: "Vacaciones", max: 60, ph: "Ej: me voy a la playa con la familia", help: "Hasta 14 días seguidos. Pídelas antes de irte: valen desde hoy hasta dentro de 60 días." },
+  lesion: { t: "Lesión", max: 14, ph: "Ej: esguince de tobillo", help: "Sin máximo de días. Pon la fecha en la que calculas volver." },
+};
+const excuseKind = () => $("#excuseForm").elements.exKind.value;
 export function openExcuse() {
-  const today = todayStr();
-  openSheet(`<form id="excuseForm"><h2 class="sheet-title">Falta justificada</h2>
-    <p class="muted small">Para hoy (hasta las 2:00 de la madrugada) o hasta dentro de 14 días. Se abre un juicio en el chat: el grupo vota durante ${CONFIG.JUDGE_HOURS ?? 48} h. Si la rechazan, tienes un último recurso, hasta 4 días después de pedirla.</p>
-    <label class="field">Día <input type="date" id="excuseDay" min="${firstOpenDay()}" max="${addDays(today, 14)}" value="${firstOpenDay()}"></label>
-    <label class="field">Motivo <input id="excuseReason" maxlength="200" placeholder="Ej: viaje de trabajo, enfermo…"></label>
+  const first = firstOpenDay();
+  openSheet(`<form id="excuseForm"><h2 class="sheet-title">Justificar</h2>
+    <div class="seg ex-kind">${Object.entries(EXCUSE_KINDS).map(([k, x], i) => `<label><input type="radio" name="exKind" value="${k}" ${i ? "" : "checked"}><span>${x.t}</span></label>`).join("")}</div>
+    <p class="muted small"><span id="excuseHelp"></span> El grupo lo vota una sola vez en el chat, durante ${CONFIG.JUDGE_HOURS ?? 48} h. Si lo rechazan, tienes un último recurso, hasta 4 días después de pedirlo.</p>
+    <div class="ex-days"><label class="field"><span id="excuseFrom"></span> <input type="date" id="excuseDay" min="${first}" value="${first}"></label>
+      <label class="field" id="excuseEndBox">Último día <input type="date" id="excuseEnd"></label></div>
+    <p class="muted small" id="excuseCount"></p>
+    <label class="field">Motivo <input id="excuseReason" maxlength="200"></label>
     <div class="row"><button type="button" class="btn ghost" data-close-sheet>Cancelar</button><button type="submit" class="btn primary">Justificar</button></div>
     <p class="error" id="excuseError"></p></form>`);
+  $("#excuseForm").onchange = paintExcuse;
+  paintExcuse();
+}
+function paintExcuse() {
+  const k = excuseKind(), x = EXCUSE_KINDS[k], many = k !== "dia", a = $("#excuseDay"), b = $("#excuseEnd");
+  a.max = addDays(todayStr(), x.max);
+  $("#excuseHelp").textContent = x.help;
+  $("#excuseFrom").textContent = many ? "Primer día" : "Día";
+  $("#excuseReason").placeholder = x.ph;
+  $("#excuseEndBox").hidden = $("#excuseCount").hidden = !many;
+  $("#excuseError").textContent = "";
+  if (!many || !a.value) return;
+  b.min = a.value;
+  b.max = addDays(a.value, k === "vacaciones" ? 13 : 365);
+  if (!b.value) b.value = addDays(a.value, 6);
+  if (b.value < b.min) b.value = b.min;
+  if (b.value > b.max) b.value = b.max;
+  $("#excuseCount").textContent = `${plural(daysBetween(a.value, b.value) + 1, "día", "días")}. Cada uno baja en 1 el mínimo de su semana.`;
 }
 
 export async function submitExcuse(e) {
@@ -549,7 +606,7 @@ export async function submitExcuse(e) {
   const btn = $("#excuseForm .btn.primary");
   btn.disabled = true;
   try {
-    await state.backend.addExcuse(state.me, state.token, $("#excuseDay").value, $("#excuseReason").value);
+    await state.backend.addExcuse(state.me, state.token, $("#excuseDay").value, $("#excuseReason").value, excuseKind(), $("#excuseEnd").value);
     closeSheet();
     await app.refresh();
     toast("Justificación enviada a juicio ⚖️ Que no te la tumben 🤞");

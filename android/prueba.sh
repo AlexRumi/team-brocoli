@@ -24,7 +24,15 @@ adb shell am start -W -n $P/.MainActivity; sleep 25; foto 1-abrir
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 adb shell am start -W -n $P/.MainActivity --es url https://teambrocoli.es/prueba.html; sleep 15; foto 5-puente
 adb shell input tap 540 1700; sleep 5; foto 6-elegir-foto; adb shell input keyevent BACK; sleep 2; foto 7-tras-cancelar
+adb shell input tap 540 1450; sleep 6; foto 11-hacer-foto; adb shell input keyevent BACK; sleep 2; foto 12-tras-camara
 adb shell input tap 540 2000; sleep 12; foto 8-dentro
+# Arranque de cero con la sesión iniciada, grabado para ver que no hay cortes
+for n in 1 2; do
+  adb shell am force-stop $P; adb shell input keyevent HOME; sleep 3
+  adb shell screenrecord --time-limit 12 /sdcard/arranque$n.mp4 & sleep 2
+  adb shell am start -W -n $P/.MainActivity > $S/arranque$n.txt; wait $!; sleep 1; adb pull /sdcard/arranque$n.mp4 $S/ >/dev/null
+done
+adb shell ls -l /sdcard/Download > $S/descargas.txt; adb shell "cat /sdcard/Download/prueba*.json" >> $S/descargas.txt
 adb shell input keyevent HOME; sleep 2
 aviso plan "🥦 Fran va hoy al gym" "A las 19:00. ¿Te apuntas?"
 aviso chat "💬 John" "Primer mensaje"; sleep 3

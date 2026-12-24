@@ -20,17 +20,20 @@ const playerChips = (cur, attr, extra = []) => `<div class="chips scroll-x">${[.
 /* ---------------- Menú Más ---------------- */
 const WRAPPED_FROM = `${CONFIG.SEASON_END.slice(0, 4)}-12-01`;
 const TILES = () => [
+  { profile: true, t: "Mi perfil", d: "Tus números, medallas e historial", cls: "wide" },
   { view: "achievements", ic: "medal", t: "Logros", d: "Medallas y títulos", cls: "gold" },
   { view: "challenges", ic: "target", t: "Retos", d: "Retos semanales del grupo", cls: "green" },
   { view: "stats", ic: "chart", t: "Estadísticas", d: "Meses, medias y comparativas", cls: "green" },
   { view: "heatmap", ic: "calendar", t: "Calendario", d: "Mapa de calor del año", cls: "green" },
+  { view: "fame", ic: "crown", t: "Salón de la fama", d: "Y de la vergüenza, mes a mes", cls: "gold" },
   { view: "court", ic: "gavel", t: "El Juzgado", d: "Juicios y antecedentes", cls: "gold" },
+  { view: "dinner", ic: "utensils", t: "La cena", d: "Quién paga y cuánto", cls: "green" },
   todayStr() >= WRAPPED_FROM ? { wrapped: true, ic: "gift", t: "Wrapped", d: "El resumen del año", cls: "gold" }
     : { locked: true, ic: "lock", t: "Wrapped", d: `Se abre el 1 de diciembre de ${WRAPPED_FROM.slice(0, 4)}`, cls: "locked" },
 ];
 export function renderMore() {
-  $("#view-more").innerHTML = `${vhead("Más", icon("more", "green"), false, `<div class="vh-btns"><button class="icon-btn" data-go="rules" aria-label="Normas">${icon("book")}</button><button class="icon-btn" data-go="settings" aria-label="Configuración${openBugs() ? `, ${openBugs()} fallos por arreglar` : ""}">${icon("gear")}${openBugs() ? `<span class="badge">${openBugs()}</span>` : ""}</button></div>`)}
-    <div class="tiles">${TILES().map((t) => `<button class="tile ${t.cls}" ${t.locked ? "disabled" : t.wrapped ? "data-wrapped" : `data-go="${t.view}"`}><span class="tile-ic">${icon(t.ic)}</span><b>${t.t}</b><small>${t.d}</small></button>`).join("")}</div>`;
+  $("#view-more").innerHTML = `${vhead("Más", icon("more", "green"), false, `<div class="vh-btns"><button class="icon-btn" data-go="rules" aria-label="Normas">${icon("book")}</button><button class="icon-btn" data-go="settings" aria-label="Configuración${openBugs() ? `, ${openBugs()} por revisar` : ""}">${icon("gear")}${openBugs() ? `<span class="badge">${openBugs()}</span>` : ""}</button></div>`)}
+    <div class="tiles">${TILES().map((t) => `<button class="tile ${t.cls}" ${t.locked ? "disabled" : t.wrapped ? "data-wrapped" : t.profile ? `data-profile="${esc(state.me)}"` : `data-go="${t.view}"`}>${t.profile ? avatar(state.me, 52) : `<span class="tile-ic">${icon(t.ic)}</span>`}<b>${t.t}</b><small>${t.d}</small>${t.profile ? icon("chevron") : ""}</button>`).join("")}</div>`;
 }
 
 /* ---------------- Logros ---------------- */
@@ -44,15 +47,16 @@ export function renderAchievements() {
     : `<div class="ach-hero">${medalSvg(latest || list[0], 84)}<div><b>${esc(name)}</b><span>${plural(won.length, "medalla conseguida", "medallas conseguidas")} de ${list.length}</span></div></div>`;
   const sec = (t, arr) => arr.length ? `<h3 class="sec-h">${t}</h3><div class="medal-grid">${arr.map((m) => `
     <button class="medal-cell ${m.done ? "on" : ""} ${m.shame && m.done ? "shame" : ""}" data-medal="${m.id}">${medalSvg(m, 72)}<b>${esc(m.name)}</b>
-      ${m.done ? `<span class="muted xs">${m.date ? esc(shortDay(m.date)) : m.live ? "Ahora mismo" : "Conseguido"}</span>` : m.target > 1 ? `${progress((100 * m.progress) / m.target)}<span class="muted xs">${m.progress}/${m.target}</span>` : '<span class="muted xs">Bloqueado</span>'}
+      ${m.done ? `<span class="muted xs">${m.date ? esc(shortDay(m.date)) : m.live ? "Ahora mismo" : "Conseguido"}</span>` : m.target > 1 ? `${progress((100 * m.progress) / m.target)}<span class="muted xs">${m.progress}/${m.target}</span>` : `<span class="muted xs">${m.hidden ? "Oculta" : "Bloqueado"}</span>`}
     </button>`).join("")}</div>` : "";
   $("#view-achievements").innerHTML = `${vhead("Logros y medallas", icon("medal", "gold"), true)}
     ${playerChips(name, "data-medals-for")}
     ${hero}
     ${sec("Entrenamientos", list.filter((m) => m.n))}
-    ${sec("Constancia", list.filter((m) => !m.n && !m.live))}
+    ${sec("Constancia", list.filter((m) => !m.n && !m.live && !m.secret))}
+    ${sec("Ocultas", list.filter((m) => m.secret))}
     ${sec("Títulos en juego", list.filter((m) => m.live))}
-    <p class="muted xs">Los títulos en juego cambian de dueño según la clasificación. Las medallas no cambian el reglamento ni la cena: son por orgullo.</p>`;
+    <p class="muted xs">Las ocultas se destapan para todos cuando alguien gana la primera. Los títulos en juego cambian de dueño según la clasificación. Las medallas no cambian el reglamento ni la cena: son por orgullo.</p>`;
 }
 
 export function openMedal(id) {
@@ -317,16 +321,16 @@ const RULE_SECTIONS = () => {
   return [
     { ic: "📸", t: "Cómo subir un entreno", h: `<ul><li>Botón <b>Subir entreno</b> en Inicio → foto en el gym, con un compañero o captura de la entrada de Basic Fit → <b>Subir</b>.</li><li>Sin foto no vale. Las pruebas tienen que ser del día del entreno.</li><li>Se sube <b>el mismo día</b>, con margen hasta las <b>2:00 de la madrugada</b>. Después se pierde. Uno por día.</li><li>Decir que has ido al gimnasio no equivale a demostrar que has ido.</li><li>Si te equivocas, puedes borrar tu entreno: ábrelo en tu story o en Últimos registros de tu perfil. Si te lo han denunciado, ya no.</li><li>La foto sale en tu story y se borra a las 24 h. El entreno se queda.</li></ul>` },
     { ic: "✅", t: "Asistencias y faltas", h: `<ul><li>Mínimo: <b>${GOAL} entrenamientos por semana</b> (lunes a domingo).</li><li>Al cerrar la semana, cada entreno que falte para llegar al mínimo es <b>1 falta</b>.</li><li>La semana en curso no cuenta hasta que termina.</li><li>Periodo: ${esc(niceDay(CONFIG.SEASON_START))} – ${esc(niceDay(CONFIG.SEASON_END))}. Lo de antes es pretemporada y no suma faltas.</li><li>Quien entre con la temporada empezada cuenta desde el día en que se une.</li><li>Se puede entrenar solo o en grupo: las dos cosas valen.</li></ul>` },
-    { ic: "📝", t: "Justificaciones", h: `<ul><li>Botón <b>Justificar</b> en Inicio: el mismo día (hasta las 2:00 de la madrugada) o hasta 14 días antes, con motivo. Se puede retirar mientras no haya votos.</li><li>Cada día justificado baja el mínimo de esa semana en 1.</li><li>Las faltas justificadas no cuentan para el ranking de ausencias.</li><li>Las excusas no justificadas no eliminan una falta.</li></ul>` },
-    { ic: "⚖️", t: "Juicios y votaciones", h: `<ul><li>Cada justificación abre un juicio en el chat y se vota ✅/❌ durante <b>${J} h</b>.</li><li>Decide la mayoría de los compañeros. Si al cerrar no la hay, gana quien tenga más votos; el empate se acepta.</li><li>El voto es definitivo y nadie vota en su propio juicio.</li><li>Mientras se vota, no cuenta como falta.</li><li>Si sale rechazada, el acusado tiene <b>un último recurso</b>, hasta 4 días después de pedirla: escribe su alegato y se vota otra vez. Si lo pierde, falta firme.</li><li><b>Denunciar un entreno:</b> desde la story o la foto, durante las primeras 24 h. No votan ni el acusado ni quien denuncia, y el empate es inocente.</li><li>Si es <b>culpable</b>, el entreno no cuenta y puede recurrir una vez, hasta 4 días después de la denuncia.</li><li>Si es <b>inocente</b>, quien denunció le paga <b>100 puntos</b> de apuestas.</li></ul>` },
-    { ic: "👋", t: "Quién va hoy", h: `<ul><li>Di si vas <b>hoy o mañana</b> y a qué hora, para que se apunte quien quiera.</li><li>Bajarte el mismo día suma para <b>El Fantasma</b>. Tienes 10 minutos para corregir un error.</li><li>A quien lleve <b>3 días sin ir</b> se le puede dar un toque. Uno al día por persona.</li></ul>` },
+    { ic: "📝", t: "Justificaciones", h: `<ul><li>Botón <b>Justificar</b> en Inicio: el mismo día (hasta las 2:00 de la madrugada) o hasta 14 días antes, con motivo. Se puede retirar mientras no haya votos.</li><li><b>Vacaciones:</b> hasta 14 días seguidos en una sola petición, que se vota una vez. Se piden como tarde el primer día y hasta 60 días antes.</li><li><b>Lesión:</b> igual, pero sin máximo de días.</li><li>Cada día justificado baja el mínimo de esa semana en 1.</li><li>Las faltas justificadas no cuentan para el ranking de ausencias.</li><li>Las excusas no justificadas no eliminan una falta.</li></ul>` },
+    { ic: "⚖️", t: "Juicios y votaciones", h: `<ul><li>Cada justificación abre un juicio en el chat y se vota ✅/❌ durante <b>${J} h</b>.</li><li>Decide la mayoría de los compañeros. Si al cerrar no la hay, gana quien tenga más votos; el empate se acepta.</li><li>El voto es definitivo y nadie vota en su propio juicio.</li><li>Mientras se vota, no cuenta como falta.</li><li>Si sale rechazada, el acusado tiene <b>un último recurso</b>, hasta 4 días después de pedirla: escribe su alegato y se vota otra vez. Si lo pierde, falta firme.</li><li><b>Denunciar un entreno:</b> desde la story o la foto, durante las primeras 24 h. No votan ni el acusado ni quien denuncia, y el empate es inocente.</li><li>Si es <b>culpable</b>, el entreno no cuenta y puede recurrir una vez, hasta 4 días después de la denuncia.</li><li>Si es <b>inocente</b>, quien denunció le paga <b>100 brocoins</b> de apuestas.</li></ul>` },
+    { ic: "👋", t: "Quién va hoy", h: `<ul><li>Di si vas <b>hoy o mañana</b> y a qué hora, para que se apunte quien quiera.</li><li>Bajarte el mismo día suma para <b>El Fantasma</b>. Tienes 10 minutos para corregir un error.</li><li>A quien lleve <b>3 días sin ir</b> se le puede dar un toque. Uno al día por persona.</li><li><b>Entrenar juntos:</b> al subir la foto puedes marcar con quién has ido. Le llega un aviso y puede quitarse. No le cuenta como entreno: cada uno sube el suyo.</li></ul>` },
     { ic: "⭕", t: "Stories y chat", h: `<ul><li>Las fotos de los entrenos salen en tu story. También puedes subir otras: no cuentan como entreno.</li><li>Las stories duran <b>24 h</b>. Si hay un juicio abierto, la foto se guarda hasta que termine.</li><li>Puedes reaccionar a las stories de los demás, no a las tuyas.</li></ul>` },
-    { ic: "🏆", t: "Premios", h: `<ul><li><b>👑 Rey del Gym:</b> más asistencias válidas.</li><li><b>💀 Fucking Loser:</b> más faltas injustificadas.</li><li><b>🔥 El Más Constante:</b> mejor racha de semanas seguidas cumpliendo el mínimo.</li><li><b>👻 El Fantasma:</b> excusas que no colaron en el juicio + planes de "Hoy voy" cancelados el mismo día (hay 10 minutos para deshacer un error). Olvidarse de la app no cuenta.</li><li><b>🚀 El Comeback:</b> el que más mejora del penúltimo al último mes cerrado.</li><li><b>📣 El Motivador:</b> ánimos 💪 dados en fotos ajenas + mensajes en el chat.</li></ul><p class="muted small">El ranking se ordena por asistencias; si hay empate, gana quien tenga menos faltas.</p>` },
+    { ic: "🏆", t: "Premios", h: `<ul><li><b>👑 Rey del Gym:</b> más asistencias válidas.</li><li><b>💀 Fucking Loser:</b> más faltas injustificadas.</li><li><b>🔥 El Más Constante:</b> mejor racha de semanas seguidas cumpliendo el mínimo.</li><li><b>👻 El Fantasma:</b> excusas que no colaron en el juicio + planes de "Hoy voy" cancelados el mismo día (hay 10 minutos para deshacer un error). Olvidarse de la app no cuenta.</li><li><b>🚀 El Comeback:</b> el que más mejora del penúltimo al último mes cerrado.</li><li><b>📣 El Motivador:</b> ánimos 💪 dados en fotos ajenas + mensajes en el chat.</li><li><b>🤝 La Parejita:</b> los dos que más días han entrenado juntos. Solo cuentan los días en que los dos suben su entreno.</li></ul><p class="muted small">El ranking se ordena por asistencias; si hay empate, gana quien tenga menos faltas.</p>` },
     { ic: "💀", t: "Fucking Loser", h: `<p>El integrante que acumule el mayor número de faltas injustificadas durante el periodo será declarado oficialmente <b>FUCKING LOSER DEL PERIODO</b>.</p><p>Como consecuencia, deberá pagar <b>la mitad de la cena</b> del grupo.</p>` },
-    { ic: "🍽️", t: "Cena", h: `<ul><li>El Fucking Loser paga <b>la mitad de la cena</b>; la otra mitad se reparte entre el resto.</li><li>Sin presupuesto máximo.</li><li>La cena deberá organizarse de común acuerdo.</li><li>Empate: cada implicado paga la mitad de la cena. Si empatan más de dos, pagan entre ellos la cena entera a partes iguales.</li><li>Si empatáis todos o nadie tiene faltas, la cena se paga entre todos a partes iguales.</li><li>Quien abandone el grupo a mitad de temporada sigue contando para la cena con las faltas que tenga ese día.</li></ul>` },
-    { ic: "🎰", t: "Apuestas", h: `<ul><li>Puntos ficticios: empiezas con <b>1.000</b> y recibes <b>100 cada lunes</b> si jugaste la semana anterior (apuesta o porra).</li><li>Apuesta mínima: <b>10 puntos</b>.</li><li>Se apuesta de lunes a <b>martes a las 23:59</b>. Hasta entonces nadie ve las apuestas de los demás y puedes retirar las tuyas.</li><li>Las <b>cuotas</b> salen de las últimas 8 semanas de cada uno.</li><li>En una <b>combinada</b> se multiplican las cuotas (máximo 100), pero hay que acertarlas todas. Cada jugador solo puede salir una vez.</li><li>No puedes apostar sobre ti, ni a favor ni en contra.</li><li>Se paga desde el <b>martes siguiente a las 12:00</b>, cuando no queden juicios de esa semana.</li><li><b>Porra:</b> es gratis. Adivina cuántos entrenos hará cada uno; quien más acierte gana <b>500 puntos</b>, y si hay empate se reparten. Tienen que jugar al menos dos.</li><li><b>Poder del mes:</b> quien más puntos gane, sin contar los regalados, elige una cosa: un mote de una semana para el último, un reto para todos o una sentencia para el último. Se usa una vez.</li><li>No cambian las faltas, el ranking ni la cena.</li></ul>` },
-    { ic: "🎯", t: "Retos y logros", h: `<p>Los <b>retos semanales</b>, las <b>medallas</b>, las <b>estadísticas</b> y el <b>Wrapped</b> son para picarse y reírse: no cambian las faltas, los premios del reglamento ni quién paga la cena.</p>` },
-    { ic: "🐞", t: "Fallos de la app", h: `<ul><li>Si algo no funciona, dilo en <b>Configuración → Reportar un fallo</b>.</li><li>Avísalo el mismo día: un fallo no justifica una falta por sí solo.</li></ul>` },
+    { ic: "🍽️", t: "Cena", h: `<ul><li>El Fucking Loser paga <b>la mitad de la cena</b>; la otra mitad se reparte entre el resto.</li><li>Sin presupuesto máximo.</li><li>La cena deberá organizarse de común acuerdo.</li><li>En <b>Más → La cena</b> ves quién pagaría hoy y cuánto toca a cada uno.</li><li>Empate: cada implicado paga la mitad de la cena. Si empatan más de dos, pagan entre ellos la cena entera a partes iguales.</li><li>Si empatáis todos o nadie tiene faltas, la cena se paga entre todos a partes iguales.</li><li>Quien abandone el grupo a mitad de temporada sigue contando para la cena con las faltas que tenga ese día.</li></ul>` },
+    { ic: "🎰", t: "Apuestas", h: `<ul><li>Se apuesta con <b>brocoins</b>, la moneda del grupo. No valen nada fuera de aquí: empiezas con <b>1.000</b> y recibes <b>100 cada lunes</b> si jugaste la semana anterior (apuesta o porra).</li><li>Apuesta mínima: <b>10 brocoins</b>.</li><li>Se apuesta de lunes a <b>martes a las 23:59</b>. Hasta entonces nadie ve las apuestas de los demás y puedes retirar las tuyas.</li><li>Las <b>cuotas</b> salen de las últimas 8 semanas de cada uno.</li><li>En una <b>combinada</b> se multiplican las cuotas (máximo 100), pero hay que acertarlas todas. Cada jugador solo puede salir una vez.</li><li>No puedes apostar sobre ti, ni a favor ni en contra.</li><li>Se paga desde el <b>martes siguiente a las 12:00</b>, cuando no queden juicios de esa semana.</li><li><b>Porra:</b> es gratis. Adivina cuántos entrenos hará cada uno; quien más acierte gana <b>500 brocoins</b>, y si hay empate se reparten. Tienen que jugar al menos dos.</li><li><b>Poder del mes:</b> quien más brocoins gane, sin contar los regalados, elige una cosa: un mote de una semana para el último, un reto para todos o una sentencia para el último. Se usa una vez.</li><li><b>A futuro:</b> también se apuesta al mes (durante su primera semana) y a la temporada (hasta el 30 de septiembre). De 10 a 500 brocoins cada una, y se ven las de todos. Las cuotas cambian cada lunes, pero conservas la tuya. Hasta una semana antes del final puedes hacer <b>Cash Out</b>: cierras la apuesta y cobras ya, ganando o perdiendo según cómo vaya la cosa. En las semanales no hay. Se pagan solas al terminar y no cuentan para los títulos ni para el poder del mes.</li><li>Si alguien está 3 días o más de la semana de vacaciones o lesionado, las apuestas de esa semana sobre él se devuelven.</li><li>No cambian las faltas, el ranking ni la cena.</li></ul>` },
+    { ic: "🎯", t: "Retos y logros", h: `<p>Los <b>retos semanales</b>, las <b>medallas</b>, las <b>estadísticas</b> y el <b>Wrapped</b> son para picarse y reírse: no cambian las faltas, los premios del reglamento ni quién paga la cena.</p><ul><li>Hay <b>medallas ocultas</b>. Salen como «???» hasta que alguien gana la primera.</li><li>El <b>Salón de la fama</b> guarda quién fue el mejor y el peor de cada mes. Las faltas cuentan en el mes en que termina la semana.</li></ul>` },
+    { ic: "🐞", t: "Fallos e ideas", h: `<ul><li>Si algo no funciona, dilo en <b>Configuración → Reportar un fallo</b>.</li><li>Avísalo el mismo día: un fallo no justifica una falta por sí solo.</li><li>¿Echas algo en falta? <b>Configuración → Proponer una novedad</b>.</li></ul>` },
   ];
 };
 
@@ -347,7 +351,7 @@ export function renderRules() {
 let qrDone = false;
 export function appUrl() { return location.origin + location.pathname.replace(/index\.html$/, ""); }
 // El QR y "Copiar enlace" llevan a la página de bienvenida (normas, instalación y acceso a la app)
-export function welcomeUrl() { return (DEMO ? "https://alexrumi.github.io/team-brocoli/" : appUrl()) + "bienvenida.html"; }
+export function welcomeUrl() { return (DEMO ? "https://teambrocoli.es/" : appUrl()) + "bienvenida.html"; }
 
 /* ---------------- Cambiar de nombre ---------------- */
 export function openRename() {
@@ -379,17 +383,18 @@ export async function submitRename(e) {
 const fold = (id, ic, title, body, attrs = "") => `<details class="card fold" id="${id}" ${$("#" + id)?.open ? "open" : ""} ${attrs}><summary><h2>${icon(ic, "green")} ${title}</h2>${icon("chevron")}</summary>${body}</details>`;
 
 export function renderSettings() {
-  const v2 = state.backend.v2;
+  const v2 = state.backend.v2, isAdmin = state.players.find((p) => p.name === state.me)?.admin;
   $("#view-settings").innerHTML = `${vhead("Configuración", icon("gear"), true)}
-    <div class="card set-profile">${avatar(state.me, 64)}<div><b>${esc(state.me)}</b><span class="muted small">Tu avatar: un emoji o una foto</span>
-      <div class="row-btns"><button class="btn primary sm" data-edit-avatar>Cambiar avatar</button><button class="btn ghost sm" data-rename>Cambiar nombre</button></div></div></div>
+    <div class="card set-profile">${avatar(state.me, 64)}<div><b>${esc(state.me)}</b><span class="muted small">Tu avatar: un emoji o una foto</span></div>
+      <div class="row-btns"><button class="btn primary sm" data-edit-avatar>Cambiar avatar</button><button class="btn primary sm" data-rename>Cambiar nombre</button></div></div>
     ${v2 ? "" : '<p class="nudge">Falta ejecutar <b>migracion-v2.sql</b> en Supabase: hasta entonces la foto de perfil, los retos, responder y fijar mensajes no están disponibles, y la app te pedirá el PIN cada vez que la abras.</p>'}
     ${pushCardHtml()}
     ${fold("setRem", "clock", "Recordatorio diario", `<p class="muted small">Añade un aviso diario al calendario de tu móvil para no olvidarte de subir el entreno los días que vas. No hace falta tener la app abierta.</p>
       <label class="field">Hora <input type="time" id="remTime" value="${esc(CONFIG.REMINDER_TIME || "21:30")}"></label>
       <button class="btn primary wide" id="remBtn">Añadir al calendario</button>`)}
-    ${state.players.find((p) => p.name === state.me)?.admin ? inviteCard() : ""}
+    ${isAdmin ? inviteCard() : ""}
     ${bugsCard()}
+    ${isAdmin ? backupCard() : ""}
     <div class="card"><h2>Sesión</h2>
       <p class="muted small">Tu PIN no se guarda en el móvil: solo una llave de sesión que caduca a los 180 días sin uso.</p>
       <button class="btn ghost wide" id="logoutBtn">${icon("logout")} Cerrar sesión</button>
@@ -411,8 +416,43 @@ function pushCardHtml() {
   if (st === "not-configured") return card(`<p class="muted small">Las notificaciones aún no están configuradas en el servidor.</p>`);
   const { on, prefs } = pushSettings();
   return card(`    <div class="set-row"><div><b>Activar en este móvil</b><span class="muted xs">Te avisamos aunque la app esté cerrada</span></div>${sw("data-push-on", on)}</div>
-    <div class="push-kinds ${on ? "" : "off"}">${PUSH_KINDS.map((k) => `<div class="set-row"><div><b>${esc(k.t)}</b><span class="muted xs">${esc(k.d)}</span></div>${sw(`data-push-kind="${k.key}"`, prefs[k.key], on ? "" : "disabled")}</div>`).join("")}</div>
+    <div class="push-kinds ${on ? "" : "off"}">${PUSH_KINDS.filter((k) => !k.admin || state.players.find((p) => p.name === state.me)?.admin).map((k) => `<div class="set-row"><div><b>${esc(k.t)}</b><span class="muted xs">${esc(k.d)}</span></div>${sw(`data-push-kind="${k.key}"`, prefs[k.key], on ? "" : "disabled")}</div>`).join("")}</div>
     ${DEMO ? `<button class="btn ghost wide" data-push-test>Probar notificación</button>` : ""}`);
+}
+
+/* ---------------- Copia de seguridad (solo el administrador) ---------------- */
+const BACKUP_KEY = "brocoli-last-backup";
+function backupCard() {
+  let last = null;
+  try { last = localStorage.getItem(BACKUP_KEY); } catch {}
+  const app = !!globalThis.BrocoliApp && !BrocoliApp.save;
+  return fold("setBackup", "download", "Copia de seguridad", `<p class="muted small">Descarga un archivo con todos los datos: entrenos, faltas, juicios, chat y apuestas. Guárdalo en el ordenador o en Drive. No lleva los PIN ni las fotos, y las apuestas abiertas de los demás no salen.</p>
+    ${app ? '<div class="nudge">Esta versión de la app de Android no sabe guardar archivos. Instala la nueva desde <b>teambrocoli.es/bienvenida.html</b> o saca la copia desde el navegador:<br><b>1.</b> Abre Chrome, en el móvil o en el ordenador, y entra en <b>teambrocoli.es</b> con tu PIN.<br><b>2.</b> Ve a <b>Más → Configuración → Copia de seguridad</b> y pulsa <b>Descargar copia</b>.<br><b>3.</b> El archivo se queda en Descargas.</div>' : `<button class="btn primary wide" id="backupBtn">${icon("download")} Descargar copia</button>`}
+    <p class="muted xs">${last ? `Última copia desde aquí: ${esc(shortDay(last))}. ` : ""}Con una al mes sobra.</p>`);
+}
+export async function downloadBackup() {
+  if (DEMO) return toast("En la demo no se puede descargar. En la app publicada sí funciona.");
+  const btn = $("#backupBtn");
+  btn.disabled = true;
+  try {
+    const data = await state.backend.backup(state.me, state.token);
+    const name = `team-brocoli-copia-${todayStr()}.json`;
+    if (globalThis.BrocoliApp?.save) { // en la app de Android la guarda la propia app
+      if (!BrocoliApp.save(name, JSON.stringify(data))) throw new Error("No se ha podido guardar la copia en el móvil");
+    } else {
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+    try { localStorage.setItem(BACKUP_KEY, todayStr()); } catch {}
+    toast("Copia guardada en Descargas", "good");
+  } catch (err) { app.fail(err); }
+  btn.disabled = false;
 }
 
 /* ---------------- Invitar (solo el administrador) ---------------- */
@@ -462,6 +502,7 @@ function renderQr() {
 
 export async function copyLink() {
   const text = `Te esperamos en Team Brócoli. Entra aquí, busca tu nombre y elige un PIN de 4 cifras: ${welcomeUrl()}`;
+  if (globalThis.BrocoliApp) return BrocoliApp.share(text);   // app de Android
   if (navigator.share) {
     try { return await navigator.share({ text }); } catch (err) { if (err.name === "AbortError") return; } // cancelado
   }
@@ -487,6 +528,7 @@ export function downloadReminder() {
     "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:¿Has subido tu entreno de hoy a Team Brócoli?", "TRIGGER:PT0M", "END:VALARM",
     "END:VEVENT", "END:VCALENDAR",
   ].join("\r\n");
+  if (globalThis.BrocoliApp) return BrocoliApp.calendar(ics);  // app de Android: abre el calendario
   const a = document.createElement("a");
   a.href = "data:text/calendar;charset=utf-8," + encodeURIComponent(ics);
   a.download = "team-brocoli-recordatorio.ics";

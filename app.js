@@ -10,19 +10,22 @@ import { icon } from "./js/icons.js";
 import { makeSupabaseBackend, makeDemoBackend } from "./js/backend.js";
 import { computeStats, medalsFor, weeklySummary, summaryText } from "./js/stats.js";
 import { avatar, mascot, openSheet, closeSheet } from "./js/ui.js";
-import { openCourt, SUMMARY_SEEN, renderHome, openBell, openCheckin, onPhotoChosen, updatePhotoWarn, submitCheckin, openExcuse, submitExcuse, onPlanClick, openPlanSheet, onNudge, togglePreseason, buildNews } from "./js/home.js";
+import { openCourt, SUMMARY_SEEN, renderHome, openBell, openCheckin, onPhotoChosen, updatePhotoWarn, submitCheckin, openExcuse, submitExcuse, onPlanClick, openPlanSheet, onNudge, onTag, togglePreseason, buildNews } from "./js/home.js";
 import { renderRanking, renderProfile, rankDelta } from "./js/ranking.js";
 import { renderChat, onChatClick, sendChat, onChatPhoto, clearChatPhoto, refreshChat, gotoJuicio, onJuicioSubmit, markChatSeen, updateChatBadge, scrollChatBottom } from "./js/chat.js";
 import { openLightbox, openPhotoUrl, closeLightbox, lbStep, toggleKudos, deleteFromLightbox, bindSwipe } from "./js/gallery.js";
 import {
   openRename, submitRename, submitInvite, uninvite, renderMore, renderAchievements, openMedal, renderStats, renderChallenges, openNewChallenge, onChallengeKind, applyTemplate, submitChallenge,
-  deleteChallenge, renderHeatmap, openWrapped, wrStep, closeWrapped, renderRules, renderSettings, copyLink, downloadReminder, onAvatarChosen, openAvatarEditor, avatarEditorPick, saveAvatarStyle,
+  deleteChallenge, renderHeatmap, openWrapped, wrStep, closeWrapped, renderRules, renderSettings, copyLink, downloadBackup, downloadReminder, onAvatarChosen, openAvatarEditor, avatarEditorPick, saveAvatarStyle,
 } from "./js/more.js";
 import { openStories, closeStories, storiesOpen, step as storyStep, pickStories, sendStories } from "./js/stories.js";
 import { renderCourt } from "./js/court.js";
 import { openReport, submitReport } from "./js/trials.js";
 import { renderBets, loadBets, clearBets, onBetsClick, slipWin, submitPower } from "./js/bets.js";
-import { noteError, onBugClick, onBugShot, submitBug, loadBugsAdmin, clearBugs } from "./js/bugs.js";
+import { pickPhoto, askFrom, photoPickOpen, closePhotoPick } from "./js/photo.js";
+import { futWin } from "./js/futures.js";
+import { renderFame, renderDinner, onBill } from "./js/fame.js";
+import { noteError, onBugClick, onBugShot, submitBug, submitIdea, loadBugsAdmin, clearBugs } from "./js/bugs.js";
 import { startLive, stopLive } from "./js/live.js";
 import { setPushOn, setPushPref, refreshPush, testPush, clearPushLocal, renamePushLocal } from "./js/push.js";
 
@@ -36,12 +39,14 @@ const TABS = [
   { view: "bets", ic: "ticket", label: "Apuestas" },
   { view: "more", ic: "more", label: "Más" },
 ];
-const SUB_OF = { achievements: "more", stats: "more", challenges: "more", court: "more", heatmap: "more", rules: "more", settings: "more" };
+const SUB_OF = { achievements: "more", stats: "more", challenges: "more", court: "more", fame: "more", dinner: "more", heatmap: "more", rules: "more", settings: "more" };
 const RENDER = {
   home: renderHome, ranking: renderRanking, profile: renderProfile, chat: renderChat, bets: renderBets, more: renderMore,
-  achievements: renderAchievements, stats: renderStats, challenges: renderChallenges, court: renderCourt, heatmap: renderHeatmap, rules: renderRules, settings: renderSettings,
+  achievements: renderAchievements, stats: renderStats, challenges: renderChallenges, court: renderCourt, fame: renderFame, dinner: renderDinner, heatmap: renderHeatmap, rules: renderRules, settings: renderSettings,
 };
 const stack = [];
+// Apartados que no están en index.html
+for (const v of ["fame", "dinner"]) $("#app").insertAdjacentHTML("beforeend", `<section id="view-${v}" class="view" hidden></section>`);
 let curTab = "home";
 
 function renderView(name) {
@@ -50,6 +55,7 @@ function renderView(name) {
 }
 
 function show(name) {
+  hideSplash();
   state.view = name;
   document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== `view-${name}`));
   if (TABS.some((t) => t.view === name)) curTab = name;
@@ -79,6 +85,7 @@ function back() {
 /* ---------------- Botón "atrás" del móvil ---------------- */
 // Un paso atrás dentro de la app: cierra lo que esté abierto, vuelve de la subpantalla o va a Inicio
 function appBack() {
+  if (photoPickOpen()) return closePhotoPick();
   if (storiesOpen()) return closeStories();
   if (!$("#lightbox").hidden) return closeLightbox();
   if (!$("#medalPop").hidden) return ($("#medalPop").hidden = true);
@@ -93,7 +100,7 @@ function appBack() {
 // En una pestaña normal del navegador solo se guardan los justos, para no atrapar a nadie.
 const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 function keepSteps() {
-  const open = storiesOpen() || ["#lightbox", "#sheet", "#wrapped"].some((s) => !$(s).hidden);
+  const open = photoPickOpen() || storiesOpen() || ["#lightbox", "#sheet", "#wrapped"].some((s) => !$(s).hidden);
   const want = installed ? 15 : (open ? 1 : 0) + stack.length + (curTab === "home" ? 0 : 1);
   for (let n = history.state?.step || 0; n < want; n++) history.pushState({ step: n + 1 }, "");
 }
@@ -219,8 +226,9 @@ async function logout(remote = true, all = false) {
 /* ------------------------------------------------------------------ */
 /*  Datos                                                               */
 /* ------------------------------------------------------------------ */
-async function refresh() {
-  const [players, data] = await Promise.all([state.backend.players(), state.backend.loadAll()]);
+// first: lo que ya se pidió al arrancar, para no pedirlo dos veces
+async function refresh(first = null) {
+  const [players, data] = first || await Promise.all([state.backend.players(), state.backend.loadAll()]);
   const before = state.players.map((p) => p.name).join();
   state.players = players;
   await followRename();
@@ -254,9 +262,25 @@ function openingNotices() {
   localStorage.setItem(seenKey, JSON.stringify(done));
 }
 
-async function enterApp() {
+// El logo se queda al menos SPLASH_MIN (si no, es un parpadeo) y se desvanece mientras aparece la app
+const nativeSplash = () => { try { return !!window.BrocoliApp?.ready && window.BrocoliApp.ready(); } catch { return false; } };
+const SPLASH_MIN = 1100, SPLASH_FADE = 700;
+let splashFrom = 0;
+function hideSplash() {
+  const s = $("#splash");
+  if (!s || s.dataset.bye) return;
+  s.dataset.bye = "1";
+  // En la app de Android (1.1) el logo lo tiene puesto la propia app desde el principio: lo quita ella
+  if (nativeSplash()) return s.remove();
+  setTimeout(() => {
+    s.classList.add("off");
+    setTimeout(() => s.remove(), SPLASH_FADE);
+  }, Math.max(0, SPLASH_MIN - (performance.now() - splashFrom)));
+}
+
+async function enterApp(first) {
   state.lastVisit = localStorage.getItem(KEYS.lastVisit);
-  await refresh();
+  await refresh(first);
   $("#tabs").hidden = false;
   loadBets(true);
   buildNews();
@@ -284,12 +308,7 @@ async function enterApp() {
 /* ------------------------------------------------------------------ */
 /*  Eventos (delegados)                                                 */
 /* ------------------------------------------------------------------ */
-function pickFile(onFile) {
-  const inp = document.createElement("input");
-  inp.type = "file"; inp.accept = "image/*";
-  inp.onchange = () => inp.files[0] && onFile(inp.files[0]);
-  inp.click();
-}
+const pickFile = (onFile) => pickPhoto((files) => onFile(files[0]));
 
 async function onClick(e) {
   const t = e.target;
@@ -297,6 +316,7 @@ async function onClick(e) {
   let b;
   if ((b = q("[data-close-pop]"))) { $("#medalPop").hidden = true; return; }
   if (q("#wrapped") && !q("button")) return wrStep(e.clientX < window.innerWidth * 0.33 ? -1 : 1);
+  if (q("#chatForm label")) { e.preventDefault(); return pickFile(onChatPhoto); }
   if (q("#view-chat, #view-court") && !q("[data-back]")) {
     if ((b = q("[data-profile]"))) return openProfile(b.dataset.profile);
     if ((b = q("[data-photo-id]"))) return openLightbox(b.dataset.photoId);
@@ -308,14 +328,16 @@ async function onClick(e) {
   if ((b = q("[data-back]"))) return back();
   if ((b = q("[data-bell]"))) return openBell();
   if (q("[data-court]")) return openCourt();
+  if ((b = q("[data-pk-row] [data-pk]"))) return askFrom(b, (files) => onPhotoChosen(files[0]));
   if (q("[data-bug-shot]")) return pickFile(onBugShot);
   if ((b = q("[data-bug-img]"))) return openPhotoUrl(b.dataset.bugImg, "Captura del fallo");
-  if (q("[data-bug-new], [data-bug-copy], [data-bug-done], [data-bug-del]")) return onBugClick(q);
+  if (q("[data-bug-new], [data-idea-new], [data-bug-copy], [data-bug-done], [data-bug-del]")) return onBugClick(q);
   if (q("[data-rename]")) return openRename();
   if ((b = q("[data-uninvite]"))) return uninvite(b);
   if ((b = q("[data-demo-season]"))) { localStorage.setItem("brocoli-demo-season", b.dataset.demoSeason); return go("home"); }
   if ((b = q("[data-checkin]"))) return openCheckin();
   if ((b = q("[data-excuse]"))) return openExcuse();
+  if ((b = q("[data-tag-ok], [data-tag-no]"))) return onTag(b);
   if ((b = q("[data-plan-open]"))) return openPlanSheet(b.dataset.planOpen);
   if ((b = q("[data-plan-set], [data-plan-leave], [data-plan-custom]"))) return onPlanClick(b);
   if ((b = q("[data-nudge]"))) return onNudge(b);
@@ -360,6 +382,7 @@ async function onClick(e) {
   if ((b = q("[data-push-test]"))) return testPush();
   if ((b = q("[data-summary-toggle]"))) { state.summaryOpen = !state.summaryOpen; return renderHome(); }
   if ((b = q("[data-summary-x]"))) { localStorage.setItem(SUMMARY_SEEN, b.dataset.summaryX); return renderHome(); }
+  if (q("#backupBtn")) return downloadBackup();
   if ((b = q("#remBtn"))) return downloadReminder();
   if ((b = q("#copyLink"))) return copyLink();
   if ((b = q("#logoutBtn"))) return logout(true);
@@ -371,8 +394,6 @@ async function onClick(e) {
 
 function onChange(e) {
   const t = e.target;
-  if (t.id === "photoInput") return onPhotoChosen();
-  if (t.id === "chatPhoto") return onChatPhoto();
   if (t.id === "avatarInput" && t.files[0]) return onAvatarChosen(t.files[0]);
   if (t.id === "statsYear") { state.statsYear = t.value; return renderStats(); }
   if (t.id === "heatYear") { state.heatYear = t.value; return renderHeatmap(); }
@@ -413,6 +434,7 @@ function onSubmit(e) {
   if (f.id === "excuseForm") return submitExcuse(e);
   if (f.id === "inviteForm") return submitInvite(e);
   if (f.id === "bugForm") return submitBug(e);
+  if (f.id === "ideaForm") return submitIdea(e);
   if (f.id === "renameForm") return submitRename(e);
   if (f.id === "reportForm") return submitReport(e);
   if (f.id === "powerForm") return submitPower(e);
@@ -429,6 +451,8 @@ function bindEvents() {
   document.addEventListener("submit", onSubmit);
   document.addEventListener("input", (e) => {
     if (e.target.id === "betStake") return slipWin();
+    if (e.target.id === "futStake") return futWin();
+    if (e.target.id === "dinnerBill") return onBill(e.target.value);
     if (e.target.id === "rulesSearch") {
       state.rulesQuery = e.target.value;
       const pos = e.target.selectionStart;
@@ -479,31 +503,54 @@ Object.assign(app, { setMe, gotoJuicio, refresh, renderAll, go, back, fail, open
 
 function noConnection(err) {
   console.warn("arranque", err);
+  hideSplash();
   state.me = null;
   $("#app").innerHTML = `<div class="card fatal"><h2>No se puede conectar 😵</h2><p class="muted">Comprueba que tienes internet y vuelve a intentarlo. No has perdido nada.</p><button class="btn primary wide" onclick="location.reload()">Reintentar</button><p class="muted xs center">${esc(err?.message || "")}</p></div>`;
   window.addEventListener("online", () => location.reload(), { once: true });
 }
 
+// Ha llegado una versión nueva: se recarga sola si la app se acaba de abrir y aún no la has tocado, o al
+// volver después de un buen rato. Nunca a mitad de algo (hoja abierta, texto a medias, foto por elegir).
+function watchUpdates() {
+  const sw = navigator.serviceWorker;
+  if (!sw?.controller) return; // primera vez: no hay nada viejo que cambiar
+  let fresh = false, touched = false, hiddenAt = 0;
+  const idle = () => !photoPickOpen() && ["#sheet", "#lightbox", "#wrapped"].every((x) => $(x).hidden) && !storiesOpen() && !$("#chatInput").value && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+  addEventListener("pointerdown", () => (touched = true), { capture: true, once: true });
+  sw.addEventListener("controllerchange", () => { fresh = true; if (!touched && performance.now() < 15000 && idle()) location.reload(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (fresh && Date.now() - hiddenAt > 300000 && idle()) location.reload();
+  });
+}
+
 async function init() {
+  splashFrom = performance.now();
+  watchUpdates();
   buildChrome();
   bindEvents();
   // Aviso pulsado con la app ya abierta: el service worker nos dice adónde ir
   navigator.serviceWorker?.addEventListener("message", (e) => {
     if (e.data?.type === "open" && state.me) { closeSheet(); openDeepLink(e.data.url); }
   });
+  // Lo mismo en la app de Android, que llama a esta función
+  window.brocoliOpen = (url) => { if (state.me) { closeSheet(); openDeepLink(url); } };
   $("#demoBanner").hidden = !DEMO;
+  let saved = null, data = null;
   try {
     if (DEMO && CONFIG.DEMO_SAMPLE_DATA) {
       await (await import("./js/demo-seed.js")).ensureSeed();
       $("#demoBanner").textContent = "Demo con datos de ejemplo · PIN de todos: 1234 · solo se guarda en este navegador";
     }
     state.backend = DEMO ? makeDemoBackend() : await makeSupabaseBackend();
+    try { saved = JSON.parse(localStorage.getItem(KEYS.session) || "null"); } catch {}
+    // Con la sesión iniciada se pide todo a la vez: así Inicio sale antes
+    data = saved?.token ? state.backend.loadAll() : null;
+    data?.catch(() => {}); // si falla, se ve más abajo
     state.players = await state.backend.players();
   } catch (err) {
     return noConnection(err);
   }
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(KEYS.session) || "null"); } catch {}
   if (saved?.token && !state.players.some((p) => p.name === saved.me)) {
     const now = await state.backend.whoami(saved.token).catch(() => null); // se cambió el nombre desde otro móvil
     if (now) { renamePushLocal(saved.me, now); saved.me = now; localStorage.setItem(KEYS.session, JSON.stringify({ me: now, token: saved.token })); }
@@ -522,7 +569,7 @@ async function init() {
         }
       } else if (saved.token) {
         state.me = saved.me; state.token = saved.token; state.legacy = false;
-        await enterApp();
+        await enterApp([state.players, await data]);
         return;
       }
     } catch (err) {
@@ -535,4 +582,4 @@ async function init() {
   show("login");
 }
 
-init();
+(window.brocoliAlAbrir || ((fn) => fn()))(init); // cierre.js: espera al día del estreno

@@ -9,6 +9,8 @@ const KEY = "brocoli-demo";
 
 function rng(seed) { return () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
+const sampleIdea = (player) => ({ id: "i1", kind: "idea", player, place: "", body: "Un premio al que más veces diga «mañana voy» y no vaya.", info: "", url: null, created_at: new Date(Date.now() - 6 * 3600000).toISOString(), done_at: null });
+const sampleTrip = (player, today, created_at) => ({ id: "e2", player, day: addDays(today, 3), day_end: addDays(today, 12), kind: "vacaciones", reason: "Me voy a esquiar. Eso también es deporte", created_at, appeal: null, appeal_at: null, votes: [] });
 export async function ensureSeed(force = false) {
   const sampleStories = () => {
     const [, B, C, D] = CONFIG.PLAYERS;
@@ -21,6 +23,7 @@ export async function ensureSeed(force = false) {
     db.bugs = [
       { id: "b1", player: B, place: "Subir entreno", body: "Le doy a subir y no pasa nada. Solo me ha pasado una vez, en el gym, que hay cero cobertura.", info: info + " · errores: 19:42 Failed to fetch", url: null, created_at: at(3), done_at: null },
       { id: "b2", player: C, place: "Ranking", body: "Salgo el último. Tiene que ser un fallo.", info, url: null, created_at: at(26), done_at: at(20) },
+      sampleIdea(C),
     ];
   };
   // Dos juicios: uno para votar y otro en el que Alex es culpable y puede recurrir
@@ -54,6 +57,14 @@ export async function ensureSeed(force = false) {
       db.checkins = db.checkins.filter((c) => !(c.player === G && c.day === day));
       db.checkins.push({ id: `dn-${Date.now()}`, player: G, day, photo_day: addDays(day, -9), url: "demo/f2.jpg", created_at: ago(2) });
     }
+    // Entrenar juntos: etiquetas de ejemplo en días en los que han ido varios
+    if (!db.checkins.some((c) => c.mates)) {
+      const days = {};
+      for (const c of db.checkins) (days[c.day] ??= []).push(c);
+      Object.keys(days).sort().forEach((d, i) => { const l = days[d]; if (l.length > 1 && i % 2) l[0].mates = [l[1].player]; });
+      const last = db.checkins.filter((c) => c.player === G).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+      if (last) last.mates = [names[0]];
+    }
     if (!db.stories.some((s) => recent(s, 20))) db.stories = sampleStories().map((s) => ({ ...s, id: s.id + Date.now(), player: names[CONFIG.PLAYERS.indexOf(s.player)] }));
   };
   try {
@@ -62,6 +73,12 @@ export async function ensureSeed(force = false) {
       const db = JSON.parse(old);
       if (!db.stories) db.stories = sampleStories(); // demos guardadas de versiones anteriores
       if (!db.bugs) sampleBugs(db);
+      if (!db.bugs.some((b) => b.kind) && !db.excuses.some((e) => e.kind)) { // ejemplos de la v21
+        const C = (db.names || CONFIG.PLAYERS)[2], today = todayStr(), at = new Date(Date.now() - 75 * 60000).toISOString();
+        db.bugs.push(sampleIdea(C));
+        db.excuses = db.excuses.filter((e) => e.player !== C);
+        db.excuses.push(sampleTrip(C, today, at));
+      }
       if (!db.trials) sampleTrials(db);
       if (!db.storyReacts) sampleReacts(db);
       freshen(db);
@@ -113,7 +130,8 @@ export async function ensureSeed(force = false) {
     { player: E, day: today, at_time: "20:00", created_at: iso(300), cancelled_at: iso(120) },
   ];
   const nudges = [{ from_player: C, to_player: E, day: today, created_at: iso(45) }];
-  const excuses = [{ id: "e1", player: E, day: addDays(today, -1), reason: "Me dolía la rodilla de tanto sofá", created_at: iso(130), appeal: null, appeal_at: null, votes: [{ voter: B, round: 1, accept: false }] }];
+  const excuses = [{ id: "e1", player: E, day: addDays(today, -1), reason: "Me dolía la rodilla de tanto sofá", created_at: iso(130), appeal: null, appeal_at: null, votes: [{ voter: B, round: 1, accept: false }] },
+    sampleTrip(C, today, iso(75))];
   const mon = mondayOf(today);
   const challenges = [
     { id: "ch1", title: "4 entrenos en una semana", kind: "each", target: 4, week_start: mon, created_by: C, created_at: iso(60 * 30) },

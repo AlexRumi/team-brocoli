@@ -7,8 +7,8 @@ android {
     applicationId "es.teambrocoli.app"
     minSdk 24
     targetSdk 35
-    versionCode 1          // subir en cada APK nuevo
-    versionName "1.0"
+    versionCode 2          // subir en cada APK nuevo
+    versionName "1.1"
   }
   buildFeatures { buildConfig true }
   buildTypes {

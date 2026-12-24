@@ -5,7 +5,7 @@ import { state, app, APPEAL_MS } from "./state.js";
 import { $, esc, niceDay, shortDay, whenFmt, toast } from "./util.js";
 import { icon } from "./icons.js";
 import { openSheet, closeSheet } from "./ui.js";
-import { trialVerdict, trialsToVote } from "./stats.js";
+import { withMates, trialVerdict, trialsToVote } from "./stats.js";
 import { loadBets } from "./bets.js";
 
 export const TRIAL_KINDS = { antigua: "La foto es antigua", sospechosa: "La foto es sospechosa", gym: "Eso no es el gym", otro: "Otro motivo" };
@@ -24,7 +24,7 @@ export function openReport(id) {
     <div class="rp-c"><img src="${esc(c.url)}" alt=""><p>Entreno del ${esc(niceDay(c.day))}.${old ? ` <b class="sv-old">La foto es del ${esc(shortDay(c.photo_day))}.</b>` : ""}</p></div>
     <div class="rp-k">${Object.entries(TRIAL_KINDS).map(([k, t], i) => `<label><input type="radio" name="rk" value="${k}" ${(old ? k === "antigua" : !i) ? "checked" : ""}><span>${t}</span></label>`).join("")}</div>
     <label class="field">Explícalo (opcional) <input id="reportText" maxlength="200" autocomplete="off" placeholder="Ej: lleva la misma camiseta que el jueves"></label>
-    <p class="rp-warn">Si sale inocente, le pagas <b>100 puntos</b> de apuestas.</p>
+    <p class="rp-warn">Si sale inocente, le pagas <b>100 brocoins</b> de apuestas.</p>
     <div class="row"><button type="button" class="btn ghost" data-close-sheet>Cancelar</button><button class="btn danger">Denunciar</button></div>
     <p class="error" id="reportError"></p></form>`, "tall");
 }
@@ -55,7 +55,7 @@ export function trialCard(t) {
   const st = {
     pending: `${v.round === 2 ? "Recurso en votación" : "En votación"} hasta ${whenFmt(v.cur.endsAt)} · deciden ${v.cur.need} votos`,
     guilty: v.round === 2 ? "Culpable en el recurso: el entreno no cuenta" : `Culpable: el entreno no cuenta${accused && canAppeal(t, v) ? ". Te queda el recurso" : ""}`,
-    innocent: `Inocente: el entreno cuenta. ${t.accuser} le paga 100 puntos`,
+    innocent: `Inocente: el entreno cuenta. ${t.accuser} le paga 100 brocoins`,
   }[v.status];
   let act = "";
   if (v.status === "pending" && !accused && !accuser) {
@@ -70,7 +70,7 @@ export function trialCard(t) {
   }
   return `<div class="juicio trial ${v.status === "guilty" ? "rejected" : v.status === "innocent" ? "accepted" : "pending"}" id="juicio-${esc(t.id)}">
     <div class="j-head">${icon("gavel")} <span><b>${esc(t.accuser)}</b> denuncia a <b>${esc(t.player)}</b> · entreno del ${esc(niceDay(t.day))}</span></div>
-    <div class="tr-b">${c?.url ? `<img src="${esc(c.url)}" alt="Foto del entreno" data-photo="${esc(c.url)}" data-photo-info="${esc(`${t.player} · ${niceDay(t.day)}`)}">` : ""}<div><div class="j-reason">“${esc(reasonText(t))}”</div>${c?.photo_day && c.photo_day !== c.day ? `<div class="sv-old small">La foto es del ${esc(shortDay(c.photo_day))}</div>` : ""}</div></div>
+    <div class="tr-b">${c?.url ? `<img src="${esc(c.url)}" alt="Foto del entreno" data-photo="${esc(c.url)}" data-photo-info="${esc(`${t.player} · ${niceDay(t.day)}`)}">` : ""}<div><div class="j-reason">“${esc(reasonText(t))}”</div>${c?.photo_day && c.photo_day !== c.day ? `<div class="sv-old small">La foto es del ${esc(shortDay(c.photo_day))}</div>` : ""}${c?.mates?.length ? `<div class="muted small">Dice que fue${esc(withMates(c))}</div>` : ""}</div></div>
     ${t.appeal ? `<div class="j-appeal"><b>Recurso:</b> “${esc(t.appeal)}”<div class="muted small">1ª votación: ${v.r1.guilty.length} culpable · ${v.r1.innocent.length} inocente</div></div>` : ""}
     <div class="j-votes">Inocente ${v.cur.innocent.length}${names(v.cur.innocent)} · Culpable ${v.cur.guilty.length}${names(v.cur.guilty)}</div>
     <div class="j-status ${v.status === "guilty" ? "rejected" : v.status === "innocent" ? "accepted" : "pending"}">${esc(st)}</div>${act}</div>`;
@@ -100,7 +100,7 @@ export async function onTrialClick(t) {
     if (vote) await state.backend.voteTrial(state.me, state.token, vote.dataset.tvote, vote.dataset.guilty === "1");
     else await state.backend.deleteTrial(state.me, state.token, del.dataset.tdel);
     await app.refresh();
-    if (vote && trialVerdict(state.trials.find((x) => x.id === vote.dataset.tvote)).status === "innocent") loadBets(true); // cambian los puntos
+    if (vote && trialVerdict(state.trials.find((x) => x.id === vote.dataset.tvote)).status === "innocent") loadBets(true); // cambian los brocoins
     toast(vote ? `Has votado: ${vote.dataset.guilty === "1" ? "culpable" : "inocente"}` : "Denuncia retirada");
   } catch (err) { app.fail(err); b.disabled = false; }
   return true;

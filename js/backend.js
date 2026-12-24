@@ -14,7 +14,7 @@ const AUTH_RE = /PIN incorrecto|Sesión caducada/i;
 const missingFn = (msg) => /Could not find the function|does not exist|PGRST202|schema cache/i.test(msg || "");
 
 export async function makeSupabaseBackend() {
-  const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
+  const { createClient } = await import("./supabase.js");
   const sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
     auth: { persistSession: false },
     db: { schema: CONFIG.SUPABASE_SCHEMA || "public" }, // sección propia dentro del proyecto de Supabase
@@ -26,7 +26,7 @@ export async function makeSupabaseBackend() {
     return data;
   };
   const rpc = async (fn, args) => check(await sb.rpc(fn, args));
-  let v2 = null; // ¿está aplicada la migración v2?
+  let v2 = true; // hasta que player_status diga lo contrario; ¿está aplicada la migración v2?
 
   const selectAll = async (table, cols, order) => {
     const all = [];
@@ -94,10 +94,20 @@ export async function makeSupabaseBackend() {
     const pin = pins[0] && (messages.find((m) => m.id === pins[0].id) || (extra?.id === pins[0].id ? { ...extra, ...pins[0] } : null));
     return { messages, pinnedMessage: pin || null, messageCounts: Object.fromEntries(counts.map((c) => [c.player, c.n])), reactions };
   };
-  const loadCheckins = async () => (await selectAll("checkins", "*", "created_at")).map((r) => ({ ...r, url: pub(r.photo_path) }));
+  let hasMates = false; // migración v23
+  const loadCheckins = async () => {
+    const [rows, tags] = await Promise.all([
+      selectAll("checkins", "*", "created_at"),
+      selectAll("checkin_mates", "checkin_id,player", "created_at").then((t) => { hasMates = true; return t; }, (err) => { if (hasMates) throw err; return []; }),
+    ]);
+    const by = {};
+    for (const t of tags) (by[t.checkin_id] ??= []).push(t.player);
+    return rows.map((r) => ({ ...r, url: pub(r.photo_path), mates: by[r.id] || [] }));
+  };
   const loadExcuses = async () => {
     const [excuses, votes] = await Promise.all([
-      selectAll("excuses", "id,player,day,reason,created_at,appeal,appeal_at"),
+      // day_end y kind llegan con la migración v21
+      selectAll("excuses", "id,player,day,day_end,kind,reason,created_at,appeal,appeal_at").catch(() => selectAll("excuses", "id,player,day,reason,created_at,appeal,appeal_at")),
       selectAll("excuse_votes", "excuse_id,voter,round,accept"),
     ]);
     return excuses.map((e) => ({ ...e, votes: votes.filter((v) => v.excuse_id === e.id) }));
@@ -192,20 +202,22 @@ export async function makeSupabaseBackend() {
       let active = true;
       const status = (on) => { if (active) onStatus(on); };
       const ch = sb.channel(`brocoli-directo-${++liveN}`);
-      for (const table of ["messages", "message_reactions", "checkins", "excuses", "excuse_votes", ...(hasStories ? ["stories"] : []), ...(hasTrials ? ["trials", "trial_votes"] : []), ...(hasReacts ? ["story_reactions"] : [])])
+      for (const table of ["messages", "message_reactions", "checkins", "excuses", "excuse_votes", ...(hasStories ? ["stories"] : []), ...(hasTrials ? ["trials", "trial_votes"] : []), ...(hasReacts ? ["story_reactions"] : []), ...(hasMates ? ["checkin_mates"] : [])])
         ch.on("postgres_changes", { event: "*", schema: CONFIG.SUPABASE_SCHEMA || "public", table }, () => active && onChange(table));
       ch.on("system", {}, (p) => { if (p?.extension === "postgres_changes") status(p.status === "ok"); });
       ch.subscribe((s) => { if (s !== "SUBSCRIBED") status(false); });
       return () => { active = false; sb.removeChannel(ch).catch(() => {}); };
     },
-    async addCheckin(name, tok, day, blob, photoDay) {
+    async addCheckin(name, tok, day, blob, photoDay, mates = []) {
       const path = await upload(`${slug(name)}/${day}-${randName()}.jpg`, blob);
       const args = { p_name: name, p_pin: tok, p_day: day, p_photo_path: path };
+      if (mates.length && hasMates) args.p_mates = mates;
       try {
         try { await rpc("add_checkin", photoDay ? { ...args, p_photo_day: photoDay } : args); }
         catch (err) { if (photoDay && missingFn(err.message)) await rpc("add_checkin", args); else throw err; } // sin migración v7
       } catch (err) { await removeQuiet([path]); throw err; } // no dejar la foto huérfana
     },
+    untagMe: (name, tok, id) => rpc("untag_me", { p_name: name, p_pin: tok, p_checkin: id }),
     async deleteCheckin(name, tok, id) {
       const path = await rpc("delete_checkin", { p_name: name, p_pin: tok, p_id: id });
       if (typeof path === "string") await removeQuiet([path]);
@@ -247,7 +259,12 @@ export async function makeSupabaseBackend() {
         throw err;
       }
     },
-    addExcuse: (name, tok, day, reason) => rpc("add_excuse", { p_name: name, p_pin: tok, p_day: day, p_reason: reason }),
+    async addExcuse(name, tok, day, reason, kind = "dia", end = null) {
+      const args = { p_name: name, p_pin: tok, p_day: day, p_reason: reason };
+      if (kind !== "dia") Object.assign(args, { p_kind: kind, p_day_end: end || day });
+      try { await rpc("add_excuse", args); }
+      catch (err) { throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v21-vacaciones-ideas.sql en Supabase") : err; }
+    },
     deleteExcuse: (name, tok, id) => rpc("delete_excuse", { p_name: name, p_pin: tok, p_id: id }),
     voteExcuse: (name, tok, id, accept) => rpc("vote_excuse", { p_name: name, p_pin: tok, p_id: id, p_accept: accept }),
     appealExcuse: (name, tok, id, text) => rpc("appeal_excuse", { p_name: name, p_pin: tok, p_id: id, p_text: text }),
@@ -280,14 +297,20 @@ export async function makeSupabaseBackend() {
     },
     removePlayer: (name, tok, who) => rpc("remove_player", { p_name: name, p_pin: tok, p_who: who }),
     // Fallos reportados (migración v18)
-    async reportBug(name, tok, { place, body, info, blob }) {
+    async reportBug(name, tok, { place, body, info, blob, kind = "fallo" }) {
       const path = blob ? await upload(`${slug(name)}/bug-${randName()}.jpg`, blob) : null;
-      try { await rpc("report_bug", { p_name: name, p_pin: tok, p_place: place, p_body: body, p_info: info, p_photo_path: path }); }
-      catch (err) { if (path) await removeQuiet([path]); throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v18-fallos.sql en Supabase") : err; }
+      const args = { p_name: name, p_pin: tok, p_place: place, p_body: body, p_info: info, p_photo_path: path };
+      if (kind === "idea") args.p_kind = kind; // migración v21
+      try { await rpc("report_bug", args); }
+      catch (err) { if (path) await removeQuiet([path]); throw missingFn(err.message) ? new Error(`Falta ejecutar ${kind === "idea" ? "migracion-v21-vacaciones-ideas" : "migracion-v18-fallos"}.sql en Supabase`) : err; }
     },
     async bugs(name, tok) {
       try { return (await rpc("bug_list", { p_name: name, p_pin: tok })).map((b) => ({ ...b, url: pub(b.photo_path) })); }
       catch (err) { if (missingFn(err.message)) return null; throw err; }
+    },
+    async backup(name, tok) {
+      try { return await rpc("admin_backup", { p_name: name, p_pin: tok }); }
+      catch (err) { throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v22-copia.sql en Supabase") : err; }
     },
     async setBugDone(name, tok, id, on) {
       const path = await rpc("set_bug_done", { p_name: name, p_pin: tok, p_id: id, p_done: on });
@@ -316,6 +339,12 @@ export async function makeSupabaseBackend() {
       catch (err) { if (missingFn(err.message)) return null; throw err; }
     },
     placeBet: (name, tok, legs, stake) => rpc("place_bet", { p_name: name, p_pin: tok, p_legs: legs, p_stake: stake }),
+    async placeFuture(name, tok, o, stake) {
+      try { return await rpc("place_future", { p_name: name, p_pin: tok, p_period: o.period, p_kind: o.kind, p_a: o.a, p_line: o.line, p_stake: stake, p_odds: o.odds }); }
+      catch (err) { throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v24-apuestas-futuro.sql en Supabase") : err; }
+    },
+    cashFuture: (name, tok, id, value) => rpc("cash_future", { p_name: name, p_pin: tok, p_id: id, p_value: value }),
+    cancelFuture: (name, tok, id) => rpc("cancel_future", { p_name: name, p_pin: tok, p_id: id }),
     cancelBet: (name, tok, id) => rpc("cancel_bet", { p_name: name, p_pin: tok, p_id: id }),
     savePorra: (name, tok, guess) => rpc("save_porra", { p_name: name, p_pin: tok, p_guess: guess }),
     usePower: (name, tok, kind, text, target) => rpc("use_power", { p_name: name, p_pin: tok, p_kind: kind, p_body: text, p_target: target }),
@@ -402,12 +431,17 @@ export function makeDemoBackend() {
       onStatus(true);
       return () => window.removeEventListener("storage", fn);
     },
-    async addCheckin(name, tok, day, blob, photoDay) {
+    async addCheckin(name, tok, day, blob, photoDay, mates = []) {
       const db = await auth(name, tok);
       const today = todayStr();
       if (day < firstOpenDay() || day > today) throw new Error("El plazo de ese día se cerró a las 2:00 de la madrugada");
       if (db.checkins.some((c) => c.player === name && c.day === day)) throw new Error("Ya has subido el entreno de ese día");
-      db.checkins.push({ id: uid(), player: name, day, photo_day: photoDay && photoDay < day ? photoDay : null, url: await blobToDataURL(blob), created_at: new Date().toISOString() });
+      db.checkins.push({ id: uid(), player: name, day, photo_day: photoDay && photoDay < day ? photoDay : null, url: await blobToDataURL(blob), created_at: new Date().toISOString(), mates: namesOf(db).filter((n) => n !== name && mates.includes(n)) });
+      save(db);
+    },
+    async untagMe(name, tok, id) {
+      const db = await auth(name, tok), c = db.checkins.find((x) => x.id === id);
+      if (c?.mates) c.mates = c.mates.filter((n) => n !== name);
       save(db);
     },
     async deleteCheckin(name, tok, id) {
@@ -478,13 +512,16 @@ export function makeDemoBackend() {
       db.messages.push({ id: Date.now(), player: name, body, url: null, created_at: new Date().toISOString(), reply_to: null, pinned_at: null, pinned_by: null });
       save(db);
     },
-    async addExcuse(name, tok, day, reason) {
+    async addExcuse(name, tok, day, reason, kind = "dia", end = null) {
       const db = await auth(name, tok);
-      const today = todayStr();
-      if (!day || day < firstOpenDay() || day > addDays(today, 14)) throw new Error("Solo se puede justificar el mismo día (hasta las 2:00) o hasta 14 días antes");
+      const today = todayStr(), vac = kind === "vacaciones", fin = kind === "dia" ? day : end || day;
+      if (!day || day < firstOpenDay() || day > addDays(today, vac ? 60 : 14)) throw new Error(vac ? "Las vacaciones se piden como tarde el primer día y hasta 60 días antes" : "Solo se puede justificar el mismo día (hasta las 2:00) o hasta 14 días antes");
       if (!reason || reason.trim().length < 3) throw new Error("Explica el motivo");
-      if (db.excuses.some((e) => e.player === name && e.day === day)) throw new Error("Ya hay una justificación para ese día");
-      db.excuses.push({ id: uid(), player: name, day, reason: reason.trim().slice(0, 200), created_at: new Date().toISOString(), appeal: null, appeal_at: null, votes: [] });
+      if (fin < day) throw new Error("El último día no puede ser anterior al primero");
+      if (vac && fin > addDays(day, 13)) throw new Error("Las vacaciones son de 14 días como mucho");
+      if (db.excuses.some((e) => e.player === name && e.day <= fin && (e.day_end || e.day) >= day && !(e.day_end && kind === "dia" && e.day !== day && verdict(e).status === "rejected")))
+        throw new Error(fin === day ? "Ya hay una justificación para ese día" : "Ya tienes una justificación que coincide con esos días");
+      db.excuses.push({ id: uid(), player: name, day, day_end: fin === day ? null : fin, kind, reason: reason.trim().slice(0, 200), created_at: new Date().toISOString(), appeal: null, appeal_at: null, votes: [] });
       save(db);
     },
     async deleteExcuse(name, tok, id) {
@@ -558,10 +595,10 @@ export function makeDemoBackend() {
       if (db.bt) for (const k of ["grants", "bets", "porra"]) db.bt[k] = db.bt[k].filter((x) => x.player !== who);
       save(db);
     },
-    async reportBug(name, tok, { place, body, info, blob }) {
+    async reportBug(name, tok, { place, body, info, blob, kind = "fallo" }) {
       const db = await auth(name, tok);
       if ((db.bugs || []).filter((b) => b.player === name && Date.now() - Date.parse(b.created_at) < 86400000).length >= 10) throw new Error("Ya has mandado 10 en un día. Dale un respiro al informático 😅");
-      db.bugs = [...(db.bugs || []), { id: uid(), player: name, place, body, info, url: blob ? await blobToDataURL(blob) : null, created_at: new Date().toISOString(), done_at: null }];
+      db.bugs = [...(db.bugs || []), { id: uid(), player: name, kind, place, body, info, url: blob ? await blobToDataURL(blob) : null, created_at: new Date().toISOString(), done_at: null }];
       save(db);
     },
     async bugs(name, tok) {
@@ -636,6 +673,10 @@ export function makeDemoBackend() {
     },
     loadBets: (name, tok) => bets(name, tok, (m, db, pl) => m.betsState(db, pl, name)),
     placeBet: (name, tok, legs, stake) => bets(name, tok, (m, db, pl) => m.placeBet(db, pl, name, legs, stake)),
+    placeFuture: (name, tok, o, stake) => bets(name, tok, (m, db, pl) => m.placeFuture(db, pl, name, o, stake)),
+    cashFuture: (name, tok, id, value) => bets(name, tok, (m, db) => m.cashFuture(db, name, id, value)),
+    cancelFuture: (name, tok, id) => bets(name, tok, (m, db) => m.cancelFuture(db, name, id)),
+    simulateMonth: (name, tok) => bets(name, tok, (m, db, pl) => m.simulateMonth(db, pl)),
     cancelBet: (name, tok, id) => bets(name, tok, (m, db) => m.cancelBet(db, name, id)),
     savePorra: (name, tok, guess) => bets(name, tok, (m, db, pl) => m.savePorra(db, pl, name, guess)),
     usePower: (name, tok, kind, text, target) => bets(name, tok, (m, db) => m.usePower(db, name, kind, text, target)),

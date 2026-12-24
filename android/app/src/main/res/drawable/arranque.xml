@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 y anteriores: el mismo logo, en el mismo sitio, desde el primer momento -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:drawable="@color/bg" />
+  <item><bitmap android:src="@drawable/splash" android:gravity="center" /></item>
+</layer-list>

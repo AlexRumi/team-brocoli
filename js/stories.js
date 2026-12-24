@@ -4,6 +4,8 @@
 /* ------------------------------------------------------------------ */
 import { state, app, DEMO } from "./state.js";
 import { $, esc, plural, ago, shortDay, compressImage, toast } from "./util.js";
+import { withMates } from "./stats.js";
+import { pickPhoto } from "./photo.js";
 import { icon } from "./icons.js";
 import { canReport, openReport, trialOf } from "./trials.js";
 import { avatar, openSheet, closeSheet } from "./ui.js";
@@ -50,18 +52,14 @@ export function storiesBar() {
 let files = [];
 
 export function pickStories() {
-  const inp = document.createElement("input");
-  inp.type = "file"; inp.accept = "image/*"; inp.multiple = true;
-  inp.onchange = () => {
-    files = [...inp.files];
-    if (!files.length) return;
+  pickPhoto((list) => {
+    files = list;
     openSheet(`<h2 class="sheet-title">Tu story</h2>
       <p class="muted small">${plural(files.length, "foto", "fotos")}. El grupo las verá durante 24 horas y luego se borran.</p>
       <div class="st-prev">${files.map((f) => `<img src="${URL.createObjectURL(f)}" alt="">`).join("")}</div>
       <div class="row"><button type="button" class="btn ghost" data-close-sheet>Cancelar</button><button type="button" class="btn primary" data-story-send>Publicar</button></div>
       <p class="error" id="storyError"></p>`, "tall");
-  };
-  inp.click();
+  }, { multiple: true });
 }
 
 export async function sendStories(btn) {
@@ -199,7 +197,7 @@ function show() {
   $(".sv-bars", el).innerHTML = list.map((_, k) => `<i class="${k < v.i ? "done" : k === v.i ? "on" : ""}"><b></b></i>`).join("");
   const c = s.checkin;
   const old = c?.photo_day && c.photo_day !== c.day;
-  $(".sv-who", el).innerHTML = `${avatar(s.player, 36)}<div><b>${esc(s.player)}</b><span>${esc(ago(s.created_at))}${c ? ` · entreno del ${esc(shortDay(c.day))}` : ""}</span>${old ? `<span class="sv-old">Foto del ${esc(shortDay(c.photo_day))}</span>` : ""}</div>`;
+  $(".sv-who", el).innerHTML = `${avatar(s.player, 36)}<div><b>${esc(s.player)}</b><span>${esc(ago(s.created_at))}${c ? ` · entreno del ${esc(shortDay(c.day))}` : ""}</span>${c?.mates?.length ? `<span>🤝${esc(withMates(c))}</span>` : ""}${old ? `<span class="sv-old">Foto del ${esc(shortDay(c.photo_day))}</span>` : ""}</div>`;
   foot();
   $(".sv-img", el).src = s.url;
   markSeen(s);
