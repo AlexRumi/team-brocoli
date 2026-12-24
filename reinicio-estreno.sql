@@ -38,7 +38,7 @@ end $$;
 -- 3. Vaciar todo menos los jugadores y la configuración de los avisos
 truncate table
   brocoli.checkins, brocoli.checkin_mates, brocoli.kudos, brocoli.plans, brocoli.nudges,
-  brocoli.excuses, brocoli.excuse_votes, brocoli.trials, brocoli.trial_votes,
+  brocoli.excuses, brocoli.excuse_votes, brocoli.excuse_laughs, brocoli.trials, brocoli.trial_votes,
   brocoli.stories, brocoli.story_reactions,
   brocoli.messages, brocoli.message_reactions, brocoli.challenges, brocoli.weekly_summaries,
   brocoli.bets, brocoli.bet_markets, brocoli.bet_porra, brocoli.bet_grants, brocoli.bet_powers, brocoli.bet_weeks,

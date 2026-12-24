@@ -8,7 +8,7 @@ import { $, esc, plural, joinNames, todayStr, addDays, addMonths, daysBetween, m
 import { icon } from "./icons.js";
 import { avatar } from "./ui.js";
 import { vhead } from "./ranking.js";
-import { monthRanking, monthlyCounts, trialVerdict, verdict } from "./stats.js";
+import { groupStreak, monthRanking, monthlyCounts, trialVerdict, verdict } from "./stats.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const faces = (who, size = 34) => `<span class="fm-av">${who.map((n) => avatar(n, size)).join("")}</span>`;
@@ -55,6 +55,9 @@ function recordsCard() {
   rec(true, "Más entrenos en un mes", st.flatMap((s) => monthlyCounts(s.name, CONFIG.SEASON_START.slice(0, 7), today.slice(0, 7)).map((m) => ({ p: s.name, v: m.n, at: m.ym }))), ent, monthName);
   rec(true, "Mejor racha", st.map((s) => ({ p: s.name, v: s.bestStreak })), (n) => plural(n, "semana", "semanas"));
   rec(false, "Más faltas en una semana", st.flatMap((s) => s.weeks.map((w) => ({ p: s.name, v: w.missing, at: w.w }))), fal, week);
+  const g = groupStreak();
+  if (g.best) out.push(`<div class="fm-row good">${faces(state.players.map((p) => p.name).slice(0, 5), 24)}<div><small>Racha del grupo</small><b>Todos</b></div><span class="fm-n">${plural(g.best, "semana", "semanas")}</span></div>`);
+  rec(false, "Más semanas del grupo estropeadas", Object.entries(g.breaks).map(([p, v]) => ({ p, v })), (n) => plural(n, "semana", "semanas"));
   rec(false, "Más juicios perdidos", state.players.map((p) => ({ p: p.name, v: state.trials.filter((t) => t.player === p.name && trialVerdict(t).status === "guilty").length + state.excuses.filter((e) => e.player === p.name && verdict(e).status === "rejected").length })), (n) => plural(n, "juicio", "juicios"));
   return out.length ? `<div class="card"><div class="card-h"><h2>Récords de la temporada</h2></div>${out.join("")}</div>` : "";
 }

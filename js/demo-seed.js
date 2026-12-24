@@ -65,6 +65,14 @@ export async function ensureSeed(force = false) {
       const last = db.checkins.filter((c) => c.player === G).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
       if (last) last.mates = [names[0]];
     }
+    // Museo de las excusas: unas cuantas ya juzgadas
+    if (!db.excuses.some((e) => e.id.startsWith("mu"))) {
+      const day = (n) => addDays(todayStr(), -n), no = (...l) => l.map((voter) => ({ voter, round: 1, accept: false })), yes = (...l) => l.map((voter) => ({ voter, round: 1, accept: true }));
+      const [A, B, C, D] = names;
+      [[G, 12, "Mi perro se ha tumbado encima de la bolsa y me ha dado pena", no(A, B, C), [A, B, D]], [D, 17, "Es el cumpleaños de un primo de mi cuñado", no(A, B, G), [A, C]], [B, 24, "Boda en Cuenca. Con barra libre", yes(A, C, D), []],
+        [C, 31, "Había aparcado lejos", no(A, B, D), [A, B, D, G]], [G, 39, "Llovía y no tengo paraguas de gimnasio", no(A, C, D), [B]], [A, 46, "Se me ha hecho tarde programando la app", yes(B, C, G), [D]]]
+        .forEach(([player, n, reason, votes, laughs], i) => db.excuses.push({ id: `mu${i}`, player, day: day(n), reason, created_at: ago(24 * n), appeal: null, appeal_at: null, votes, laughs }));
+    }
     if (!db.stories.some((s) => recent(s, 20))) db.stories = sampleStories().map((s) => ({ ...s, id: s.id + Date.now(), player: names[CONFIG.PLAYERS.indexOf(s.player)] }));
   };
   try {

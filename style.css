@@ -1055,3 +1055,50 @@ i.j { background: var(--gold); opacity: .8; }
 .bt-rank .r-title { white-space: normal; }
 @media (max-width: 370px) { .seg.sm button, .seg.filters button { font-size: .74rem; padding-inline: 2px; } }
 @media (max-width: 340px) { #view-stats .vhead h1, #view-heatmap .vhead h1 { font-size: 1.35rem; } .po-t { font-size: .76rem; } .po-t th, .po-t td { padding-inline: 3px; } }
+
+/* ---------- Racha del grupo ---------- */
+.gs { display: flex; align-items: center; gap: 14px; padding: 10px 14px; margin-bottom: 14px; border-radius: var(--radius-sm); background: var(--surface-3); }
+.gs > b { flex: none; min-width: 34px; text-align: center; font-family: var(--display); font-size: 2.2rem; font-weight: 800; line-height: 1; color: var(--muted); }
+.gs.on { background: var(--gold-soft); } .gs.on > b { color: var(--gold); }
+.gs strong { display: block; font-size: .92rem; } .gs strong small { font-weight: 400; color: var(--muted); } .gs span { display: block; font-size: .82rem; color: var(--muted); }
+
+.tile.wide .tile-ic { grid-row: 1 / 3; margin: 0; }
+
+/* ---------- Cromos ---------- */
+.cromos button:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 6px); }
+.cromos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .cromos button { padding: 0; text-align: inherit; transition: transform .15s var(--ease); } .cromos button:active { transform: scale(.97); }
+.cromo { --a: #8a5a33; --b: #3b2516; --ink: #ffe9d2; position: relative; padding: 2px; border-radius: 22px 22px 40px 40px; background: linear-gradient(150deg, var(--a), var(--b) 45%, var(--a)); color: var(--ink); }
+.cromo.silver { --a: #c3ccd6; --b: #4a535e; --ink: #f4f7fa; } .cromo.gold { --a: #f5c542; --b: #6a4c08; --ink: #fff3cd; } .cromo.legend { --a: #8bd346; --b: #1f4a0c; --ink: #efffdc; }
+.cr-in { border-radius: 20px 20px 38px 38px; padding: 12px 10px 14px; text-align: center; background: radial-gradient(90% 60% at 70% 12%, color-mix(in srgb, var(--a) 45%, transparent), transparent 70%), linear-gradient(180deg, color-mix(in srgb, var(--b) 80%, #0c0d0c), #0f110f); }
+.cr-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; } .cr-avg { display: grid; } .cr-avg b { font: 800 2.7rem/.9 var(--display); } .cr-avg small { font-size: .66rem; font-weight: 700; color: var(--a); filter: brightness(1.25); }
+.cromo .av { box-shadow: none; }
+.cr-name { margin-top: 8px; font: 800 1.45rem/1.1 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cr-role { font-size: .74rem; opacity: .8; }
+.cr-st { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 8px; margin: 9px 0 7px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--a) 55%, transparent); } .cr-st span { display: flex; justify-content: center; align-items: baseline; gap: 5px; font-size: .74rem; } .cr-st b { min-width: 1.3em; text-align: right; font: 800 1.15rem/1.2 var(--display); }
+.cr-ed { font-size: .66rem; opacity: .65; }
+.cromo.big { max-width: 270px; margin: 4px auto 14px; } .cromo.big .cr-in { padding: 20px 20px 22px; } .big .cr-avg b { font-size: 4.6rem; } .big .cr-avg small { font-size: .85rem; } .big .cr-name { font-size: 2.2rem; } .big .cr-role { font-size: .9rem; } .big .cr-st span { font-size: .95rem; } .big .cr-st b { font-size: 1.6rem; } .big .cr-ed { font-size: .78rem; }
+.cr-up { color: var(--green); } .cr-down { color: var(--red); }
+.cr-why > div { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); } .cr-why b { width: 30px; font: 800 1.4rem/1 var(--display); } .cr-why span { flex: 1; } .cr-why small { display: block; color: var(--muted); font-size: .78rem; } .cr-why em { font-style: normal; font-size: .86rem; font-weight: 600; text-align: right; }
+.prof-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+/* ---------- Museo de las excusas ---------- */
+.mu blockquote { margin: 0 0 12px; font-size: 1.12rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; } .mu-app { margin: -4px 0 12px; font-size: .88rem; color: var(--muted); overflow-wrap: anywhere; }
+.mu-f { display: flex; align-items: center; gap: 10px; } .mu-f > div { flex: 1; min-width: 0; } .mu-f small { display: block; color: var(--muted); font-size: .78rem; } .mu-st { font-weight: 700; font-size: .86rem; white-space: nowrap; } .mu-st.ok { color: var(--green); } .mu-st.bad { color: var(--red); }
+.mu .btn.wide { margin-top: 12px; } .mu-n { margin: 12px 0 0; font-size: .82rem; color: var(--muted); }
+.mu.star { border-color: rgba(245, 197, 66, .55); background: linear-gradient(180deg, var(--gold-soft), var(--surface)); } .mu.star blockquote { font: 700 1.7rem/1.15 var(--display); } .mu-star { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; font-weight: 700; font-size: .86rem; color: var(--gold); } .mu-star .ic { width: 18px; height: 18px; }
+
+/* ---------- La portada ---------- */
+.pr-row { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; } .pr-row > div { flex: 1; min-width: 0; } .pr-row small { display: block; color: var(--muted); font-size: .78rem; } .pr-row b { font: 700 1.2rem/1.15 var(--display); } .pr-row .ic { width: 20px; height: 20px; color: var(--muted); } .pr-n { flex: none; font: 800 1.05rem/1 var(--display); color: var(--green); }
+.cover { position: fixed; inset: 0; z-index: 59; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; background: #0c0d0c; padding: calc(12px + var(--safe-t)) 12px calc(24px + var(--safe-b)); }
+.cv-x { position: fixed; top: calc(18px + var(--safe-t)); right: 18px; background: #1d1b17; color: #f4eedf; border: 0; }
+.cv-paper { max-width: 520px; margin: 0 auto; padding: 14px 16px 18px; background: #f4eedf; color: #1d1b17; border-radius: 4px; font-family: Georgia, "Times New Roman", serif; animation: cvIn .5s var(--ease); }
+@keyframes cvIn { from { transform: translateY(40px) rotate(-3deg) scale(.94); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cv-paper { animation: none; } }
+.cv-paper header { text-align: center; border-bottom: 3px double #1d1b17; padding-bottom: 8px; } .cv-top { display: flex; justify-content: space-between; gap: 8px; padding-right: 48px; font-size: .72rem; } .cv-paper h1 { margin: 12px 0 0; font: 800 3.6rem/.9 var(--display); color: #2f6b12; } .cv-paper header p { margin: 4px 0 0; font-size: .82rem; font-style: italic; }
+.cv-paper small { display: block; font: 700 .78rem/1.2 "Inter", sans-serif; color: #a3271b; margin-bottom: 4px; }
+.cv-main { padding: 14px 0; text-align: center; } .cv-main h2 { margin: 0; font: 800 2.7rem/.98 var(--display); text-wrap: balance; overflow-wrap: anywhere; color: #1d1b17; } .cv-main p { margin: 0; font-size: 1.05rem; line-height: 1.4; }
+.cv-faces { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 14px 0; padding: 16px 8px; background: #dfd5bd; } .cv-paper .av { box-shadow: 0 0 0 3px #1d1b17; }
+.cv-side { border-top: 1px solid #1d1b17; } .cv-side article { padding: 12px 0; border-bottom: 1px solid #c9bd9f; } .cv-side h3 { margin: 0 0 3px; font: 800 1.5rem/1.05 var(--display); color: #1d1b17; } .cv-side p { margin: 0; font-size: .94rem; line-height: 1.4; }
+.cv-ex { margin: 14px 0; padding: 12px 14px; background: #1d1b17; color: #f4eedf; } .cv-ex small { color: #f5c542; } .cv-ex blockquote { margin: 0 0 4px; font-size: 1.12rem; font-style: italic; line-height: 1.35; overflow-wrap: anywhere; } .cv-ex p { margin: 0; font-size: .88rem; }
+.cv-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding-top: 12px; } .cv-foot table { width: 100%; border-collapse: collapse; font-size: .94rem; } .cv-foot td { padding: 4px 0; border-bottom: 1px solid #c9bd9f; overflow-wrap: anywhere; } .cv-foot td + td { text-align: right; font-weight: 700; } .cv-foot p { margin: 0 0 12px; font-size: .86rem; line-height: 1.4; }
+.cv-note { margin: 12px 0 0; font-size: .82rem; font-style: italic; } .cv-paper .cv-close { margin-top: 16px; background: #1d1b17; color: #f4eedf; }
+@media (max-width: 350px) { .cv-paper h1 { font-size: 3rem; } .cv-main h2 { font-size: 2.2rem; } .cr-avg b { font-size: 2.2rem; } .cromos { gap: 8px; } }

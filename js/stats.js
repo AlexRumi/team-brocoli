@@ -197,6 +197,26 @@ function setPos(rows, n) {
   rows.forEach((r, i) => { const p = rows[i - 1]; r.pos = p && n(p) === n(r) && p.faltas === r.faltas ? p.pos : i + 1; });
 }
 
+/* ---------------- Racha del grupo ---------------- */
+// Semanas cerradas seguidas en que han cumplido todos. before: la racha que había antes de la última semana
+export function groupStreak(upTo = "9999") {
+  const by = {};
+  for (const s of state.stats.stats) for (const w of s.weeks) if (w.to <= upTo) {
+    const g = (by[w.to] ??= { w: w.w, to: w.to, bad: [], any: false });
+    if (w.missing) g.bad.push(s.name);
+    if (w.n || w.goal) g.any = true;
+  }
+  const weeks = Object.values(by).sort((a, b) => a.to.localeCompare(b.to));
+  let streak = 0, best = 0, before = 0;
+  const breaks = {};
+  for (const g of weeks) {
+    before = streak;
+    if (g.bad.length) { streak = 0; for (const n of g.bad) breaks[n] = (breaks[n] || 0) + 1; } else if (g.any) streak++;
+    best = Math.max(best, streak);
+  }
+  return { weeks, streak, best, before, breaks, perfect: weeks.filter((g) => g.any && !g.bad.length).length, last: weeks.at(-1) || null, broken: [...weeks].reverse().find((g) => g.bad.length) || null };
+}
+
 /* ---------------- Rankings por periodo (solo para consultar) ---------------- */
 // Cuenta entrenos en [from, to] y faltas de las semanas cerradas que terminan en ese tramo.
 function rankRows(from, to, { weekMode = false } = {}) {

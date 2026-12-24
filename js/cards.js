@@ -1,0 +1,108 @@
+/* ------------------------------------------------------------------ */
+/*  CROMOS: la carta de cada brócoli, una por mes                       */
+/*  Todo sale de los datos del mes: no se guarda nada. El mes en curso   */
+/*  está «en juego» y los cerrados ya no cambian.                        */
+/* ------------------------------------------------------------------ */
+import { CONFIG } from "../config.js";
+import { state, GOAL } from "./state.js";
+import { $, esc, plural, todayStr, addDays, addMonths, daysBetween, dayOfTs, monthName, monthShort, maxDay, minDay } from "./util.js";
+import { icon } from "./icons.js";
+import { avatar, openSheet } from "./ui.js";
+import { vhead } from "./ranking.js";
+import { verdict, trialVerdict } from "./stats.js";
+
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const clamp = (n) => Math.max(1, Math.min(99, Math.round(n)));
+const START = CONFIG.SEASON_START, END = CONFIG.SEASON_END;
+// k, nombre, peso en la media, cómo se calcula y qué pone debajo si es lo que mejor se le da
+const STATS = [
+  { k: "ASI", t: "Asistencia", w: 0.45, d: "Entrenos del mes frente al mínimo.", role: "Bestia" },
+  { k: "RAC", t: "Racha", w: 0.2, d: "Semanas seguidas cumpliendo.", role: "Reloj suizo" },
+  { k: "PAL", t: "Palabra", w: 0.1, d: "Decir que vas e ir de verdad.", role: "Hombre de palabra" },
+  { k: "LAB", t: "Labia", w: 0.1, d: "Juicios ganados.", role: "Abogado" },
+  { k: "ANI", t: "Ánimo", w: 0.075, d: "Ánimos dados en las fotos de los demás.", role: "Animador" },
+  { k: "EQU", t: "Equipo", w: 0.075, d: "Días que entrena acompañado.", role: "Socio" },
+];
+
+// Primer y último mes con cromo. Antes de la temporada hay una edición de pretemporada
+export function cardMonths() {
+  const today = todayStr();
+  if (today < START) return [today.slice(0, 7)];
+  const out = [];
+  for (let ym = START.slice(0, 7); ym <= minDay(today, END).slice(0, 7); ym = addMonths(ym, 1)) out.push(ym);
+  return out.reverse();
+}
+
+export function cardOf(name, ym) {
+  const s = state.stats.byName[name], today = todayStr(), pre = today < START;
+  const joined = state.players.find((p) => p.name === name)?.joined || "";
+  const from = pre ? ym + "-01" : [ym + "-01", START, joined].reduce(maxDay), last = [addDays(addMonths(ym, 1) + "-01", -1), today, END].reduce(minDay);
+  const inside = (d) => d >= from && d <= last;
+  const days = last >= from ? daysBetween(from, last) + 1 : 0;
+  const n = [...s.allDays].filter(inside).length, just = [...s.justified].filter(inside).length;
+  const need = pre ? 0 : Math.max(0, (days / 7) * GOAL - just); // en pretemporada no se le exige nada a nadie
+  // Con pocos días todo tira hacia el centro: nadie es un 99 por ir el día 1
+  const r = (n + 2.1) / (need + 3);
+  const mine = state.checkins.filter((c) => c.player === name && inside(c.day)), other = state.checkins.filter((c) => c.player !== name && inside(c.day));
+  const gave = new Set(state.kudos.filter((k) => k.player === name).map((k) => k.checkin_id));
+  const plans = state.plans.filter((p) => p.player === name && inside(p.day) && (p.day < today || p.cancelled_at || s.days.has(p.day)));
+  const kept = plans.filter((p) => s.days.has(p.day)).length, ran = plans.filter((p) => p.cancelled_at && !s.days.has(p.day)).length;
+  const when = (x) => inside(dayOfTs(x.created_at));
+  const res = [...state.excuses.filter((e) => e.player === name && when(e)).map((e) => ({ accepted: 1, rejected: 0 })[verdict(e).status]),
+    ...state.trials.filter((t) => t.player === name && when(t)).map((t) => ({ innocent: 1, guilty: 0 })[trialVerdict(t).status]),
+    ...state.trials.filter((t) => t.accuser === name && when(t)).map((t) => ({ innocent: 0, guilty: 1 })[trialVerdict(t).status])].filter((x) => x !== undefined);
+  const won = res.filter(Boolean).length;
+  let streak = 0;
+  for (const w of s.weeks) if (w.to <= last) streak = w.missing > 0 ? 0 : streak + (w.goal > 0 || w.n > 0 ? 1 : 0);
+  const buddies = new Set([...mine.filter((c) => c.mates?.some((m) => state.stats.byName[m]?.days.has(c.day))).map((c) => c.day),
+    ...other.filter((c) => c.mates?.includes(name) && s.days.has(c.day)).map((c) => c.day)]);
+  const cheered = other.filter((c) => gave.has(c.id)).length;
+  const v = {
+    ASI: clamp(r <= 1 ? 30 + 55 * r : 85 + 14 * Math.min(1, (r - 1) / 0.6)),
+    RAC: clamp(45 + 6 * streak),
+    PAL: clamp(38 + (60 * (kept + 2.1)) / (kept + ran + 3)),
+    LAB: clamp(28 + (70 * (won + 1)) / (res.length + 2)),
+    ANI: clamp(45 + 54 * Math.min(1, (1.25 * cheered) / Math.max(4, other.length))),
+    EQU: clamp(45 + 54 * Math.min(1, (1.5 * buddies.size) / Math.max(4, mine.length))),
+  };
+  const why = { ASI: plural(n, "entreno", "entrenos"), RAC: plural(streak, "semana", "semanas"), PAL: kept + ran ? `${kept} de ${kept + ran}` : "sin planes",
+    LAB: res.length ? `${won} de ${res.length}` : "sin juicios", ANI: `${cheered} de ${other.length}`, EQU: plural(buddies.size, "día", "días") };
+  const avg = clamp(STATS.reduce((a, x) => a + x.w * v[x.k], 0));
+  // El apodo sale de lo que mejor se le da, sin contar aquello de lo que aún no hay datos
+  const known = { ASI: n, RAC: streak, PAL: plans.length, LAB: res.length, ANI: cheered, EQU: buddies.size }, seen = STATS.filter((x) => known[x.k]);
+  const top = seen.length ? seen.reduce((a, b) => (v[b.k] > v[a.k] ? b : a)) : { role: "Por estrenar" };
+  return { name, ym, v, why, avg, role: top.role, tier: avg >= 85 ? "legend" : avg >= 75 ? "gold" : avg >= 65 ? "silver" : "bronze" };
+}
+const TIER = { bronze: "Bronce", silver: "Plata", gold: "Oro", legend: "Leyenda" };
+
+const cardHtml = (c, big = false) => `<div class="cromo ${c.tier} ${big ? "big" : ""}"><div class="cr-in">
+  <div class="cr-top"><div class="cr-avg"><b>${c.avg}</b><small>${TIER[c.tier]}</small></div>${avatar(c.name, big ? 118 : 62, "cr-av")}</div>
+  <div class="cr-name">${esc(c.name)}</div><div class="cr-role">${c.role}</div>
+  <div class="cr-st">${STATS.map((x) => `<span><b>${c.v[x.k]}</b>${x.k}</span>`).join("")}</div>
+  <div class="cr-ed">${esc(monthShort(c.ym))} ${c.ym.slice(0, 4)}</div></div></div>`;
+
+let month = null;
+export function renderCards() {
+  const months = cardMonths(), today = todayStr();
+  if (!months.includes(month)) month = months[0];
+  const live = month === months[0] && today <= END, list = state.players.map((p) => cardOf(p.name, month)).sort((a, b) => b.avg - a.avg || a.name.localeCompare(b.name));
+  $("#view-cards").innerHTML = `${vhead("Cromos", icon("idcard", "gold"), true)}
+    ${months.length > 1 ? `<div class="chips scroll-x cr-months">${months.map((m) => `<button class="chip ${m === month ? "active" : ""}" data-card-month="${m}">${esc(cap(monthName(m)))}</button>`).join("")}</div>` : ""}
+    <p class="muted small">${today < START ? "Edición de pretemporada: salís todos parecidos porque aún no habéis hecho nada. La colección de verdad empieza en enero." : live ? "El mes en curso está en juego: los números cambian con cada entreno y se graban al acabar el mes." : "Colección cerrada. Así acabó cada uno."}</p>
+    <div class="cromos">${list.map((c) => `<button data-card="${esc(c.name)}" aria-label="Cromo de ${esc(c.name)}, media ${c.avg}">${cardHtml(c)}</button>`).join("")}</div>`;
+}
+export function openCard(name, ym) {
+  const m = ym || month || cardMonths()[0], c = cardOf(name, m), months = cardMonths(), before = months[months.indexOf(m) + 1];
+  const d = before ? c.avg - cardOf(name, before).avg : 0;
+  openSheet(`<div class="cr-open">${cardHtml(c, true)}
+    ${before ? `<p class="center small ${d < 0 ? "cr-down" : d ? "cr-up" : "muted"}">${d ? `${d > 0 ? "Sube" : "Baja"} ${Math.abs(d)} desde ${esc(monthName(before))}` : `Igual que en ${esc(monthName(before))}`}</p>` : ""}
+    <div class="cr-why">${STATS.map((x) => `<div><b>${c.v[x.k]}</b><span>${x.t}<small>${x.d}</small></span><em>${esc(c.why[x.k])}</em></div>`).join("")}</div>
+    <p class="muted xs">La asistencia es casi la mitad de la media. Bronce hasta 64, plata desde 65, oro desde 75 y leyenda desde 85.</p>
+    <button class="btn ghost wide" data-close-sheet>Cerrar</button></div>`, "tall");
+}
+export function onCardClick(q) {
+  let b;
+  if ((b = q("[data-card-month]"))) { month = b.dataset.cardMonth; renderCards(); return true; }
+  if ((b = q("[data-card]"))) { openCard(b.dataset.card, b.dataset.now === undefined ? null : cardMonths()[0]); return true; }
+  return false;
+}

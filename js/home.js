@@ -10,7 +10,7 @@ import { icon } from "./icons.js";
 import { pushAsk, pushLater, setPushOn } from "./push.js";
 import { photoButtons } from "./photo.js";
 import { avatar, mascot, progress, openSheet, closeSheet, celebrate, medalPopup } from "./ui.js";
-import { withMates, verdict, excuseEnd, excuseWhat, awayOn, canAppealExcuse, juiciosToVote, trialsToVote, medalsFor, challengeProgress, CHALLENGE_KINDS, weeklySummary } from "./stats.js";
+import { groupStreak, withMates, verdict, excuseEnd, excuseWhat, awayOn, canAppealExcuse, juiciosToVote, trialsToVote, medalsFor, challengeProgress, CHALLENGE_KINDS, weeklySummary } from "./stats.js";
 
 const WD = ["L", "M", "X", "J", "V", "S", "D"];
 
@@ -472,9 +472,28 @@ function activityCard() {
       : '<p class="muted small">Esta semana todavía no se ha movido nadie. Sospechoso… 🤨</p>'}</div>`;
 }
 
+// Racha del grupo: semanas seguidas en que cumplen todos
+function groupStreakRow() {
+  const { today, stats } = state.stats;
+  if (today > CONFIG.SEASON_END) return "";
+  const g = groupStreak(), n = g.streak;
+  let txt;
+  if (preseasonTarget(today)) txt = `Semanas seguidas en que cumplís todos. Empieza a contar el ${shortDay(preseasonTarget(today))}.`;
+  else {
+    const daysLeft = 7 - ((parseDay(today).getUTCDay() + 6) % 7);
+    const left = stats.map((s) => ({ name: s.name, need: Math.max(0, GOAL - s.weekJ) - s.week, can: daysLeft - (s.didToday ? 1 : 0) })).filter((x) => x.need > 0);
+    const lost = left.filter((x) => x.need > x.can).map((x) => x.name), names = (l) => joinNames(l.map((x) => (x === state.me ? "tú" : x)));
+    if (!left.length) txt = "Esta semana también. Cumplís todos.";
+    else if (lost.length) txt = `Esta semana ya no puede ser: a ${names(lost)} no le${lost.length > 1 ? "s" : ""} da tiempo.`.replace("a tú no le da", "a ti no te da");
+    else if (n) txt = `Esta semana faltan por cumplir ${names(left.map((x) => x.name))}.`.replace("faltan por cumplir tú.", "solo faltas tú.");
+    else txt = g.broken ? `La ${g.broken.bad.length > 1 ? "rompieron" : "rompió"} ${joinNames(g.broken.bad)} la semana ${weekRange(g.broken.w)}.` : "Semanas seguidas en que cumplís todos. Esta puede ser la primera.";
+  }
+  return `<div class="gs ${n ? "on" : ""}"><b>${n}</b><div><strong>Racha del grupo${g.best > n ? `<small> · récord ${g.best}</small>` : ""}${g.perfect ? `<small> · ${plural(g.perfect, "semana perfecta", "semanas perfectas")}</small>` : ""}</strong><span>${esc(txt)}</span></div></div>`;
+}
+
 function groupWeekCard() {
   const rows = state.stats.stats.slice().sort((a, b) => b.week - a.week || a.name.localeCompare(b.name));
-  return `<div class="card"><div class="card-h"><h2>La semana del grupo</h2></div><div class="group-week">${rows.map((s) => {
+  return `<div class="card"><div class="card-h"><h2>La semana del grupo</h2></div>${groupStreakRow()}<div class="group-week">${rows.map((s) => {
     const goal = Math.max(0, GOAL - s.weekJ);
     const pct = goal ? Math.min(100, (s.week / goal) * 100) : 100;
     return `<div class="gw ${s.name === state.me ? "me" : ""}">${avatar(s.name, 26)}<span class="gw-name">${esc(s.name)}</span>

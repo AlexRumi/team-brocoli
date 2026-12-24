@@ -115,7 +115,8 @@ export function renderProfile() {
       <h1 class="prof-name">${esc(name)}</h1>${moteOf(name) ? `<div class="mote">«${esc(moteOf(name))}»</div>` : ""}
       <div class="prof-sub"><span class="title-pill ${isLoser ? "red" : isRey ? "gold" : ""}">${esc(s.title)}</span><span class="prof-pos">${s.pos}.º en el ranking</span>${betTitles(name).map((t) => `<span class="title-pill">${esc(t)}</span>`).join("")}</div>
       ${s.badges.length ? `<div class="prof-badges">${s.badges.join(" ")}</div>` : ""}
-      ${mine ? `<button class="btn ghost sm" data-edit-avatar>${icon("userpen")} Cambiar avatar</button>` : nudgeBtn(name)}
+      ${mine ? "" : nudgeBtn(name)}
+      <div class="prof-btns">${mine ? `<button class="btn ghost sm" data-edit-avatar>${icon("userpen")} Cambiar avatar</button>` : ""}<button class="btn ghost sm" data-card="${esc(name)}" data-now>${icon("idcard")} Ver ${mine ? "mi" : "su"} cromo</button></div>
     </div>
     <div class="kpi3">
       <div class="kpi">${icon("dumbbell", "green")}<span>Entrenamientos</span><b>${s.attendance}</b></div>

@@ -25,6 +25,9 @@ import { renderBets, loadBets, clearBets, onBetsClick, slipWin, submitPower } fr
 import { pickPhoto, askFrom, photoPickOpen, closePhotoPick } from "./js/photo.js";
 import { futWin } from "./js/futures.js";
 import { renderFame, renderDinner, onBill } from "./js/fame.js";
+import { renderCards, onCardClick } from "./js/cards.js";
+import { renderMuseum, onMuseumClick } from "./js/museum.js";
+import { renderPress, onCoverClick, maybeCover, coverOpen, closeCover } from "./js/cover.js";
 import { noteError, onBugClick, onBugShot, submitBug, submitIdea, loadBugsAdmin, clearBugs } from "./js/bugs.js";
 import { startLive, stopLive } from "./js/live.js";
 import { setPushOn, setPushPref, refreshPush, testPush, clearPushLocal, renamePushLocal } from "./js/push.js";
@@ -39,14 +42,14 @@ const TABS = [
   { view: "bets", ic: "ticket", label: "Apuestas" },
   { view: "more", ic: "more", label: "Más" },
 ];
-const SUB_OF = { achievements: "more", stats: "more", challenges: "more", court: "more", fame: "more", dinner: "more", heatmap: "more", rules: "more", settings: "more" };
+const SUB_OF = { achievements: "more", stats: "more", challenges: "more", court: "more", fame: "more", dinner: "more", press: "more", cards: "more", museum: "more", heatmap: "more", rules: "more", settings: "more" };
 const RENDER = {
   home: renderHome, ranking: renderRanking, profile: renderProfile, chat: renderChat, bets: renderBets, more: renderMore,
-  achievements: renderAchievements, stats: renderStats, challenges: renderChallenges, court: renderCourt, fame: renderFame, dinner: renderDinner, heatmap: renderHeatmap, rules: renderRules, settings: renderSettings,
+  achievements: renderAchievements, stats: renderStats, challenges: renderChallenges, court: renderCourt, fame: renderFame, dinner: renderDinner, press: renderPress, cards: renderCards, museum: renderMuseum, heatmap: renderHeatmap, rules: renderRules, settings: renderSettings,
 };
 const stack = [];
 // Apartados que no están en index.html
-for (const v of ["fame", "dinner"]) $("#app").insertAdjacentHTML("beforeend", `<section id="view-${v}" class="view" hidden></section>`);
+for (const v of ["fame", "dinner", "press", "cards", "museum"]) $("#app").insertAdjacentHTML("beforeend", `<section id="view-${v}" class="view" hidden></section>`);
 let curTab = "home";
 
 function renderView(name) {
@@ -87,6 +90,7 @@ function back() {
 function appBack() {
   if (photoPickOpen()) return closePhotoPick();
   if (storiesOpen()) return closeStories();
+  if (coverOpen()) return closeCover();
   if (!$("#lightbox").hidden) return closeLightbox();
   if (!$("#medalPop").hidden) return ($("#medalPop").hidden = true);
   if (!$("#sheet").hidden) return closeSheet();
@@ -95,12 +99,13 @@ function appBack() {
   if (stack.length) return back();
   if (state.view !== "home") go("home");
 }
+const somethingOpen = () => photoPickOpen() || storiesOpen() || ["#lightbox", "#sheet", "#wrapped", "#medalPop"].some((s) => !$(s).hidden);
 // El móvil cierra la app cuando no quedan pasos en el historial, así que se guardan unos cuantos de
 // reserva y se reponen con cada toque (Chrome ignora los que se añaden sin que el usuario toque nada).
 // En una pestaña normal del navegador solo se guardan los justos, para no atrapar a nadie.
 const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 function keepSteps() {
-  const open = photoPickOpen() || storiesOpen() || ["#lightbox", "#sheet", "#wrapped"].some((s) => !$(s).hidden);
+  const open = photoPickOpen() || storiesOpen() || coverOpen() || ["#lightbox", "#sheet", "#wrapped"].some((s) => !$(s).hidden);
   const want = installed ? 15 : (open ? 1 : 0) + stack.length + (curTab === "home" ? 0 : 1);
   for (let n = history.state?.step || 0; n < want; n++) history.pushState({ step: n + 1 }, "");
 }
@@ -217,7 +222,7 @@ async function logout(remote = true, all = false) {
   loginName = null;
   $("#tabs").hidden = true;
   $("#pinForm").hidden = true;
-  closeSheet(); closeLightbox(); closeWrapped(); closeStories(); clearBets(); clearBugs();
+  closeSheet(); closeLightbox(); closeWrapped(); closeStories(); closeCover(); clearBets(); clearBugs();
   state.players = await state.backend.players().catch(() => state.players);
   renderLogin();
   show("login");
@@ -294,13 +299,15 @@ async function enterApp(first) {
   buildNews();
   localStorage.setItem(KEYS.lastVisit, new Date().toISOString());
   go("home");
-  const qs = new URLSearchParams(location.search);
-  if (qs.has("go") || qs.has("juicio")) {
+  const qs = new URLSearchParams(location.search), linked = qs.has("go") || qs.has("juicio");
+  if (linked) {
     openDeepLink(location.href);
     qs.delete("go"); qs.delete("juicio");
     history.replaceState(history.state, "", location.pathname + (qs.toString() ? "?" + qs : ""));
   }
   openingNotices();
+  maybeCover(linked);
+  if (coverOpen()) keepSteps(); // que el botón atrás la cierre y no saque de la app
   refreshPush();
   loadBugsAdmin();
   postWeeklySummary().catch((err) => console.warn("resumen", err));
@@ -331,7 +338,9 @@ async function onClick(e) {
     return onChatClick(e);
   }
   if ((b = q("[data-close-sheet]"))) return closeSheet();
+  if (onCoverClick(q)) return;
   if (onBetsClick(t)) return;
+  if (onMuseumClick(q) || onCardClick(q)) return;
   if ((b = q("[data-goto-juicio]"))) { closeSheet(); return gotoJuicio(b.dataset.gotoJuicio); }
   if ((b = q("[data-back]"))) return back();
   if ((b = q("[data-bell]"))) return openBell();
@@ -483,14 +492,14 @@ function bindEvents() {
   bindSwipe();
   document.addEventListener("keydown", (e) => {
     if (storiesOpen()) return e.key === "Escape" ? closeStories() : e.key === "ArrowLeft" ? storyStep(-1) : e.key === "ArrowRight" ? storyStep(1) : undefined;
-    if (e.key === "Escape") { closeSheet(); closeLightbox(); closeWrapped(); $("#medalPop").hidden = true; }
+    if (e.key === "Escape") { closeCover(); closeSheet(); closeLightbox(); closeWrapped(); $("#medalPop").hidden = true; }
     if (!$("#lightbox").hidden && (e.key === "ArrowLeft" || e.key === "ArrowRight")) lbStep(e.key === "ArrowLeft" ? -1 : 1);
     if (!$("#wrapped").hidden && (e.key === "ArrowLeft" || e.key === "ArrowRight")) wrStep(e.key === "ArrowLeft" ? -1 : 1);
   });
   window.addEventListener("popstate", appBack);
   // Al volver a la app, traer lo nuevo de los demás
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && state.me) refresh().catch(() => {});
+    if (!document.hidden && state.me) refresh().then(() => maybeCover(somethingOpen())).catch(() => {});
   });
   window.addEventListener("online", () => { $("#netBanner").hidden = true; if (state.me) refresh().catch(() => {}); });
   window.addEventListener("offline", () => ($("#netBanner").hidden = false));
@@ -525,7 +534,7 @@ function watchUpdates() {
   const sw = navigator.serviceWorker;
   if (!sw?.controller) return; // primera vez: no hay nada viejo que cambiar
   let fresh = false, touched = false, hiddenAt = 0;
-  const idle = () => !photoPickOpen() && ["#sheet", "#lightbox", "#wrapped"].every((x) => $(x).hidden) && !storiesOpen() && !$("#chatInput").value && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+  const idle = () => !photoPickOpen() && !coverOpen() && ["#sheet", "#lightbox", "#wrapped"].every((x) => $(x).hidden) && !storiesOpen() && !$("#chatInput").value && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
   addEventListener("pointerdown", () => (touched = true), { capture: true, once: true });
   sw.addEventListener("controllerchange", () => { fresh = true; if (!touched && performance.now() < 15000 && idle()) location.reload(); });
   document.addEventListener("visibilitychange", () => {

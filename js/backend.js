@@ -104,13 +104,15 @@ export async function makeSupabaseBackend() {
     for (const t of tags) (by[t.checkin_id] ??= []).push(t.player);
     return rows.map((r) => ({ ...r, url: pub(r.photo_path), mates: by[r.id] || [] }));
   };
+  let hasLaughs = false; // migración v27
   const loadExcuses = async () => {
-    const [excuses, votes] = await Promise.all([
+    const [excuses, votes, laughs] = await Promise.all([
       // day_end y kind llegan con la migración v21
       selectAll("excuses", "id,player,day,day_end,kind,reason,created_at,appeal,appeal_at").catch(() => selectAll("excuses", "id,player,day,reason,created_at,appeal,appeal_at")),
       selectAll("excuse_votes", "excuse_id,voter,round,accept"),
+      selectAll("excuse_laughs", "excuse_id,player").then((r) => { hasLaughs = true; return r; }, (err) => { if (hasLaughs) throw err; return []; }),
     ]);
-    return excuses.map((e) => ({ ...e, votes: votes.filter((v) => v.excuse_id === e.id) }));
+    return excuses.map((e) => ({ ...e, votes: votes.filter((v) => v.excuse_id === e.id), laughs: laughs.filter((l) => l.excuse_id === e.id).map((l) => l.player) }));
   };
   let hasTrials = false; // migración v11
   const loadTrials = async () => {
@@ -268,6 +270,10 @@ export async function makeSupabaseBackend() {
     deleteExcuse: (name, tok, id) => rpc("delete_excuse", { p_name: name, p_pin: tok, p_id: id }),
     voteExcuse: (name, tok, id, accept) => rpc("vote_excuse", { p_name: name, p_pin: tok, p_id: id, p_accept: accept }),
     appealExcuse: (name, tok, id, text) => rpc("appeal_excuse", { p_name: name, p_pin: tok, p_id: id, p_text: text }),
+    async laughExcuse(name, tok, id, on) {
+      try { await rpc("laugh_excuse", { p_name: name, p_pin: tok, p_id: id, p_on: on }); }
+      catch (err) { throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v27-museo.sql en Supabase") : err; }
+    },
     giveKudos: (name, tok, checkinId, on) => rpc("give_kudos", { p_name: name, p_pin: tok, p_checkin: checkinId, p_on: on }),
     async setAvatar(name, tok, blob) {
       const path = blob ? await upload(`avatars/${slug(name)}/${randName()}.jpg`, blob) : null;
@@ -694,6 +700,12 @@ export function makeDemoBackend() {
     finishPower: (name, tok) => bets(name, tok, (m, db) => m.finishPower(db)),
     toggleBetsClosed: (name, tok) => bets(name, tok, (m, db, pl) => m.toggleClosed(db, pl)),
     simulateWeek: (name, tok) => bets(name, tok, (m, db, pl) => m.simulateWeek(db, pl, name)),
+    async laughExcuse(name, tok, id, on) {
+      const db = await auth(name, tok), e = db.excuses.find((x) => x.id === id);
+      if (!e || e.player === name) throw new Error("No puedes votar tu propia excusa");
+      e.laughs = [...(e.laughs || []).filter((n) => n !== name), ...(on ? [name] : [])];
+      save(db);
+    },
     async createChallenge(name, tok, c) {
       const db = await auth(name, tok);
       const mon = mondayOf(todayStr());
