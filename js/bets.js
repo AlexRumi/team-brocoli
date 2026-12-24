@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------ */
-/*  APUESTAS: puntos ficticios, combinadas, porra, títulos y poder del  */
+/*  APUESTAS: brocoins ficticios, combinadas, porra, títulos y poder del  */
 /*  mes. Cuotas y pagos los calcula la base de datos.                   */
 /* ------------------------------------------------------------------ */
 import { state, app, DEMO } from "./state.js";
@@ -7,10 +7,11 @@ import { $, esc, plural, joinNames, shortDay, addDays, monthName, parseDay, toas
 import { icon } from "./icons.js";
 import { avatar, openSheet, closeSheet } from "./ui.js";
 import { vhead } from "./ranking.js";
+import { futureTab, onFutureClick, NO_CASH } from "./futures.js";
 
 export const BETS_TAG = "🎰 Apuestas";
 const TITLES = { tahur: ["🎰", "El Tahúr"], freno: ["🎲", "El Sin Freno"], arruinado: ["💸", "El Arruinado"], vidente: ["🔮", "El Vidente"], gallina: ["🐔", "El Gallina"] };
-const TABS = [["bet", "Apostar"], ["mine", "Apuestas"], ["porra", "Porra"], ["table", "Tabla"]];
+const TABS = [["bet", "Semana"], ["future", "Futuro"], ["mine", "Apuestas"], ["porra", "Porra"], ["table", "Tabla"]];
 const pts = (n) => `${Number(n).toLocaleString("es-ES", { useGrouping: "always" })}`;
 const od = (n) => Number(n).toFixed(2).replace(".", ",");
 
@@ -61,12 +62,12 @@ export function renderBets() {
     el.innerHTML = `${vhead("Apuestas", icon("ticket", "green"))}<p class="muted center empty">${loading ? "Cargando…" : "Las apuestas todavía no están disponibles."}</p>`;
     return;
   }
-  el.innerHTML = `${vhead("Apuestas", icon("ticket", "green"), false, `<span class="bt-bal"><b>${pts(me().balance)}</b> puntos</span>`)}
+  el.innerHTML = `${vhead("Apuestas", icon("ticket", "green"), false, `<span class="bt-bal"><b>${pts(me().balance)}</b> brocoins</span>`)}
     ${powerCard()}
-    <p class="bt-when ${isOpen() ? "open" : ""}">${isOpen() ? (DEMO ? "Abiertas. En la app real se cierran el martes a las 23:59" : "Abiertas hasta el martes a las 23:59") : cur() ? `Cerradas. Se pagan a partir del ${esc(shortDay(addDays(B().week, 8)))}` : "Abren el lunes"}</p>
-    <div class="seg sm" role="tablist">${TABS.map(([k, t]) => [k, k === "bet" && cur() && !isOpen() ? "En juego" : t]).map(([k, t]) => `<button role="tab" class="${tab === k ? "active" : ""}" data-bt-tab="${k}">${t}</button>`).join("")}</div>
-    ${{ bet: betTab, mine: mineTab, porra: porraTab, table: tableTab }[tab]()}
-    ${DEMO ? `<button class="btn ghost wide" data-bt-closed>${isOpen() ? "Ver cómo queda de miércoles a domingo" : "Volver a lunes y martes"} (solo demo)</button><button class="btn ghost wide" data-bt-sim>Simular el final de la semana (solo demo)</button>` : ""}
+    <p class="bt-when ${tab === "future" ? "gone" : ""} ${isOpen() ? "open" : ""}">${isOpen() ? (DEMO ? "Abiertas. En la app real se cierran el martes a las 23:59" : "Abiertas hasta el martes a las 23:59") : cur() ? `Cerradas. Se pagan a partir del ${esc(shortDay(addDays(B().week, 8)))}` : "Abren el lunes"}</p>
+    <div class="seg sm" role="tablist">${TABS.filter(([k]) => k !== "future" || B().futures).map(([k, t]) => [k, k === "bet" && cur() && !isOpen() ? "En juego" : t]).map(([k, t]) => `<button role="tab" class="${tab === k ? "active" : ""}" data-bt-tab="${k}">${t}</button>`).join("")}</div>
+    ${{ bet: betTab, future: futureTab, mine: mineTab, porra: porraTab, table: tableTab }[tab]()}
+    ${DEMO && tab !== "future" ? `<button class="btn ghost wide" data-bt-closed>${isOpen() ? "Ver cómo queda de miércoles a domingo" : "Volver a lunes y martes"} (solo demo)</button><button class="btn ghost wide" data-bt-sim>Simular el final de la semana (solo demo)</button>` : ""}
     ${slip.size && tab === "bet" && isOpen() ? slipBar() : ""}`;
 }
 
@@ -87,7 +88,7 @@ function betTab() {
   return `${people.map(({ a }) => `<div class="card bt-pl ${a === state.me ? "mine" : ""}"><div class="bt-h">${avatar(a, 32)}<b>${esc(a)}</b>${a === state.me ? `<span class="muted xs">${icon("lock")} Sobre ti no puedes apostar</span>` : ""}</div>
       <div class="odds">${Object.keys(names).map((k) => oddBtn(ms.find((m) => m.kind === k && m.a === a), names[k])).join("")}</div></div>`).join("")}
     <div class="card"><div class="card-h"><h2>¿Quién irá más días?</h2></div><div class="odds three">${of("mvp").map((m) => oddBtn(m, esc(m.a))).join("")}</div><p class="muted xs">Si empatan, ganan todos los empatados.</p></div>
-    <div class="card"><div class="card-h"><h2>Duelos</h2><span class="muted xs">quién va más días</span></div>${duels.map((m) => `<div class="odds duel">${oddBtn(m, esc(m.a))}${oddBtn(market(`duelo:${m.b}:${m.a}`), esc(m.b))}</div>`).join("")}<p class="muted xs">Si empatan, se devuelven los puntos.</p></div>
+    <div class="card"><div class="card-h"><h2>Duelos</h2><span class="muted xs">quién va más días</span></div>${duels.map((m) => `<div class="odds duel">${oddBtn(m, esc(m.a))}${oddBtn(market(`duelo:${m.b}:${m.a}`), esc(m.b))}</div>`).join("")}<p class="muted xs">Si empatan, se devuelven los brocoins.</p></div>
     <div class="card"><div class="card-h"><h2>El grupo</h2></div><div class="odds one">${of("total").map((m) => oddBtn(m, `Más de ${m.line} entrenos entre todos`)).join("")}</div></div>`;
 }
 
@@ -141,7 +142,7 @@ function openSlip() {
   openSheet(`<h2 class="sheet-title">Tu apuesta</h2>
     <div class="slip-legs">${legs().map((m) => `<div><span>${esc(m.label)}</span><b>${od(m.odds)}</b><button type="button" class="icon-btn sm" data-bt-rm="${esc(m.key)}" aria-label="Quitar">${icon("x")}</button></div>`).join("")}</div>
     ${slip.size > 1 ? (err ? `<p class="muted small">${err} Van por separado.</p>` : `<div class="seg sm"><button type="button" class="${combo() ? "active" : ""}" data-bt-mode="combo">Combinada</button><button type="button" class="${combo() ? "" : "active"}" data-bt-mode="single">Por separado</button></div>`) : ""}
-    <label class="field">${slip.size > 1 && !combo() ? "Puntos en cada una" : "Puntos"} <input id="betStake" type="number" inputmode="numeric" min="10" step="1" value="${stake}"></label>
+    <label class="field">${slip.size > 1 && !combo() ? "Brocoins en cada una" : "Brocoins"} <input id="betStake" type="number" inputmode="numeric" min="10" step="1" value="${stake}"></label>
     <div class="chips wrap">${[20, 50, 100, 250].map((n) => `<button type="button" class="chip" data-bt-stake="${n}">${n}</button>`).join("")}<button type="button" class="chip" data-bt-stake="all">Todo</button></div>
     <p class="slip-win" id="slipWin"></p>
     <div class="row"><button type="button" class="btn ghost" data-close-sheet>Seguir eligiendo</button><button type="button" class="btn primary" data-bt-place>Apostar</button></div>
@@ -183,7 +184,7 @@ function ticket(b) {
   const st = { open: "En juego", won: `+${pts(b.payout - b.stake)}`, lost: `−${pts(b.stake)}`, void: "Devuelta" }[b.status];
   return `<div class="card tk ${b.status}"><div class="tk-h">${b.player === state.me ? "" : avatar(b.player, 26)}<b>${b.player === state.me ? (b.legs.length > 1 ? "Combinada" : "Sencilla") : esc(b.player)}</b><span class="tk-st">${st}</span></div>
     ${b.legs.map((k) => { const m = market(k, b.week); if (!m) return ""; const live = b.status === "open" && !open; const [txt, now] = live ? progressOf(m) : ["", m.result]; return `<div class="tk-leg ${now || ""}"><i>${now === "won" ? icon("check") : now === "lost" ? icon("x") : ""}</i><span>${esc(m.label)}${txt ? `<small>${esc(txt)}</small>` : ""}</span><b>${od(m.odds)}</b></div>`; }).join("")}
-    <div class="tk-f"><span>${pts(b.stake)} puntos a ${od(b.odds)}${b.status === "open" ? ` · cobras ${pts(Math.round(b.stake * b.odds))}` : ""}</span>${open && b.player === state.me ? `<button class="link danger" data-bt-cancel="${esc(b.id)}">Retirar</button>` : ""}</div></div>`;
+    <div class="tk-f"><span>${pts(b.stake)} brocoins a ${od(b.odds)}${b.status === "open" ? ` · cobras ${pts(Math.round(b.stake * b.odds))}` : ""}</span>${open && b.player === state.me ? `<button class="link danger" data-bt-cancel="${esc(b.id)}">Retirar</button>` : ""}</div>${b.status === "open" && b.player === state.me ? NO_CASH : ""}</div>`;
 }
 
 function mineTab() {
@@ -212,7 +213,7 @@ function porraTab() {
     form = `<div class="card"><div class="card-h"><h2>¿Cuántos entrenos hará cada uno?</h2></div>
       ${others.map((n) => `<div class="po-row">${avatar(n, 34)}<b>${esc(n)}</b><div class="stepper"><button data-bt-g="${esc(n)}" data-d="-1" aria-label="Uno menos para ${esc(n)}" ${guess[n] <= 0 ? "disabled" : ""}>−</button><span>${guess[n]}</span><button data-bt-g="${esc(n)}" data-d="1" aria-label="Uno más para ${esc(n)}" ${guess[n] >= 7 ? "disabled" : ""}>+</button></div></div>`).join("")}
       <button class="btn primary wide" data-bt-porra>${mine ? "Cambiar mi porra" : "Jugar la porra"}</button>
-      <p class="muted xs">Es gratis. Quien más acierte se lleva 500 puntos; si empatan, se reparten. Tienen que jugar al menos dos.</p></div>`;
+      <p class="muted xs">Es gratis. Quien más acierte se lleva 500 brocoins; si empatan, se reparten. Tienen que jugar al menos dos.</p></div>`;
   } else form = cur() ? `<div class="card"><div class="card-h"><h2>Porra de esta semana</h2></div>${board(cur())}</div>` : "";
   return `${form}${last && last !== cur() ? `<div class="card"><div class="card-h"><h2>Semana ${esc(range(last.week))}</h2></div>${board(last)}</div>` : ""}`;
 }
@@ -225,7 +226,7 @@ function tableTab() {
   return `<ol class="ranking bt-rank">${rows.map((r, i) => `<li class="${r.player === state.me ? "me" : ""}" data-profile="${esc(r.player)}"><span class="r-pos">${i + 1}</span>${avatar(r.player, 38)}
       <div class="r-main"><b>${esc(r.player)}</b><span class="r-title">${r.month > 0 ? "+" : r.month < 0 ? "−" : ""}${pts(Math.abs(r.month))} este mes${isOpen() && !r.played ? " · aún no ha jugado" : ""}</span></div><b class="bt-pts">${pts(r.balance)}</b></li>`).join("")}</ol>
     ${last?.titles?.length ? `<div class="card"><div class="card-h"><h2>Títulos de la semana</h2><span class="muted xs">${esc(range(last.week))}</span></div>${last.titles.map((t) => `<div class="bt-title"><span>${TITLES[t.key][0]}</span><div><b>${TITLES[t.key][1]}</b><small>${esc(t.text)}</small></div><em>${esc(joinNames(t.names))}</em></div>`).join("")}</div>` : ""}
-    <div class="card"><div class="card-h"><h2>El poder del mes</h2></div><p class="muted small">Quien más puntos gane en el mes decide algo sobre el último: un mote, un reto para todos o una sentencia. ${lead.month > 0 ? `De momento va ganando <b>${esc(lead.player)}</b>.` : "De momento nadie va ganando."}</p></div>`;
+    <div class="card"><div class="card-h"><h2>El poder del mes</h2></div><p class="muted small">Quien más brocoins gane en el mes decide algo sobre el último: un mote, un reto para todos o una sentencia. ${lead.month > 0 ? `De momento va ganando <b>${esc(lead.player)}</b>.` : "De momento nadie va ganando."}</p></div>`;
 }
 
 function powerCard() {
@@ -233,7 +234,7 @@ function powerCard() {
   if (!p) return "";
   const mes = monthName(p.month), mine = p.winner === state.me;
   if (!p.used_at) return mine
-    ? `<div class="card bt-power"><div><b>Tienes el poder de ${esc(mes)}</b><span>Ganaste ${pts(p.net)} puntos. Decide qué le toca a ${esc(p.loser)}.</span></div><button class="btn sm" data-bt-power>Usarlo</button></div>`
+    ? `<div class="card bt-power"><div><b>Tienes el poder de ${esc(mes)}</b><span>Ganaste ${pts(p.net)} brocoins. Decide qué le toca a ${esc(p.loser)}.</span></div><button class="btn sm" data-bt-power>Usarlo</button></div>`
     : `<div class="card bt-power off"><div><b>${esc(p.winner)} tiene el poder de ${esc(mes)}</b><span>Aún no ha decidido qué hacer con ${p.loser === state.me ? "contigo" : esc(p.loser)}.</span></div></div>`.replace("hacer con contigo", "hacer contigo");
   if (p.kind === "sentencia" && !p.done_at) return `<div class="card bt-power off"><div><b>Sentencia para ${esc(p.loser)}</b><span>${esc(p.body)}</span></div>${mine ? '<button class="btn sm ghost" data-bt-done>Cumplida</button>' : ""}</div>`;
   return moteOf(p.loser) ? `<div class="card bt-power off"><div><b>${esc(p.loser)} ahora es «${esc(p.body)}»</b><span>Durante una semana, por orden de ${esc(p.winner)}.</span></div></div>` : "";
@@ -276,6 +277,7 @@ export async function submitPower(e) {
 export function onBetsClick(t) {
   const q = (s) => t.closest(s);
   let b;
+  if (onFutureClick(t, async () => { await loading; await loadBets(true); })) return true;
   if ((b = q("[data-bt-tab]"))) { tab = b.dataset.btTab; renderBets(); return true; }
   if ((b = q("[data-bt-leg]"))) { const k = b.dataset.btLeg; slip.has(k) ? slip.delete(k) : slip.add(k); renderBets(); return true; }
   if (q("[data-bt-slip]")) { openSlip(); return true; }

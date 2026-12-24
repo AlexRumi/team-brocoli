@@ -11,7 +11,7 @@
 /*  - Muestra las notificaciones push y abre la pantalla que indican.  */
 /*  Si cambias la lista de archivos, sube el número de VERSION.        */
 /* ------------------------------------------------------------------ */
-const VERSION = "v28";
+const VERSION = "v30";
 const CACHE = `team-brocoli-${VERSION}`;
 
 // Rutas relativas a donde está este archivo: funcionan en https://usuario.github.io/repo/
@@ -37,6 +37,7 @@ const SHELL = [
   "fonts/barlow-condensed-latin-700-normal.woff2",
   "fonts/barlow-condensed-latin-800-normal.woff2",
   "fonts/inter-latin-wght-normal.woff2",
+  "js/supabase.js",
   "js/backend.js",
   "js/bets.js",
   "js/bugs.js",
@@ -45,6 +46,7 @@ const SHELL = [
   "js/demo-bets.js",
   "js/demo-seed.js",
   "js/fame.js",
+  "js/futures.js",
   "js/gallery.js",
   "js/home.js",
   "js/icons.js",
@@ -60,6 +62,8 @@ const SHELL = [
   "js/ui.js",
   "js/util.js",
 ];
+
+const SHELL_SET = new Set(SHELL);
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
@@ -88,6 +92,13 @@ self.addEventListener("fetch", (event) => {
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
+    // Los archivos de la app salen de los guardados, sin esperar a internet. Las novedades llegan con
+    // cada VERSION: el navegador la baja por detrás y la app se recarga sola (watchUpdates, en app.js).
+    const rel = url.pathname.slice(new URL("./", self.location).pathname.length);
+    if (SHELL_SET.has(rel || "./")) {
+      const saved = await cache.match(rel || "./");
+      if (saved) return saved;
+    }
     try {
       // no-cache: pregunta siempre a GitHub si hay versión nueva (si no la hay, responde al momento)
       const res = await fetch(req, { cache: "no-cache" });

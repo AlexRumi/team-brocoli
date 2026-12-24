@@ -39,7 +39,7 @@ export function RULES_HTML() {
       <li><b>JUSTIFICACIÓN:</b> decide la mayoría de los compañeros. Si al cerrar no la hay, gana la opción con más votos; en caso de empate, se acepta. Mientras se vota, no cuenta como falta.</li>
       <li><b>DENUNCIA:</b> cualquier entrenamiento podrá denunciarse durante las primeras 24 horas. No votan ni el acusado ni quien denuncia; en caso de empate, es inocente.</li>
       <li><b>CULPABLE:</b> el entrenamiento no cuenta.</li>
-      <li><b>INOCENTE:</b> quien denunció le paga 100 puntos de apuestas.</li>
+      <li><b>INOCENTE:</b> quien denunció le paga 100 brocoins de apuestas.</li>
       <li><b>ÚLTIMO RECURSO:</b> quien pierda podrá recurrir una sola vez, hasta 4 días después de haber pedido la justificación o de haberse presentado la denuncia. Escribe su alegato y se vota de nuevo. El segundo resultado es firme.</li>
     </ul>
 
@@ -79,7 +79,7 @@ export function RULES_HTML() {
     <p>Los resultados deberán ser transparentes y consultables por todos los integrantes.</p>
 
     <h3>8. Apuestas</h3>
-    <p>Se juegan con puntos ficticios. No alteran las faltas, la clasificación ni la cena.</p>
+    <p>Se juegan con brocoins, una moneda ficticia. No alteran las faltas, la clasificación ni la cena.</p>
 
     <h3>9. Normas generales</h3>
     <ol>

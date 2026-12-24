@@ -14,7 +14,7 @@ const AUTH_RE = /PIN incorrecto|Sesión caducada/i;
 const missingFn = (msg) => /Could not find the function|does not exist|PGRST202|schema cache/i.test(msg || "");
 
 export async function makeSupabaseBackend() {
-  const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
+  const { createClient } = await import("./supabase.js");
   const sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
     auth: { persistSession: false },
     db: { schema: CONFIG.SUPABASE_SCHEMA || "public" }, // sección propia dentro del proyecto de Supabase
@@ -26,7 +26,7 @@ export async function makeSupabaseBackend() {
     return data;
   };
   const rpc = async (fn, args) => check(await sb.rpc(fn, args));
-  let v2 = null; // ¿está aplicada la migración v2?
+  let v2 = true; // hasta que player_status diga lo contrario; ¿está aplicada la migración v2?
 
   const selectAll = async (table, cols, order) => {
     const all = [];
@@ -339,6 +339,12 @@ export async function makeSupabaseBackend() {
       catch (err) { if (missingFn(err.message)) return null; throw err; }
     },
     placeBet: (name, tok, legs, stake) => rpc("place_bet", { p_name: name, p_pin: tok, p_legs: legs, p_stake: stake }),
+    async placeFuture(name, tok, o, stake) {
+      try { return await rpc("place_future", { p_name: name, p_pin: tok, p_period: o.period, p_kind: o.kind, p_a: o.a, p_line: o.line, p_stake: stake, p_odds: o.odds }); }
+      catch (err) { throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v24-apuestas-futuro.sql en Supabase") : err; }
+    },
+    cashFuture: (name, tok, id, value) => rpc("cash_future", { p_name: name, p_pin: tok, p_id: id, p_value: value }),
+    cancelFuture: (name, tok, id) => rpc("cancel_future", { p_name: name, p_pin: tok, p_id: id }),
     cancelBet: (name, tok, id) => rpc("cancel_bet", { p_name: name, p_pin: tok, p_id: id }),
     savePorra: (name, tok, guess) => rpc("save_porra", { p_name: name, p_pin: tok, p_guess: guess }),
     usePower: (name, tok, kind, text, target) => rpc("use_power", { p_name: name, p_pin: tok, p_kind: kind, p_body: text, p_target: target }),
@@ -667,6 +673,10 @@ export function makeDemoBackend() {
     },
     loadBets: (name, tok) => bets(name, tok, (m, db, pl) => m.betsState(db, pl, name)),
     placeBet: (name, tok, legs, stake) => bets(name, tok, (m, db, pl) => m.placeBet(db, pl, name, legs, stake)),
+    placeFuture: (name, tok, o, stake) => bets(name, tok, (m, db, pl) => m.placeFuture(db, pl, name, o, stake)),
+    cashFuture: (name, tok, id, value) => bets(name, tok, (m, db) => m.cashFuture(db, name, id, value)),
+    cancelFuture: (name, tok, id) => bets(name, tok, (m, db) => m.cancelFuture(db, name, id)),
+    simulateMonth: (name, tok) => bets(name, tok, (m, db, pl) => m.simulateMonth(db, pl)),
     cancelBet: (name, tok, id) => bets(name, tok, (m, db) => m.cancelBet(db, name, id)),
     savePorra: (name, tok, guess) => bets(name, tok, (m, db, pl) => m.savePorra(db, pl, name, guess)),
     usePower: (name, tok, kind, text, target) => bets(name, tok, (m, db) => m.usePower(db, name, kind, text, target)),

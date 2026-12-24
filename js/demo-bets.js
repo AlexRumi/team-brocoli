@@ -2,7 +2,9 @@
 /*  Apuestas en modo DEMO: imita las reglas de migracion-v10-apuestas.  */
 /*  Aquí siempre se puede apostar y la semana se puede simular.         */
 /* ------------------------------------------------------------------ */
-import { trialVerdict } from "./stats.js";
+import { trialVerdict, monthRanking } from "./stats.js";
+import { CONFIG } from "../config.js";
+import { state } from "./state.js";
 import { todayStr, addDays, mondayOf, uid } from "./util.js";
 
 const C7 = [1, 7, 21, 35, 35, 21, 7, 1];
@@ -61,8 +63,8 @@ function openWeek(db, players, mon) {
   add("total", "total", `El grupo suma más de ${line} entrenos`, sum(dist.slice(line + 1)), { line });
 }
 
-const balance = (bt, p) => sum(bt.grants.filter((g) => g.player === p).map((g) => g.amount)) + sum(bt.bets.filter((b) => b.player === p).map((b) => b.payout - b.stake)) + sum(bt.porra.filter((o) => o.player === p).map((o) => o.prize));
-// 100 puntos del denunciante al acusado cuando sale inocente
+const balance = (bt, p) => sum((bt.fut?.bets || []).filter((b) => b.player === p).map((b) => b.payout - b.stake)) + sum(bt.grants.filter((g) => g.player === p).map((g) => g.amount)) + sum(bt.bets.filter((b) => b.player === p).map((b) => b.payout - b.stake)) + sum(bt.porra.filter((o) => o.player === p).map((o) => o.prize));
+// 100 brocoins del denunciante al acusado cuando sale inocente
 const fines = (db, p) => 100 * sum((db.trials || []).filter((t) => (t.player === p || t.accuser === p) && trialVerdict(t).status === "innocent").map((t) => (t.player === p ? 1 : -1)));
 const settled = (bt, w) => !!bt.weeks.find((x) => x.week === w)?.settled_at;
 const net = (bt, p, from, to) => sum(bt.bets.filter((b) => b.player === p && b.week >= from && b.week <= to && settled(bt, b.week)).map((b) => b.payout - b.stake)) + sum(bt.porra.filter((o) => o.player === p && o.week >= from && o.week <= to).map((o) => o.prize));
@@ -110,13 +112,13 @@ function settle(db, players, week, cnt) {
   const nets = players.map((p) => [p, net(bt, p, week, week)]), nb = players.map((p) => [p, bets.filter((b) => b.player === p).length]);
   const who = (arr, v) => arr.filter((x) => x[1] === v).map((x) => x[0]);
   const t = [], hi = Math.max(...nets.map((x) => x[1])), lo = Math.min(...nets.map((x) => x[1])), mx = Math.max(...nb.map((x) => x[1]));
-  if (hi > 0) t.push({ key: "tahur", names: who(nets, hi), text: `+${hi} puntos` });
+  if (hi > 0) t.push({ key: "tahur", names: who(nets, hi), text: `+${hi} brocoins` });
   if (mx >= 2) t.push({ key: "freno", names: who(nb, mx), text: `${mx} apuestas` });
-  if (lo < 0) t.push({ key: "arruinado", names: who(nets, lo), text: `${lo} puntos` });
+  if (lo < 0) t.push({ key: "arruinado", names: who(nets, lo), text: `${lo} brocoins` });
   const top = bets.filter((b) => b.status === "won").sort((a, b) => b.odds - a.odds)[0];
   if (top) t.push({ key: "vidente", names: [top.player], text: `cuota ${top.odds.toFixed(2)}` });
   const hen = players.filter((p) => ![...bets, ...porra].some((x) => x.player === p));
-  if (hen.length) t.push({ key: "gallina", names: hen, text: "no jugó: sin los 100 puntos" });
+  if (hen.length) t.push({ key: "gallina", names: hen, text: "no jugó: sin los 100 brocoins" });
   w.titles = t;
 }
 
@@ -137,8 +139,18 @@ function ensure(db, players) {
   return mon;
 }
 
+// Dos apuestas tuyas de esta semana, para ver cómo queda una en juego
+function sampleMine(bt, week, me) {
+  if (bt.sampled === week || settled(bt, week)) return;
+  bt.sampled = week;
+  if (bt.bets.some((b) => b.player === me && b.week === week)) return;
+  const l = bt.markets.filter((m) => m.week === week && m.a && m.a !== me && ["falla", "cumple"].includes(m.kind));
+  const one = l[0], two = l.find((m) => m.a !== one?.a);
+  for (const legs of [one && [one.key], one && two && [one.key, two.key]]) if (legs) bt.bets.push({ id: uid(), player: me, week, stake: 50, odds: check(bt, week, me, legs), legs, status: "open", payout: 0 });
+}
 export function betsState(db, players, me) {
-  const mon = ensure(db, players), bt = db.bt, since = addDays(mon, -14);
+  const mon = ensure(db, players), bt = db.bt, fut = ensureFutures(db, players, mon, me), since = addDays(mon, -14);
+  sampleMine(bt, mon, me);
   const vis = (x) => x.week >= since && (x.player === me || settled(bt, x.week) || Date.parse(bt.weeks.find((w) => w.week === x.week).closes_at) <= Date.now());
   return structuredClone({
     week: mon,
@@ -147,13 +159,14 @@ export function betsState(db, players, me) {
     bets: bt.bets.filter(vis).reverse(), porra: bt.porra.filter(vis),
     table: players.map((player) => ({ player, balance: balance(bt, player) + fines(db, player) + (player === me ? 0 : sum(bt.bets.filter((b) => b.player === player && b.status === "open").map((b) => b.stake))), month: net(bt, player, mon.slice(0, 7) + "-01", mon), played: [...bt.bets, ...bt.porra].some((x) => x.player === player && x.week === mon) })),
     power: bt.powers.at(-1) || null,
+    futures: { periods: fut.periods, odds: fut.odds, bets: fut.bets.slice().reverse().map((b) => ({ ...b, cash: cashOf(fut, b) })) },
   });
 }
 
 export function placeBet(db, players, me, legs, stake) {
   const week = ensure(db, players), bt = db.bt;
-  if (!(stake >= 10)) throw new Error("Lo mínimo son 10 puntos");
-  if (stake > balance(bt, me) + fines(db, me)) throw new Error("No tienes tantos puntos");
+  if (!(stake >= 10)) throw new Error("Lo mínimo son 10 brocoins");
+  if (stake > balance(bt, me) + fines(db, me)) throw new Error("No tienes tantos brocoins");
   bt.bets.push({ id: uid(), player: me, week, stake, odds: check(bt, week, me, legs), legs, status: "open", payout: 0 });
 }
 export function cancelBet(db, me, id) { db.bt.bets = db.bt.bets.filter((b) => !(b.id === id && b.player === me && b.status === "open")); }
@@ -197,4 +210,102 @@ export function simulateWeek(db, players, me) {
   say(db, players[0], ["🎰 Apuestas de la semana", ...titles.map((t) => `${T[t.key]}: ${t.names.join(", ")} (${t.text})`), ...(pw.length ? [`🎯 Porra: ${pw.join(", ")}`] : [])].join("\n"));
   for (const k of ["weeks", "markets", "bets", "porra", "grants"]) for (const x of bt[k]) x.week = addDays(x.week, -7);
   ensure(db, players);
+}
+
+/* ---------------- A futuro (imita la v24; en la demo siempre se puede apostar) ---------------- */
+const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+const nowOf = (kind, period) => {
+  const st = state.stats.stats;
+  if (kind === "racha") return Object.fromEntries(st.map((s) => [s.name, s.bestStreak]));
+  if (kind === "fantasma") return Object.fromEntries(st.map((s) => [s.name, s.cancels]));
+  if (period.length === 4) return Object.fromEntries(st.map((s) => [s.name, kind === "loser" ? s.faltas : s.total]));
+  return Object.fromEntries(monthRanking(period).map((r) => [r.name, kind === "loser" ? r.faltas : r.n]));
+};
+// Juega lo que queda del periodo: { rey: {nombre: n}, loser: {…}, … }
+function playOut(rs, period, days) {
+  const year = period.length === 4, out = { rey: {}, loser: {}, racha: {}, fantasma: {} };
+  const now = Object.fromEntries(Object.keys(out).map((k) => [k, nowOf(k, period)]));
+  for (const { name, p } of rs) {
+    const q = Math.min(0.95, Math.max(0.03, p + (year ? 0.1 : 0.06) * gauss()));
+    let n = 0, miss = 0, run = 0, best = now.racha[name] || 0;
+    for (let d = days; d > 0; d -= 7) {
+      const len = Math.min(7, d), x = range(1, len).filter(() => Math.random() < q).length, g = Math.round((3 * len) / 7);
+      n += x; miss += Math.max(0, g - x); run = x < g ? 0 : run + 1; best = Math.max(best, run);
+    }
+    let gh = now.fantasma[name] || 0, lim = Math.exp((-(gh + 1) / 60) * days), z = Math.random();
+    while (z > lim) { gh++; z *= Math.random(); }
+    out.rey[name] = (now.rey[name] || 0) + n; out.loser[name] = (now.loser[name] || 0) + miss; out.racha[name] = best; out.fantasma[name] = gh;
+  }
+  return out;
+}
+const daysTo = (end) => Math.max(1, Math.round((Date.parse(end) - Date.parse(todayStr())) / 86400000) + 1);
+const priced = (prob) => ({ prob, odds: odds(prob) });
+const cashOf = (fut, b) => { const o = b.status === "open" && fut.odds.find((x) => x.period === b.period && x.kind === b.kind && x.a === b.a && x.line === b.line); return o ? Math.floor(b.stake * b.odds * o.prob * 0.95) || null : null; };
+function futureOdds(db, players, mon, per) {
+  const SIMS = 600, rs = rates(db, players, mon), kinds = per.period.length === 4 ? ["rey", "loser", "racha", "fantasma"] : ["rey", "loser"];
+  const wins = Object.fromEntries(kinds.map((k) => [k, Object.fromEntries(players.map((p) => [p, 0]))])), totals = [];
+  for (let i = 0; i < SIMS; i++) {
+    const r = playOut(rs, per.period, daysTo(per.ends));
+    for (const k of kinds) { const mx = Math.max(...Object.values(r[k])); for (const p of players) if (r[k][p] === mx) wins[k][p]++; }
+    totals.push(sum(Object.values(r.rey)));
+  }
+  const list = kinds.flatMap((k) => players.map((a) => ({ period: per.period, kind: k, a, line: null, ...priced((wins[k][a] + 1) / (SIMS + players.length)) })));
+  if (per.period.length === 4) {
+    totals.sort((a, b) => a - b);
+    for (const line of new Set([0.25, 0.5, 0.8].map((q) => 10 * Math.round(totals[Math.floor(q * SIMS)] / 10)))) list.push({ period: per.period, kind: "total", a: null, line, ...priced((totals.filter((t) => t > line).length + 1) / (SIMS + 2)) });
+  }
+  return list;
+}
+function ensureFutures(db, players, mon, me) {
+  if (db.bt.fut?.odds.some((o) => !o.prob)) delete db.bt.fut; // demo de antes de poder cerrar
+  const fut = (db.bt.fut ??= { periods: [], odds: [], bets: [], week: null });
+  const today = todayStr(), ym = today.slice(0, 7), far = new Date(Date.now() + 7 * 86400000).toISOString();
+  const add = (period, ends) => { if (!fut.periods.some((p) => p.period === period)) { fut.periods.push({ period, ends, closes_at: far, settled_at: null }); fut.week = null; } };
+  add(CONFIG.SEASON_START.slice(0, 4), CONFIG.SEASON_END);
+  const next = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 1)).toISOString().slice(0, 10);
+  add(ym, addDays(next, -1));
+  for (const p of fut.periods) if (!p.settled_at) p.closes_at = far;
+  if (fut.week !== mon) {
+    fut.odds = fut.periods.filter((p) => !p.settled_at).flatMap((p) => futureOdds(db, players, mon, p));
+    fut.week = mon;
+    if (!fut.bets.length) for (const p of players.filter((x) => x !== me).slice(0, 3)) {
+      const o = pick(fut.odds.filter((x) => x.a !== p));
+      fut.bets.push({ id: uid(), player: p, period: o.period, kind: o.kind, a: o.a, line: o.line, stake: 10 * (3 + Math.floor(Math.random() * 15)), odds: o.odds, status: "open", payout: 0, created_at: new Date(Date.now() - 86400000).toISOString() });
+    }
+    // Dos de hace semanas para probar el cierre: una que ha ido a mejor y otra a peor
+    if (!fut.bets.some((b) => b.player === me)) {
+      const l = fut.odds.filter((o) => o.kind === "rey" && o.period.length === 4 && o.a !== me).sort((a, b) => a.odds - b.odds);
+      for (const [o, old] of [[l[0], 6], [l.at(-1), 3]]) if (o) fut.bets.push({ id: uid(), player: me, period: o.period, kind: o.kind, a: o.a, line: null, stake: 100, odds: old, status: "open", payout: 0, created_at: new Date(Date.now() - 30 * 86400000).toISOString() });
+    }
+  }
+  return fut;
+}
+export function placeFuture(db, players, me, o, stake) {
+  if (o.a === me) throw new Error("No puedes apostar sobre ti");
+  if (!(stake >= 10 && stake <= 500)) throw new Error("De 10 a 500 brocoins en cada una");
+  if (stake > balance(db.bt, me) + fines(db, me)) throw new Error("No tienes tantos brocoins");
+  db.bt.fut.bets.push({ id: uid(), player: me, period: o.period, kind: o.kind, a: o.a, line: o.line, stake, odds: o.odds, status: "open", payout: 0, created_at: new Date().toISOString() });
+}
+export function cancelFuture(db, me, id) { db.bt.fut.bets = db.bt.fut.bets.filter((b) => !(b.id === id && b.player === me && b.status === "open")); }
+export function cashFuture(db, me, id, value) {
+  const b = db.bt.fut.bets.find((x) => x.id === id && x.player === me && x.status === "open");
+  if (!b || cashOf(db.bt.fut, b) !== value) throw new Error("El precio ha cambiado. Vuelve a mirarlo");
+  Object.assign(b, { status: "cash", payout: value });
+}
+// Solo demo: inventa lo que queda de mes y paga
+export function simulateMonth(db, players) {
+  const mon = ensure(db, players), fut = db.bt.fut, per = fut.periods.find((p) => p.period.length === 7 && !p.settled_at);
+  if (!per) throw new Error("Este mes ya está pagado. Para repetirlo, borra los datos de la demo en Configuración");
+  const r = playOut(rates(db, players, mon), per.period, daysTo(per.ends));
+  for (const b of fut.bets.filter((x) => x.period === per.period && x.status === "open")) {
+    const mx = Math.max(...Object.values(r[b.kind]));
+    b.status = !mx ? "void" : r[b.kind][b.a] === mx ? "won" : "lost";
+    b.payout = b.status === "won" ? Math.round(b.stake * b.odds) : b.status === "void" ? b.stake : 0;
+  }
+  per.settled_at = new Date().toISOString();
+  fut.odds = fut.odds.filter((o) => o.period !== per.period);
+  const top = (k) => { const mx = Math.max(...Object.values(r[k])); return `${players.filter((p) => r[k][p] === mx).join(", ")} (${mx})`; };
+  const nets = players.map((p) => [p, sum(fut.bets.filter((b) => b.player === p && b.period === per.period).map((b) => b.payout - b.stake)), fut.bets.some((b) => b.player === p && b.period === per.period)]).filter((x) => x[2]).sort((a, b) => b[1] - a[1]);
+  const mes = new Date(per.period + "-01T12:00:00Z").toLocaleDateString("es-ES", { month: "long" });
+  say(db, players[0], [`🎰 Apuestas de ${mes}`, `👑 Más entrenos: ${top("rey")}`, `💀 Más faltas: ${top("loser")}`, ...(nets.length ? [`💰 ${nets.map(([p, n]) => `${p} ${n > 0 ? "+" : ""}${n}`).join(", ")}`] : [])].join("\n"));
 }

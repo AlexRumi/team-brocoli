@@ -22,6 +22,7 @@ import { openStories, closeStories, storiesOpen, step as storyStep, pickStories,
 import { renderCourt } from "./js/court.js";
 import { openReport, submitReport } from "./js/trials.js";
 import { renderBets, loadBets, clearBets, onBetsClick, slipWin, submitPower } from "./js/bets.js";
+import { futWin } from "./js/futures.js";
 import { renderFame, renderDinner, onBill } from "./js/fame.js";
 import { noteError, onBugClick, onBugShot, submitBug, submitIdea, loadBugsAdmin, clearBugs } from "./js/bugs.js";
 import { startLive, stopLive } from "./js/live.js";
@@ -53,6 +54,7 @@ function renderView(name) {
 }
 
 function show(name) {
+  hideSplash();
   state.view = name;
   document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== `view-${name}`));
   if (TABS.some((t) => t.view === name)) curTab = name;
@@ -222,8 +224,9 @@ async function logout(remote = true, all = false) {
 /* ------------------------------------------------------------------ */
 /*  Datos                                                               */
 /* ------------------------------------------------------------------ */
-async function refresh() {
-  const [players, data] = await Promise.all([state.backend.players(), state.backend.loadAll()]);
+// first: lo que ya se pidió al arrancar, para no pedirlo dos veces
+async function refresh(first = null) {
+  const [players, data] = first || await Promise.all([state.backend.players(), state.backend.loadAll()]);
   const before = state.players.map((p) => p.name).join();
   state.players = players;
   await followRename();
@@ -257,9 +260,16 @@ function openingNotices() {
   localStorage.setItem(seenKey, JSON.stringify(done));
 }
 
-async function enterApp() {
+function hideSplash() {
+  const s = $("#splash");
+  if (!s) return;
+  s.classList.add("off");
+  setTimeout(() => s.remove(), 250);
+}
+
+async function enterApp(first) {
   state.lastVisit = localStorage.getItem(KEYS.lastVisit);
-  await refresh();
+  await refresh(first);
   $("#tabs").hidden = false;
   loadBets(true);
   buildNews();
@@ -435,6 +445,7 @@ function bindEvents() {
   document.addEventListener("submit", onSubmit);
   document.addEventListener("input", (e) => {
     if (e.target.id === "betStake") return slipWin();
+    if (e.target.id === "futStake") return futWin();
     if (e.target.id === "dinnerBill") return onBill(e.target.value);
     if (e.target.id === "rulesSearch") {
       state.rulesQuery = e.target.value;
@@ -486,12 +497,29 @@ Object.assign(app, { setMe, gotoJuicio, refresh, renderAll, go, back, fail, open
 
 function noConnection(err) {
   console.warn("arranque", err);
+  hideSplash();
   state.me = null;
   $("#app").innerHTML = `<div class="card fatal"><h2>No se puede conectar 😵</h2><p class="muted">Comprueba que tienes internet y vuelve a intentarlo. No has perdido nada.</p><button class="btn primary wide" onclick="location.reload()">Reintentar</button><p class="muted xs center">${esc(err?.message || "")}</p></div>`;
   window.addEventListener("online", () => location.reload(), { once: true });
 }
 
+// Ha llegado una versión nueva: se recarga sola si la app se acaba de abrir y aún no la has tocado, o al
+// volver después de un buen rato. Nunca a mitad de algo (hoja abierta, texto a medias, foto por elegir).
+function watchUpdates() {
+  const sw = navigator.serviceWorker;
+  if (!sw?.controller) return; // primera vez: no hay nada viejo que cambiar
+  let fresh = false, touched = false, hiddenAt = 0;
+  const idle = () => ["#sheet", "#lightbox", "#wrapped"].every((x) => $(x).hidden) && !storiesOpen() && !$("#chatInput").value && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+  addEventListener("pointerdown", () => (touched = true), { capture: true, once: true });
+  sw.addEventListener("controllerchange", () => { fresh = true; if (!touched && performance.now() < 15000 && idle()) location.reload(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (fresh && Date.now() - hiddenAt > 300000 && idle()) location.reload();
+  });
+}
+
 async function init() {
+  watchUpdates();
   buildChrome();
   bindEvents();
   // Aviso pulsado con la app ya abierta: el service worker nos dice adónde ir
@@ -501,18 +529,21 @@ async function init() {
   // Lo mismo en la app de Android, que llama a esta función
   window.brocoliOpen = (url) => { if (state.me) { closeSheet(); openDeepLink(url); } };
   $("#demoBanner").hidden = !DEMO;
+  let saved = null, data = null;
   try {
     if (DEMO && CONFIG.DEMO_SAMPLE_DATA) {
       await (await import("./js/demo-seed.js")).ensureSeed();
       $("#demoBanner").textContent = "Demo con datos de ejemplo · PIN de todos: 1234 · solo se guarda en este navegador";
     }
     state.backend = DEMO ? makeDemoBackend() : await makeSupabaseBackend();
+    try { saved = JSON.parse(localStorage.getItem(KEYS.session) || "null"); } catch {}
+    // Con la sesión iniciada se pide todo a la vez: así Inicio sale antes
+    data = saved?.token ? state.backend.loadAll() : null;
+    data?.catch(() => {}); // si falla, se ve más abajo
     state.players = await state.backend.players();
   } catch (err) {
     return noConnection(err);
   }
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(KEYS.session) || "null"); } catch {}
   if (saved?.token && !state.players.some((p) => p.name === saved.me)) {
     const now = await state.backend.whoami(saved.token).catch(() => null); // se cambió el nombre desde otro móvil
     if (now) { renamePushLocal(saved.me, now); saved.me = now; localStorage.setItem(KEYS.session, JSON.stringify({ me: now, token: saved.token })); }
@@ -531,7 +562,7 @@ async function init() {
         }
       } else if (saved.token) {
         state.me = saved.me; state.token = saved.token; state.legacy = false;
-        await enterApp();
+        await enterApp([state.players, await data]);
         return;
       }
     } catch (err) {

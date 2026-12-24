@@ -1026,3 +1026,13 @@ i.j { background: var(--gold); opacity: .8; }
 .mates { margin: 14px 0; } .mates .chips { margin: 8px 0 6px; } .mates .chip { cursor: pointer; } .mates .chip input { position: absolute; opacity: 0; pointer-events: none; } .mates .chip:has(input:checked) { background: var(--green); color: var(--green-ink); border-color: var(--green); }
 .nudge-in.tagged { border-color: rgba(139, 211, 70, .45); background: linear-gradient(180deg, var(--green-soft), var(--surface)); } .nudge-in.tagged .ni-ic { animation: none; }
 .award.pareja { grid-column: 1 / -1; } .award.pareja .a-who { white-space: normal; }
+
+/* apuestas a futuro */
+.bt-when.gone { display: none; } .ft-intro { margin: 0 2px 14px; } .ft-k { display: flex; flex-direction: column; margin: 14px 0 8px; } .ft-when { display: block; font-weight: 400; margin-top: 2px; }
+.cash-out { margin-top: 12px; } .cash-out:not(:disabled) { flex-direction: column; gap: 1px; padding-block: 9px; } .cash-out > span { font-size: .8rem; font-weight: 600; color: var(--muted); } .cash-out > b { font-size: 1.05rem; } .cash-out.up { border-color: rgba(139, 211, 70, .5); } .cash-out.down { border-color: rgba(255, 90, 78, .5); } .cash-out.up b, .ft-two .up b { color: var(--green); } .cash-out.down b, .ft-two .down b { color: var(--red); } .cash-out .ic { width: 16px; height: 16px; } .tk.cash .tk-st { color: var(--gold); }
+.ft-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; } .ft-two > div { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 14px 8px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); } .ft-two b { font-family: var(--display); font-size: 1.7rem; line-height: 1.1; } .ft-two small, .ft-two span { color: var(--muted); font-size: .78rem; }
+
+/* arranque: el logo hasta que hay algo que enseñar */
+.splash { position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 18px; background: var(--bg, #0c0d0c); transition: opacity .2s; } .splash.off { opacity: 0; pointer-events: none; }
+.splash img { width: 128px; height: 128px; animation: splash 1.6s ease-in-out infinite; } .splash p { margin: 0; opacity: 0; color: var(--muted); font-size: .9rem; animation: fade .4s 10s forwards; } .splash a { color: var(--green); }
+@keyframes splash { 50% { transform: scale(1.05); } }
