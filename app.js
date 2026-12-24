@@ -10,7 +10,7 @@ import { icon } from "./js/icons.js";
 import { makeSupabaseBackend, makeDemoBackend } from "./js/backend.js";
 import { computeStats, medalsFor, weeklySummary, summaryText } from "./js/stats.js";
 import { avatar, mascot, openSheet, closeSheet } from "./js/ui.js";
-import { openCourt, SUMMARY_SEEN, renderHome, openBell, openCheckin, onPhotoChosen, updatePhotoWarn, submitCheckin, openExcuse, submitExcuse, onPlanClick, openPlanSheet, onNudge, togglePreseason, buildNews } from "./js/home.js";
+import { openCourt, SUMMARY_SEEN, renderHome, openBell, openCheckin, onPhotoChosen, updatePhotoWarn, submitCheckin, openExcuse, submitExcuse, onPlanClick, openPlanSheet, onNudge, onTag, togglePreseason, buildNews } from "./js/home.js";
 import { renderRanking, renderProfile, rankDelta } from "./js/ranking.js";
 import { renderChat, onChatClick, sendChat, onChatPhoto, clearChatPhoto, refreshChat, gotoJuicio, onJuicioSubmit, markChatSeen, updateChatBadge, scrollChatBottom } from "./js/chat.js";
 import { openLightbox, openPhotoUrl, closeLightbox, lbStep, toggleKudos, deleteFromLightbox, bindSwipe } from "./js/gallery.js";
@@ -319,6 +319,7 @@ async function onClick(e) {
   if ((b = q("[data-demo-season]"))) { localStorage.setItem("brocoli-demo-season", b.dataset.demoSeason); return go("home"); }
   if ((b = q("[data-checkin]"))) return openCheckin();
   if ((b = q("[data-excuse]"))) return openExcuse();
+  if ((b = q("[data-tag-ok], [data-tag-no]"))) return onTag(b);
   if ((b = q("[data-plan-open]"))) return openPlanSheet(b.dataset.planOpen);
   if ((b = q("[data-plan-set], [data-plan-leave], [data-plan-custom]"))) return onPlanClick(b);
   if ((b = q("[data-nudge]"))) return onNudge(b);

@@ -8,7 +8,7 @@ import { state, app, GOAL, DEMO, KEYS } from "./state.js";
 import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, parseDay, daysBetween, niceDay, shortDay, hourMadrid, lateNight, firstOpenDay, ago, compressImage, dayOfTs, toast, vibrate, madridMidnightMs, countdownParts, photoDay } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, mascot, progress, openSheet, closeSheet, celebrate, medalPopup } from "./ui.js";
-import { verdict, excuseEnd, excuseWhat, awayOn, canAppealExcuse, juiciosToVote, trialsToVote, medalsFor, challengeProgress, CHALLENGE_KINDS, weeklySummary } from "./stats.js";
+import { withMates, verdict, excuseEnd, excuseWhat, awayOn, canAppealExcuse, juiciosToVote, trialsToVote, medalsFor, challengeProgress, CHALLENGE_KINDS, weeklySummary } from "./stats.js";
 
 const WD = ["L", "M", "X", "J", "V", "S", "D"];
 
@@ -29,7 +29,7 @@ export function activityEvents(sinceTs) {
   const ev = [];
   for (const c of state.checkins) {
     if (sinceTs && c.created_at < sinceTs) continue;
-    ev.push({ ts: c.created_at, who: c.player, kind: "checkin", text: `ha entrenado${c.day !== dayOfTs(c.created_at) ? " (ayer)" : ""}`, emoji: "💪", photo: c.url, id: c.id });
+    ev.push({ ts: c.created_at, who: c.player, kind: "checkin", text: `ha entrenado${withMates(c)}${c.day !== dayOfTs(c.created_at) ? " (ayer)" : ""}`, emoji: "💪", photo: c.url, id: c.id });
   }
   for (const p of state.plans) {
     if (p.cancelled_at || (sinceTs && p.created_at < sinceTs)) continue;
@@ -131,7 +131,7 @@ export function renderHome() {
       ${icon(both ? "check" : "camera")}<b>${both ? "Entreno de hoy subido" : "Subir entreno"}</b></button>
     <button class="dock-ex" data-excuse>${icon("note")}<span>Justificar</span></button></div>`;
 
-  html(header + storiesBar() + hello + preseasonCard(today) + newsCard() + nudgesReceived(today) + weekCard + plansCard(today) + summaryCard(today)
+  html(header + storiesBar() + hello + preseasonCard(today) + newsCard() + nudgesReceived(today) + taggedCard() + weekCard + plansCard(today) + summaryCard(today)
     + loserCard(stats, byName, loserWho, today) + groupWeekCard() + challengeCard() + activityCard() + dock, $("#view-home"));
   startCountdown();
 }
@@ -323,6 +323,30 @@ export const canNudge = (name) => { const d = idleDays(name); return d === null 
 export const nudgedToday = (from, to) => (state.nudges || []).some((n) => n.from_player === from && n.to_player === to && n.day === todayStr());
 
 // Aviso en Inicio cuando alguien te ha dado un toque hoy
+// «X dice que fuisteis juntos»: durante 2 días, hasta que respondas
+const TAG_SEEN = "brocoli-tags-seen";
+const tagsSeen = () => { try { return JSON.parse(localStorage.getItem(TAG_SEEN)) || []; } catch { return []; } };
+function taggedCard() {
+  const seen = tagsSeen(), since = new Date(Date.now() - 2 * 86400000).toISOString();
+  const me = state.stats.byName[state.me];
+  return state.checkins.filter((c) => c.mates?.includes(state.me) && c.created_at > since && !seen.includes(c.id)).map((c) => {
+    const txt = me.days.has(c.day) ? "Los dos habéis subido el entreno: cuenta como día juntos."
+      : c.day >= firstOpenDay() ? "Tú aún no has subido el tuyo. Sin tu foto no te cuenta."
+        : "No subiste tu entreno ese día, así que no te cuenta.";
+    return `<div class="card nudge-in tagged"><div class="ni-ic">🤝</div><div class="ni-tx">
+      <b>${esc(c.player)} dice que fuisteis juntos el ${esc(niceDay(c.day))}</b><span class="muted small">${txt}</span>
+      <div class="row-btns"><button class="btn primary sm" data-tag-ok="${esc(c.id)}">Es verdad</button><button class="btn ghost sm" data-tag-no="${esc(c.id)}">No, quitarme</button></div></div></div>`;
+  }).join("");
+}
+export async function onTag(b) {
+  const id = b.dataset.tagOk || b.dataset.tagNo;
+  b.disabled = true;
+  try {
+    if (b.dataset.tagNo) { await state.backend.untagMe(state.me, state.token, id); await app.refresh(); toast("Ya no sales en ese entreno"); }
+    else { try { localStorage.setItem(TAG_SEEN, JSON.stringify([...tagsSeen(), id].slice(-30))); } catch {} renderHome(); }
+  } catch (err) { b.disabled = false; app.fail(err); }
+}
+
 function nudgesReceived(today) {
   const from = [...new Set((state.nudges || []).filter((n) => n.to_player === state.me && n.day === today).map((n) => n.from_player))];
   if (!from.length) return "";
@@ -459,6 +483,8 @@ export function openCheckin() {
       <span id="photoLabel">${icon("camera")}<br>Toca para hacer la foto o elegir la captura</span>
     </label>
     <p class="photo-warn" id="photoWarn" hidden></p>
+    ${state.players.length > 1 ? `<div class="mates"><span class="muted small">¿Con quién has ido? (opcional)</span><div class="chips wrap">${state.players.filter((p) => p.name !== state.me).map((p) => `<label class="chip"><input type="checkbox" name="mates" value="${esc(p.name)}">${avatar(p.name, 22)}${esc(p.name)}</label>`).join("")}</div>
+      <span class="muted xs">Le llegará un aviso. Etiquetar no cuenta como entreno: cada uno sube el suyo.</span></div>` : ""}
     <div class="row">
       <button type="button" class="btn ghost" data-close-sheet>Cancelar</button>
       <button type="submit" class="btn primary" id="submitCheckin" disabled>Subir</button>
@@ -514,7 +540,8 @@ export async function submitCheckin(e) {
     const wasDone = before.week >= Math.max(0, GOAL - before.weekJ);
     const posBefore = before.pos;
     const medalsBefore = new Set(medalsFor(state.me).filter((m) => m.done).map((m) => m.id));
-    await state.backend.addCheckin(state.me, state.token, day, state.photoBlob, state.photoDay);
+    await state.backend.addCheckin(state.me, state.token, day, state.photoBlob, state.photoDay,
+      [...document.querySelectorAll("#checkinForm input[name=mates]:checked")].map((x) => x.value));
     state.photoBlob = null;
     closeSheet();
     await app.refresh();

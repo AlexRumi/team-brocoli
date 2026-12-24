@@ -5,7 +5,7 @@ import { state, app, APPEAL_MS } from "./state.js";
 import { $, esc, niceDay, shortDay, whenFmt, toast } from "./util.js";
 import { icon } from "./icons.js";
 import { openSheet, closeSheet } from "./ui.js";
-import { trialVerdict, trialsToVote } from "./stats.js";
+import { withMates, trialVerdict, trialsToVote } from "./stats.js";
 import { loadBets } from "./bets.js";
 
 export const TRIAL_KINDS = { antigua: "La foto es antigua", sospechosa: "La foto es sospechosa", gym: "Eso no es el gym", otro: "Otro motivo" };
@@ -70,7 +70,7 @@ export function trialCard(t) {
   }
   return `<div class="juicio trial ${v.status === "guilty" ? "rejected" : v.status === "innocent" ? "accepted" : "pending"}" id="juicio-${esc(t.id)}">
     <div class="j-head">${icon("gavel")} <span><b>${esc(t.accuser)}</b> denuncia a <b>${esc(t.player)}</b> · entreno del ${esc(niceDay(t.day))}</span></div>
-    <div class="tr-b">${c?.url ? `<img src="${esc(c.url)}" alt="Foto del entreno" data-photo="${esc(c.url)}" data-photo-info="${esc(`${t.player} · ${niceDay(t.day)}`)}">` : ""}<div><div class="j-reason">“${esc(reasonText(t))}”</div>${c?.photo_day && c.photo_day !== c.day ? `<div class="sv-old small">La foto es del ${esc(shortDay(c.photo_day))}</div>` : ""}</div></div>
+    <div class="tr-b">${c?.url ? `<img src="${esc(c.url)}" alt="Foto del entreno" data-photo="${esc(c.url)}" data-photo-info="${esc(`${t.player} · ${niceDay(t.day)}`)}">` : ""}<div><div class="j-reason">“${esc(reasonText(t))}”</div>${c?.photo_day && c.photo_day !== c.day ? `<div class="sv-old small">La foto es del ${esc(shortDay(c.photo_day))}</div>` : ""}${c?.mates?.length ? `<div class="muted small">Dice que fue${esc(withMates(c))}</div>` : ""}</div></div>
     ${t.appeal ? `<div class="j-appeal"><b>Recurso:</b> “${esc(t.appeal)}”<div class="muted small">1ª votación: ${v.r1.guilty.length} culpable · ${v.r1.innocent.length} inocente</div></div>` : ""}
     <div class="j-votes">Inocente ${v.cur.innocent.length}${names(v.cur.innocent)} · Culpable ${v.cur.guilty.length}${names(v.cur.guilty)}</div>
     <div class="j-status ${v.status === "guilty" ? "rejected" : v.status === "innocent" ? "accepted" : "pending"}">${esc(st)}</div>${act}</div>`;

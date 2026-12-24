@@ -48,7 +48,7 @@ export function renderRanking() {
     <div class="card awards"><div class="card-h"><h2>${icon("star", "gold")} Premios especiales</h2></div>
       <div class="award-grid">${awards.map((a) => `
         <div class="award ${a.key}"><div class="a-emoji">${a.emoji}</div><div class="a-name">${esc(a.name)}</div>
-          <div class="a-who">${a.who.length ? esc(joinNames(a.who)) : '<span class="muted">Sin dueño</span>'}</div>
+          <div class="a-who">${a.who.length ? esc(a.label || joinNames(a.who)) : '<span class="muted">Sin dueño</span>'}</div>
           ${a.who.length ? `<div class="a-unit">${esc(a.unit(byName[a.who[0]]))}</div>` : ""}
         </div>`).join("")}</div>
       <details class="award-help"><summary>¿Cómo se gana cada premio?</summary>${awards.map((a) => `<p><b>${a.emoji} ${esc(a.name)}:</b> ${esc(a.desc)}</p>`).join("")}</details>
@@ -69,6 +69,13 @@ function nudgeBtn(name) {
   const why = idle === null ? "Aún no ha entrenado nunca" : `Lleva ${idle} días sin ir`;
   if (nudgedToday(state.me, name)) return `<div class="nudge-box done"><button class="btn ghost sm" disabled>${icon("sofa")} Toque dado hoy</button><span class="muted xs">${why}. Mañana puedes volver a dárselo.</span></div>`;
   return `<div class="nudge-box"><button class="btn nudge sm" data-nudge="${esc(name)}">${icon("sofa")} Dar un toque</button><span class="muted xs">${why}. Saldrá en el chat.</span></div>`;
+}
+
+// Con quién entrena más
+function matesCard(name) {
+  const list = state.stats.pairs.filter((p) => p.a === name || p.b === name).map((p) => ({ who: p.a === name ? p.b : p.a, n: p.n }));
+  return list.length ? `<div class="card"><div class="card-h"><h2>Con quién entrena más</h2></div>
+    ${list.map((m) => `<div class="fm-row" data-profile="${esc(m.who)}">${avatar(m.who, 32)}<div><b>${esc(m.who)}</b></div><span class="fm-n">${plural(m.n, "día", "días")}</span></div>`).join("")}</div>` : "";
 }
 
 export function renderProfile() {
@@ -120,6 +127,7 @@ export function renderProfile() {
       <p class="muted xs">La línea marca el mínimo aproximado de un mes (${GOAL}/semana).</p></div>
     <div class="card"><div class="card-h"><h2>Medallas conseguidas (${won.length})</h2><button class="link" data-medals="${esc(name)}">Ver todas ${icon("chevron")}</button></div>
       ${won.length ? `<div class="medal-row">${won.map((m) => `<span title="${esc(m.name)}">${medalSvg(m, 52)}</span>`).join("")}</div>` : '<p class="muted small">Aún ninguna. El primer entreno ya da medalla 😉</p>'}</div>
+    ${matesCard(name)}
     <div class="card"><div class="card-h"><h2>Últimos registros</h2><span class="muted xs">las fotos duran 24 h</span></div>
       ${photos.length ? `<div class="photo-strip">${photos.slice(0, 8).map((c) => `<button data-photo-id="${esc(c.id)}" class="${c.url ? "" : "no-photo"}">${c.url ? `<img src="${esc(c.url)}" alt="" loading="lazy">` : icon("check")}<span>${esc(shortDay(c.day))}</span></button>`).join("")}</div>` : '<p class="muted small">Ningún entreno todavía.</p>'}</div>
     <details class="card fold"><summary><h2>Semanas</h2>${icon("chevron")}</summary>

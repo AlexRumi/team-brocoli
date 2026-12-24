@@ -5,6 +5,7 @@ import { icon } from "./icons.js";
 import { state, app } from "./state.js";
 import { $, esc, joinNames, niceDay, toast } from "./util.js";
 import { avatar } from "./ui.js";
+import { withMates } from "./stats.js";
 import { canReport, trialOf } from "./trials.js";
 
 /* ---------------- Vista ampliada ---------------- */
@@ -36,7 +37,7 @@ function showLb() {
   $("#lbPrev").hidden = lb.i <= 0;
   $("#lbNext").hidden = lb.i >= lb.list.length - 1;
   const givers = state.kudos.filter((k) => k.checkin_id === c.id).map((k) => k.player);
-  $("#lbInfo").innerHTML = `${avatar(c.player, 30)}<div><b>${esc(c.player)}</b><span>${esc(niceDay(c.day))}${c.url ? "" : " · la foto ya ha caducado"}${givers.length ? ` · 💪 ${esc(joinNames(givers))}` : ""}</span></div>`;
+  $("#lbInfo").innerHTML = `${avatar(c.player, 30)}<div><b>${esc(c.player)}</b><span>${esc(niceDay(c.day))}${c.url ? "" : " · la foto ya ha caducado"}${givers.length ? ` · 💪 ${esc(joinNames(givers))}` : ""}${c.mates?.length ? ` · 🤝${esc(withMates(c))}` : ""}</span></div>`;
   const del = $("#lbDelete");
   del.hidden = c.player !== state.me || !!trialOf(c.id); // con un juicio ya no se puede borrar
   del.dataset.armed = "";

@@ -5,7 +5,7 @@ import { state, app, APPEAL_MS, REACTIONS, DEMO, KEYS } from "./state.js";
 import { $, esc, todayStr, dayOfTs, niceDay, shortDay, timeFmt, whenFmt, compressImage, toast, addDays, keepDrafts } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, mascot } from "./ui.js";
-import { verdict, excuseWhat, canAppealExcuse, juiciosToVote, trialsToVote, medalsFor, SUMMARY_TAG } from "./stats.js";
+import { withMates, verdict, excuseWhat, canAppealExcuse, juiciosToVote, trialsToVote, medalsFor, SUMMARY_TAG } from "./stats.js";
 import { trialCard, trialInChat, onTrialClick } from "./trials.js";
 import { BETS_TAG, moteOf } from "./bets.js";
 
@@ -36,7 +36,7 @@ export function juicioCard(e) {
     actions = `<div class="j-actions"><button class="btn ghost" data-jdel="${esc(e.id)}">Retirar justificación</button></div>`;
   }
   return `<div class="juicio ${v.status}" id="juicio-${esc(e.id)}">
-    <div class="j-head">${icon("gavel")} Juicio · <b>${esc(e.player)}</b> · ${esc(excuseWhat(e).replace(/^las? /, ""))}</div>
+    <div class="j-head">${icon("gavel")} <span>Juicio · <b>${esc(e.player)}</b> · ${esc(excuseWhat(e).replace(/^las? /, ""))}</span></div>
     <div class="j-reason">“${esc(e.reason)}”</div>
     ${e.appeal ? `<div class="j-appeal">🗣️ <b>Recurso:</b> “${esc(e.appeal)}”${v.r1 ? `<div class="muted small">1ª votación: ✅ ${v.r1.yes.length} · ❌ ${v.r1.no.length}</div>` : ""}</div>` : ""}
     <div class="j-votes">✅ ${v.cur.yes.length}${v.cur.yes.length ? ` <span>(${esc(names(v.cur.yes))})</span>` : ""} · ❌ ${v.cur.no.length}${v.cur.no.length ? ` <span>(${esc(names(v.cur.no))})</span>` : ""}</div>
@@ -64,7 +64,7 @@ export function renderChat() {
   const medalEvents = [];
   for (const p of state.players) for (const m of medalsFor(p.name)) if (m.done && m.at && m.at >= from) medalEvents.push({ kind: "ev", created_at: m.at, cls: "medal", text: `🏅 ${p.name} ha desbloqueado «${m.name}»` });
   const events = [
-    ...state.allCheckins.filter((c) => c.created_at >= from).map((c) => ({ kind: "ev", created_at: c.created_at, text: `💪 ${c.player} ha entrenado${c.day !== dayOfTs(c.created_at) ? " (ayer)" : ""}${c.photo_day && c.photo_day !== c.day ? ` · 📅 foto del ${shortDay(c.photo_day)}` : ""}`, cls: c.photo_day && c.photo_day !== c.day ? "suspect" : "", photoId: c.id })),
+    ...state.allCheckins.filter((c) => c.created_at >= from).map((c) => ({ kind: "ev", created_at: c.created_at, text: `💪 ${c.player} ha entrenado${withMates(c)}${c.day !== dayOfTs(c.created_at) ? " (ayer)" : ""}${c.photo_day && c.photo_day !== c.day ? ` · 📅 foto del ${shortDay(c.photo_day)}` : ""}`, cls: c.photo_day && c.photo_day !== c.day ? "suspect" : "", photoId: c.id })),
     ...medalEvents,
     ...state.trials.filter((t) => trialInChat(t, from)).map((t) => ({ kind: "trial", t, created_at: t.appeal_at || t.created_at })),
     ...state.excuses.map((e) => ({ kind: "juicio", e, created_at: e.appeal_at && e.appeal_at > e.created_at ? e.appeal_at : e.created_at }))

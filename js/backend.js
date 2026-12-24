@@ -94,7 +94,16 @@ export async function makeSupabaseBackend() {
     const pin = pins[0] && (messages.find((m) => m.id === pins[0].id) || (extra?.id === pins[0].id ? { ...extra, ...pins[0] } : null));
     return { messages, pinnedMessage: pin || null, messageCounts: Object.fromEntries(counts.map((c) => [c.player, c.n])), reactions };
   };
-  const loadCheckins = async () => (await selectAll("checkins", "*", "created_at")).map((r) => ({ ...r, url: pub(r.photo_path) }));
+  let hasMates = false; // migración v23
+  const loadCheckins = async () => {
+    const [rows, tags] = await Promise.all([
+      selectAll("checkins", "*", "created_at"),
+      selectAll("checkin_mates", "checkin_id,player", "created_at").then((t) => { hasMates = true; return t; }, (err) => { if (hasMates) throw err; return []; }),
+    ]);
+    const by = {};
+    for (const t of tags) (by[t.checkin_id] ??= []).push(t.player);
+    return rows.map((r) => ({ ...r, url: pub(r.photo_path), mates: by[r.id] || [] }));
+  };
   const loadExcuses = async () => {
     const [excuses, votes] = await Promise.all([
       // day_end y kind llegan con la migración v21
@@ -193,20 +202,22 @@ export async function makeSupabaseBackend() {
       let active = true;
       const status = (on) => { if (active) onStatus(on); };
       const ch = sb.channel(`brocoli-directo-${++liveN}`);
-      for (const table of ["messages", "message_reactions", "checkins", "excuses", "excuse_votes", ...(hasStories ? ["stories"] : []), ...(hasTrials ? ["trials", "trial_votes"] : []), ...(hasReacts ? ["story_reactions"] : [])])
+      for (const table of ["messages", "message_reactions", "checkins", "excuses", "excuse_votes", ...(hasStories ? ["stories"] : []), ...(hasTrials ? ["trials", "trial_votes"] : []), ...(hasReacts ? ["story_reactions"] : []), ...(hasMates ? ["checkin_mates"] : [])])
         ch.on("postgres_changes", { event: "*", schema: CONFIG.SUPABASE_SCHEMA || "public", table }, () => active && onChange(table));
       ch.on("system", {}, (p) => { if (p?.extension === "postgres_changes") status(p.status === "ok"); });
       ch.subscribe((s) => { if (s !== "SUBSCRIBED") status(false); });
       return () => { active = false; sb.removeChannel(ch).catch(() => {}); };
     },
-    async addCheckin(name, tok, day, blob, photoDay) {
+    async addCheckin(name, tok, day, blob, photoDay, mates = []) {
       const path = await upload(`${slug(name)}/${day}-${randName()}.jpg`, blob);
       const args = { p_name: name, p_pin: tok, p_day: day, p_photo_path: path };
+      if (mates.length && hasMates) args.p_mates = mates;
       try {
         try { await rpc("add_checkin", photoDay ? { ...args, p_photo_day: photoDay } : args); }
         catch (err) { if (photoDay && missingFn(err.message)) await rpc("add_checkin", args); else throw err; } // sin migración v7
       } catch (err) { await removeQuiet([path]); throw err; } // no dejar la foto huérfana
     },
+    untagMe: (name, tok, id) => rpc("untag_me", { p_name: name, p_pin: tok, p_checkin: id }),
     async deleteCheckin(name, tok, id) {
       const path = await rpc("delete_checkin", { p_name: name, p_pin: tok, p_id: id });
       if (typeof path === "string") await removeQuiet([path]);
@@ -414,12 +425,17 @@ export function makeDemoBackend() {
       onStatus(true);
       return () => window.removeEventListener("storage", fn);
     },
-    async addCheckin(name, tok, day, blob, photoDay) {
+    async addCheckin(name, tok, day, blob, photoDay, mates = []) {
       const db = await auth(name, tok);
       const today = todayStr();
       if (day < firstOpenDay() || day > today) throw new Error("El plazo de ese día se cerró a las 2:00 de la madrugada");
       if (db.checkins.some((c) => c.player === name && c.day === day)) throw new Error("Ya has subido el entreno de ese día");
-      db.checkins.push({ id: uid(), player: name, day, photo_day: photoDay && photoDay < day ? photoDay : null, url: await blobToDataURL(blob), created_at: new Date().toISOString() });
+      db.checkins.push({ id: uid(), player: name, day, photo_day: photoDay && photoDay < day ? photoDay : null, url: await blobToDataURL(blob), created_at: new Date().toISOString(), mates: namesOf(db).filter((n) => n !== name && mates.includes(n)) });
+      save(db);
+    },
+    async untagMe(name, tok, id) {
+      const db = await auth(name, tok), c = db.checkins.find((x) => x.id === id);
+      if (c?.mates) c.mates = c.mates.filter((n) => n !== name);
       save(db);
     },
     async deleteCheckin(name, tok, id) {

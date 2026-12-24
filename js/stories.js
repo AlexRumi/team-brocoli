@@ -4,6 +4,7 @@
 /* ------------------------------------------------------------------ */
 import { state, app, DEMO } from "./state.js";
 import { $, esc, plural, ago, shortDay, compressImage, toast } from "./util.js";
+import { withMates } from "./stats.js";
 import { icon } from "./icons.js";
 import { canReport, openReport, trialOf } from "./trials.js";
 import { avatar, openSheet, closeSheet } from "./ui.js";
@@ -199,7 +200,7 @@ function show() {
   $(".sv-bars", el).innerHTML = list.map((_, k) => `<i class="${k < v.i ? "done" : k === v.i ? "on" : ""}"><b></b></i>`).join("");
   const c = s.checkin;
   const old = c?.photo_day && c.photo_day !== c.day;
-  $(".sv-who", el).innerHTML = `${avatar(s.player, 36)}<div><b>${esc(s.player)}</b><span>${esc(ago(s.created_at))}${c ? ` · entreno del ${esc(shortDay(c.day))}` : ""}</span>${old ? `<span class="sv-old">Foto del ${esc(shortDay(c.photo_day))}</span>` : ""}</div>`;
+  $(".sv-who", el).innerHTML = `${avatar(s.player, 36)}<div><b>${esc(s.player)}</b><span>${esc(ago(s.created_at))}${c ? ` · entreno del ${esc(shortDay(c.day))}` : ""}</span>${c?.mates?.length ? `<span>🤝${esc(withMates(c))}</span>` : ""}${old ? `<span class="sv-old">Foto del ${esc(shortDay(c.photo_day))}</span>` : ""}</div>`;
   foot();
   $(".sv-img", el).src = s.url;
   markSeen(s);

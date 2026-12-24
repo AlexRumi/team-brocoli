@@ -5,7 +5,7 @@
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
 import { state, GOAL, JUDGE_MS, APPEAL_MS, DEMO } from "./state.js";
-import { todayStr, dayOfTs, firstOpenDay, addDays, mondayOf, daysBetween, monthName, maxDay, minDay, plural, addMonths, dowIndex, parseDay, shortDay, niceDay } from "./util.js";
+import { todayStr, dayOfTs, firstOpenDay, addDays, mondayOf, daysBetween, monthName, maxDay, minDay, plural, joinNames, addMonths, dowIndex, parseDay, shortDay, niceDay } from "./util.js";
 
 // Juicio: cada ronda dura JUDGE_HOURS. Gana la mayoría de los compañeros;
 // si al cerrar no hay mayoría, decide quién tiene más votos (empate = se acepta).
@@ -67,6 +67,18 @@ export const trialsToVote = () => state.trials.filter((t) => {
   const v = trialVerdict(t);
   return v.status === "pending" && ![...v.cur.guilty, ...v.cur.innocent].some((x) => x.voter === state.me);
 });
+
+/* ---------------- Entrenar juntos ---------------- */
+export const withMates = (c) => (c.mates?.length ? ` con ${joinNames(c.mates)}` : "");
+// Días que cada pareja ha entrenado junta: [{ a, b, n }]. Solo cuentan si los dos han subido su entreno ese día
+function computePairs(byName, from) {
+  const days = {};
+  for (const c of state.checkins) {
+    if (c.day < from || c.day > CONFIG.SEASON_END) continue;
+    for (const m of c.mates || []) if (byName[c.player] && byName[m]?.days.has(c.day)) (days[JSON.stringify([c.player, m].sort())] ??= new Set()).add(c.day);
+  }
+  return Object.entries(days).map(([k, d]) => { const [a, b] = JSON.parse(k); return { a, b, n: d.size }; }).sort((x, y) => y.n - x.n || x.a.localeCompare(y.a));
+}
 
 /* ---------------- Estadísticas oficiales (sin cambios de reglas) ---------------- */
 export function computeStats() {
@@ -148,6 +160,8 @@ export function computeStats() {
     const best = Math.max(...stats.map((s) => s[key]));
     return best >= min ? stats.filter((s) => s[key] === best).map((s) => s.name) : [];
   };
+  const pairs = computePairs(Object.fromEntries(stats.map((s) => [s.name, s])), preseason ? "0000-01-01" : start);
+  const duo = pairs.filter((p) => p.n >= 2 && p.n === pairs[0].n);
   const awards = [
     { key: "rey", emoji: "👑", name: "Rey del Gym", desc: "Más asistencias válidas.", who: leaders("attendance"), unit: (s) => plural(s.attendance, "entreno", "entrenos") },
     { key: "loser", emoji: "💀", name: "Fucking Loser", desc: "Más faltas injustificadas. Paga la mitad de la cena.", who: leaders("faltas"), unit: (s) => plural(s.faltas, "falta", "faltas") },
@@ -155,6 +169,7 @@ export function computeStats() {
     { key: "fantasma", emoji: "👻", name: "El Fantasma", desc: "Más excusas que no colaron en el juicio y planes cancelados el mismo día.", who: leaders("cancels"), unit: (s) => plural(s.cancels, "espantada", "espantadas") },
     { key: "comeback", emoji: "🚀", name: "El Comeback", desc: comebackReady ? `El que más ha mejorado en ${monthName(prevMonth)} frente a ${monthName(prevPrevMonth)}.` : "El que más mejora de un mes al siguiente. Se decide al cerrar el segundo mes del periodo.", who: leaders("comeback"), unit: (s) => `+${s.comeback} entrenos` },
     { key: "motivador", emoji: "📣", name: "El Motivador", desc: "El que más anima: ánimos 💪 en fotos ajenas + mensajes en el chat.", who: leaders("motivation"), unit: (s) => `${plural(s.kudosGiven, "ánimo", "ánimos")} · ${plural(s.messages, "mensaje", "mensajes")}` },
+    { key: "pareja", emoji: "🤝", name: "La Parejita", desc: "Los dos que más días han entrenado juntos (dos como mínimo). Hay que etiquetarse al subir la foto y que los dos suban su entreno.", who: [...new Set(duo.flatMap((p) => [p.a, p.b]))], label: duo.map((p) => `${p.a} y ${p.b}`).join(" · "), unit: () => plural(duo[0].n, "día juntos", "días juntos") },
   ];
   const byName = Object.fromEntries(stats.map((s) => [s.name, s]));
   const reyWho = awards[0].who, loserWho = awards[1].who;
@@ -169,7 +184,7 @@ export function computeStats() {
     else s.title = CONFIG.MIDDLE_TITLES[Math.min(mid++, CONFIG.MIDDLE_TITLES.length - 1)];
   });
 
-  const result = { stats, byName, awards, today, preseason, loserWho, reyWho };
+  const result = { stats, byName, awards, pairs, today, preseason, loserWho, reyWho };
   result.remontada = computeRemontada(result);
   return result;
 }

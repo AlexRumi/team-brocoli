@@ -455,7 +455,7 @@ body[data-view="chat"] { background: var(--bg); padding-bottom: calc(var(--tabs-
 .juicio { margin: 10px 0; padding: 14px; border-radius: var(--radius); background: var(--surface); border: 1px solid rgba(245, 197, 66, .4); }
 .juicio.accepted { border-color: rgba(139, 211, 70, .4); } .juicio.rejected { border-color: rgba(255, 90, 78, .45); }
 .j-head { display: flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--muted); }
-.j-head .ic { width: 18px; height: 18px; color: var(--gold); }
+.j-head .ic { flex: none; width: 18px; height: 18px; color: var(--gold); }
 .j-reason { font-size: 1.05rem; font-weight: 600; margin: 8px 0; }
 .j-appeal { padding: 8px 10px; background: var(--surface-2); border-radius: 10px; margin-bottom: 8px; font-size: .9rem; }
 .j-votes { font-size: .9rem; } .j-votes span { color: var(--muted); font-size: .8rem; }
@@ -1021,3 +1021,8 @@ i.j { background: var(--gold); opacity: .8; }
 .fm-n { text-align: right; font-weight: 700; font-size: .9rem; white-space: nowrap; } .fm-n small { display: block; font-weight: 400; } .fm-row.good .fm-n { color: var(--green); } .fm-row.bad .fm-n { color: var(--red); } .fm-n small { color: var(--muted) !important; }
 .fm-av { display: flex; } .fm-av .av + .av { margin-left: -10px; } .fm-no { width: 34px; font-size: 1.5rem; text-align: center; } .fm-m.live { border-color: rgba(245, 197, 66, .45); }
 .dn-top { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; } .dn-top > b { font-family: var(--display); font-size: 1.8rem; line-height: 1.1; } .dn-top p { margin: 0 0 6px; color: var(--muted); } .dn-top .count-pill { margin: 0; } .dn-top.bad { border-color: rgba(255, 90, 78, .45); background: linear-gradient(180deg, var(--red-soft), var(--surface)); } .dn-ic { font-size: 2.6rem; line-height: 1.2; }
+
+/* entrenar juntos */
+.mates { margin: 14px 0; } .mates .chips { margin: 8px 0 6px; } .mates .chip { cursor: pointer; } .mates .chip input { position: absolute; opacity: 0; pointer-events: none; } .mates .chip:has(input:checked) { background: var(--green); color: var(--green-ink); border-color: var(--green); }
+.nudge-in.tagged { border-color: rgba(139, 211, 70, .45); background: linear-gradient(180deg, var(--green-soft), var(--surface)); } .nudge-in.tagged .ni-ic { animation: none; }
+.award.pareja { grid-column: 1 / -1; } .award.pareja .a-who { white-space: normal; }

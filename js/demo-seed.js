@@ -57,6 +57,14 @@ export async function ensureSeed(force = false) {
       db.checkins = db.checkins.filter((c) => !(c.player === G && c.day === day));
       db.checkins.push({ id: `dn-${Date.now()}`, player: G, day, photo_day: addDays(day, -9), url: "demo/f2.jpg", created_at: ago(2) });
     }
+    // Entrenar juntos: etiquetas de ejemplo en días en los que han ido varios
+    if (!db.checkins.some((c) => c.mates)) {
+      const days = {};
+      for (const c of db.checkins) (days[c.day] ??= []).push(c);
+      Object.keys(days).sort().forEach((d, i) => { const l = days[d]; if (l.length > 1 && i % 2) l[0].mates = [l[1].player]; });
+      const last = db.checkins.filter((c) => c.player === G).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+      if (last) last.mates = [names[0]];
+    }
     if (!db.stories.some((s) => recent(s, 20))) db.stories = sampleStories().map((s) => ({ ...s, id: s.id + Date.now(), player: names[CONFIG.PLAYERS.indexOf(s.player)] }));
   };
   try {

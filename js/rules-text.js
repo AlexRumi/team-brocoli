@@ -63,8 +63,9 @@ export function RULES_HTML() {
       <li><b>👻 EL FANTASMA:</b> integrante con más excusas rechazadas y planes cancelados el mismo día.</li>
       <li><b>🚀 EL COMEBACK:</b> integrante que más mejore de un mes al siguiente.</li>
       <li><b>📣 EL MOTIVADOR:</b> integrante que más contribuya a animar al resto del grupo.</li>
+      <li><b>🤝 LA PAREJITA:</b> los dos integrantes que más días entrenen juntos.</li>
     </ul>
-    <p class="muted small">En la app: la racha son semanas seguidas cumpliendo el mínimo. El Fantasma suma las excusas que no colaron en el juicio y las veces que alguien se baja de "Hoy voy" el mismo día (hay 10 minutos para deshacer un error). Olvidarse de la app no cuenta. El Comeback compara el último mes cerrado con el anterior. El Motivador suma ánimos 💪 dados en fotos ajenas y mensajes en el chat.</p>
+    <p class="muted small">En la app: la racha son semanas seguidas cumpliendo el mínimo. El Fantasma suma las excusas que no colaron en el juicio y las veces que alguien se baja de "Hoy voy" el mismo día (hay 10 minutos para deshacer un error). Olvidarse de la app no cuenta. El Comeback compara el último mes cerrado con el anterior. El Motivador suma ánimos 💪 dados en fotos ajenas y mensajes en el chat. La Parejita cuenta los días en que uno etiqueta al otro y los dos suben su entreno.</p>
 
     <h3>7. Clasificaciones</h3>
     <p>Las clasificaciones se actualizarán conforme se registren las asistencias y ausencias. Cada integrante podrá consultar:</p>
