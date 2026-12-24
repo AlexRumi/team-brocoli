@@ -22,7 +22,7 @@ function piece(e, star = false) {
     <div class="mu-f">${avatar(e.player, 30)}<div><b>${esc(e.player)}</b><small>${esc(excuseWhat(e).replace(/^las? /, ""))}</small></div>
       <span class="mu-st ${st === "rejected" ? "bad" : "ok"}">${st === "rejected" ? "No coló" : "Coló"}</span></div>
     <p class="mu-n">${laughs(e) ? `<b>${plural(laughs(e), "voto", "votos")}</b> a la más ridícula: ${esc(joinNames(e.laughs.map((n) => (n === state.me ? "tú" : n))))}` : "Sin votos todavía"}</p>
-    ${mine ? "" : `<button class="btn ghost wide ${on ? "on" : ""}" data-laugh="${esc(e.id)}" aria-pressed="${!!on}">${icon(on ? "check" : "laugh")} ${on ? "Votada. Toca para quitar tu voto" : "Votar como ridícula"}</button>`}</article>`;
+    ${mine ? "" : `<button class="btn ghost wide ${on ? "on" : ""}" data-laugh="${esc(e.id)}" aria-pressed="${!!on}">${icon(on ? "check" : "laugh")} ${on ? "Votada · Quitar voto" : "Votar como ridícula"}</button>`}</article>`;
 }
 export function renderMuseum() {
   const all = exhibits(), byDate = (a, b) => b.created_at.localeCompare(a.created_at);
