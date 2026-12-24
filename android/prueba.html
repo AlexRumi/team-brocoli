@@ -15,4 +15,5 @@ document.getElementById('in').onclick=async()=>{ try{
  const {KEYS}=await import('/js/state.js'); await (await import('/js/demo-seed.js')).ensureSeed();
  const b=(await import('/js/backend.js')).makeDemoBackend(); const r=await b.login('Alex','1234'); p(JSON.stringify(r));
  localStorage.setItem(KEYS.session,JSON.stringify({me:'Alex',token:r.token})); sessionStorage.setItem('brocoli-pase','1'); localStorage.setItem('brocoli-pase','1'); location.href='/'; }catch(e){p("ERR "+e.message)} };
+if (location.hash === '#entrar') document.getElementById('in').click();
 </script>

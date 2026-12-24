@@ -40,7 +40,6 @@
     "@media(orientation:landscape) and (max-height:520px){#cierre .lg{height:26vh}#cierre h1{font-size:1.9rem}#cierre .t b{font-size:1.9rem}#cierre .t div{padding:6px 0}}";
   document.head.appendChild(css);
   document.documentElement.classList.add("cerrado");
-  try { window.BrocoliApp.ready(); } catch (e) {} // la app de Android quita su logo
 
   var box, timer, end = ABRE;
   function open() {
@@ -76,6 +75,8 @@
       (DEMO ? '<div class="dm"><button type="button" class="btn ghost sm" data-d="10">Ver los últimos 10 segundos</button><button type="button" class="btn ghost sm" data-d="0">Entrar ya (solo demo)</button></div>' : "");
     [].forEach.call(document.body.children, function (e) { e.inert = true; });
     document.body.appendChild(box);
+    // La app de Android quita su logo cuando la cuenta atrás ya está dibujada
+    if (window.BrocoliApp && window.BrocoliApp.ready) requestAnimationFrame(function () { requestAnimationFrame(function () { window.BrocoliApp.ready(); }); });
     var taps = 0, last = 0, form = box.querySelector("form"), inp = form.querySelector("input");
     box.querySelector(".lg").addEventListener("click", function () {
       var n = Date.now();
