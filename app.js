@@ -263,7 +263,7 @@ function openingNotices() {
 }
 
 // El logo se queda al menos SPLASH_MIN (si no, es un parpadeo) y se desvanece mientras aparece la app
-const nativeSplash = () => { try { return !!window.BrocoliApp?.ready && window.BrocoliApp.ready(); } catch { return false; } };
+const nativeSplash = () => { try { return !!window.BrocoliApp?.logoShown && window.BrocoliApp.logoShown(); } catch { return false; } };
 const SPLASH_MIN = 1100, SPLASH_FADE = 700;
 let splashFrom = 0;
 function hideSplash() {
@@ -271,7 +271,15 @@ function hideSplash() {
   if (!s || s.dataset.bye) return;
   s.dataset.bye = "1";
   // En la app de Android (1.1) el logo lo tiene puesto la propia app desde el principio: lo quita ella
-  if (nativeSplash()) return s.remove();
+  if (nativeSplash()) {
+    s.remove();
+    // Se avisa cuando Inicio ya está dibujado; el temporizador, por si el móvil no pinta mientras está tapado
+    let done = false;
+    const ready = () => { if (!done) { done = true; window.BrocoliApp.ready(); } };
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ready, 30)));
+    setTimeout(ready, 1500);
+    return;
+  }
   setTimeout(() => {
     s.classList.add("off");
     setTimeout(() => s.remove(), SPLASH_FADE);

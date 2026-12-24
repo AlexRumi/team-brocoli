@@ -27,6 +27,7 @@ adb shell input tap 540 1700; sleep 5; foto 6-elegir-foto; adb shell input keyev
 adb shell input tap 540 1450; sleep 6; foto 11-hacer-foto; adb shell input keyevent BACK; sleep 2; foto 12-tras-camara
 adb shell input tap 540 2000; sleep 12; foto 8-dentro
 # Arranque de cero con la sesión iniciada, grabado para ver que no hay cortes
+adb shell settings put global animator_duration_scale 1
 for n in 1 2; do
   adb shell am force-stop $P; adb shell input keyevent HOME; sleep 3
   adb shell screenrecord --time-limit 12 /sdcard/arranque$n.mp4 & sleep 2

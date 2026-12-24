@@ -244,13 +244,9 @@ public class MainActivity extends ComponentActivity {
     @JavascriptInterface public void enablePush() { runOnUiThread(MainActivity.this::enableNotif); }
     @JavascriptInterface public void pushToken() { runOnUiThread(MainActivity.this::sendToken); }
     @JavascriptInterface public void calendar(String ics) { runOnUiThread(() -> openCalendar(ics)); }
-    /** La página ya tiene algo que enseñar. Devuelve si el logo seguía puesto. */
-    @JavascriptInterface public boolean ready() {
-      boolean was = logoUp;
-      logoUp = false;
-      runOnUiThread(MainActivity.this::hideLogo);
-      return was;
-    }
+    @JavascriptInterface public boolean logoShown() { return logoUp; }
+    /** La página ya tiene algo que enseñar: se quita el logo. */
+    @JavascriptInterface public void ready() { runOnUiThread(MainActivity.this::hideLogo); }
     /** Guarda un archivo de texto en Descargas (copia de seguridad). */
     @JavascriptInterface public boolean save(String name, String text) { return saveFile(name.replaceAll("[^A-Za-z0-9._-]", "_"), text); }
     @JavascriptInterface public void share(String text) {

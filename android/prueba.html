@@ -9,7 +9,7 @@ const A=window.BrocoliApp; p("puente "+!!A); p("version "+A?.version()); p("perm
 p("agente "+navigator.userAgent.slice(-40)); p("PushManager "+("PushManager" in window)+" · Notification "+("Notification" in window));
 p("sw "+("serviceWorker" in navigator)+" · hueco "+innerWidth+"x"+innerHeight);
 window.brocoliPushAnswer=(g,t,e)=>p("respuesta permiso="+g+" token="+(t?t.length+" letras, válido="+/^[A-Za-z0-9_:-]{20,}$/.test(t):t)+" error="+e);
-A?.pushToken(); p("logo puesto "+A?.ready()+", otra vez "+A?.ready()); p("guardar "+A?.save("prueba copia.json",'{"hola":"ñandú"}'));
+A?.pushToken(); p("logo puesto "+A?.logoShown()); A?.ready(); p("guardar "+A?.save("prueba copia.json",'{"hola":"ñandú"}'));
 document.getElementById('f').onchange=(e)=>p("foto "+e.target.files[0]?.name);
 document.getElementById('in').onclick=async()=>{ try{
  const {KEYS}=await import('/js/state.js'); await (await import('/js/demo-seed.js')).ensureSeed();
