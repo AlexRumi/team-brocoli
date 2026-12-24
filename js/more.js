@@ -410,7 +410,7 @@ function pushCardHtml() {
   const card = (body) => fold("setPush", "bell", "Notificaciones", body);
   if (st === "ios-install") return card(`<p class="muted small">En iPhone los avisos solo llegan con la app instalada: pulsa <b>Compartir</b> y luego <b>Añadir a pantalla de inicio</b>, ábrela desde ahí y vuelve aquí.</p>`);
   if (st === "unsupported") return card(`<p class="muted small">Este navegador no admite notificaciones. Prueba con Chrome o instalando la app.</p>`);
-  if (st === "denied") return card(`<p class="muted small">Has bloqueado los avisos de Team Brócoli. Actívalos en los ajustes del navegador o del móvil y vuelve aquí.</p>`);
+  if (st === "denied") return card(`<p class="muted small">Has bloqueado los avisos de Team Brócoli. Actívalos en los ajustes del móvil (en iPhone: <b>Ajustes → Notificaciones → Team Brócoli</b>) y vuelve aquí.</p>`);
   if (st === "not-configured") return card(`<p class="muted small">Las notificaciones aún no están configuradas en el servidor.</p>`);
   const { on, prefs } = pushSettings();
   return card(`    <div class="set-row"><div><b>Activar en este móvil</b><span class="muted xs">Te avisamos aunque la app esté cerrada</span></div>${sw("data-push-on", on)}</div>
