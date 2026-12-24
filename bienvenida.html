@@ -60,17 +60,22 @@
     .wb-act.main .ico { background: rgba(15, 26, 6, .14); }
     .wb-act.main span.d, .wb-act.main .go { color: var(--green-ink); opacity: .8; }
 
-    /* Vídeo */
-    .wb-video { padding: 0; overflow: hidden; }
-    .wb-video .frame { position: relative; aspect-ratio: 16 / 9; background: #070807 center / cover no-repeat; display: grid; place-items: center; }
-    .wb-video .frame img.m { height: 70%; width: auto; opacity: .9; }
-    .wb-video video { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
-    .wb-video .play { position: absolute; width: 74px; height: 74px; border-radius: 50%; background: var(--green); color: var(--green-ink); display: grid; place-items: center;
-      box-shadow: 0 0 0 10px rgba(139, 211, 70, .18); font-size: 1.9rem; padding-left: 5px; }
-    .wb-video .play:disabled { background: var(--surface-3); color: var(--muted); box-shadow: none; }
-    .wb-video .body { padding: 14px 16px 16px; display: flex; align-items: center; gap: 12px; }
-    .wb-video .body div { flex: 1; }
-    .wb-video .body b { font-family: var(--display); font-size: 1.2rem; }
+    /* Vídeo a pantalla completa (sale solo la primera vez; después, con el enlace de abajo) */
+    .wb-intro { position: fixed; inset: 0; z-index: 90; background: #060706 center / cover no-repeat; overflow: hidden; }
+    .wb-intro[hidden] { display: none; }
+    .wb-intro video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    .wb-intro.fill video { object-fit: cover; }
+    .wb-intro .shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6, 7, 6, .55), rgba(6, 7, 6, 0) 25%, rgba(6, 7, 6, 0) 45%, rgba(6, 7, 6, .94) 82%); transition: opacity .3s; }
+    .wb-intro .start { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 24px calc(clamp(24px, 6dvh, 56px) + var(--safe-b)); text-align: center; }
+    .wb-intro .start h2 { text-wrap: balance; font-size: min(9vw, 2.6rem); font-weight: 800; text-transform: uppercase; }
+    .wb-intro .start p { margin: 6px 0 18px; color: #c9d1c5; }
+    .wb-intro .start .btn { max-width: 420px; margin: 0 auto; }
+    .wb-intro .tap { position: absolute; inset: 0; width: 100%; height: 100%; display: grid; place-items: center; }
+    .wb-intro .tap span { width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; background: rgba(6, 7, 6, .6); color: var(--green); opacity: 0; transition: opacity .2s; }
+    .wb-intro.paused .tap span { opacity: 1; }
+    .wb-intro .bar { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: var(--green); }
+    .wb-intro .close { position: absolute; z-index: 2; top: calc(12px + var(--safe-t)); right: 14px; min-height: 44px; padding: 0 18px; border-radius: 22px; background: rgba(6, 7, 6, .6); border: 1px solid rgba(255, 255, 255, .25); font-weight: 700; }
+    .wb-intro:not(.on) .tap, .wb-intro:not(.on) .bar, .wb-intro.on .shade, .wb-intro.on .start { display: none; }
 
     /* Instalación */
     .wb-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 14px; }
@@ -147,7 +152,7 @@
       </a>
     </nav>
     <!--DEMO-NOTE-->
-    <!-- Solo aparece cuando el vídeo existe (ver VIDEO_SRC en el script) -->
+    <!-- Solo aparece cuando el vídeo existe (ver VIDEO en el script) -->
     <button class="wb-videolink" type="button" id="openVideo" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></svg> Ver el vídeo de bienvenida</button>
   </main>
 
@@ -203,18 +208,17 @@
     </div>
   </div>
 
-  <!-- Vídeo de bienvenida (opcional, bajo demanda) -->
-  <div class="wb-sheet" id="videoSheet" role="dialog" aria-modal="true" aria-labelledby="videoTitle" hidden>
-    <header><h2 id="videoTitle">▶ Vídeo de bienvenida</h2><button class="close" type="button" data-close aria-label="Cerrar">✕</button></header>
-    <div class="inner">
-      <div class="card wb-video">
-        <div class="frame" id="videoFrame">
-          <img class="m" src="mascot.webp" alt="" aria-hidden="true">
-          <button class="play" type="button" id="videoPlay" aria-label="Reproducir el vídeo de bienvenida">▶</button>
-        </div>
-      </div>
-      <button class="btn ghost wide" type="button" data-close>Omitir</button>
+  <!-- Vídeo de bienvenida a pantalla completa -->
+  <div class="wb-intro" id="intro" role="dialog" aria-modal="true" aria-label="Vídeo de bienvenida" hidden>
+    <div class="shade"></div>
+    <button class="tap" type="button" id="introTap" aria-label="Pausar o seguir"><span><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></svg></span></button>
+    <div class="start">
+      <h2>Antes de entrar, mira esto</h2>
+      <p>Minuto y medio. Sube el volumen.</p>
+      <button class="btn primary wide" type="button" id="introPlay"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></svg> Ver el vídeo</button>
     </div>
+    <i class="bar" id="introBar"></i>
+    <button class="close" type="button" data-close>Saltar</button>
   </div>
 
   <!-- Aviso la primera vez que alguien entra sin tener la app instalada -->
@@ -268,10 +272,12 @@
     })();
 
     // ===== Vídeo de bienvenida =====
-    // Sube el vídeo (MP4, H.264) a la carpeta video/ del proyecto y deja aquí su ruta.
-    // Mientras el archivo no exista, el enlace al vídeo no aparece.
-    const VIDEO_SRC = "video/team-brocoli-intro.mp4";
-    const VIDEO_POSTER = ""; // opcional: p. ej. "video/portada.jpg"
+    // Dos versiones: vertical para el móvil y apaisada para el ordenador o el móvil tumbado.
+    // Si se borran los archivos, el vídeo y su enlace dejan de salir.
+    const VIDEO = {
+      v: { src: "video/team-brocoli-intro-vertical.mp4", poster: "video/portada-vertical.jpg" },
+      h: { src: "video/team-brocoli-intro.mp4", poster: "video/portada.jpg" },
+    };
 
     const $ = (s) => document.querySelector(s);
     const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -323,7 +329,7 @@
     addEventListener("appinstalled", () => { $("#installNow").hidden = true; $("#installSub").textContent = "¡Instalada! Búscala en tu pantalla de inicio"; });
 
     // ---------- Ventanas: normas, instalar y vídeo (con #normas, #instalar y #video) ----------
-    const SHEETS = { normas: "#rulesSheet", instalar: "#installSheet", video: "#videoSheet" };
+    const SHEETS = { normas: "#rulesSheet", instalar: "#installSheet", video: "#intro" };
     let openName = null, pushed = false, opener = null;
     function openSheet(name, push = true) {
       if (openName === name) return;
@@ -334,10 +340,11 @@
       if (push && location.hash !== "#" + name) { history.pushState(null, "", "#" + name); pushed = true; }
       $(SHEETS[name]).querySelector(".close").focus();
       if (name === "normas") loadRules();
+      if (name === "video") readyVideo();
     }
     function closeSheet(fromPop = false) {
       if (!openName) return;
-      if (openName === "video") { const v = $("#videoFrame video"); if (v) v.pause(); }
+      if (openName === "video") stopVideo();
       $(SHEETS[openName]).hidden = true;
       document.body.classList.remove("noscroll");
       if (!fromPop && location.hash === "#" + openName) {
@@ -350,11 +357,11 @@
     document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => closeSheet()));
     $("#openRules").onclick = () => openSheet("normas");
     $("#openInstall").onclick = () => openSheet("instalar");
-    $("#openVideo").onclick = () => openSheet("video");
+    $("#openVideo").onclick = () => { openSheet("video"); playVideo(); };
     addEventListener("keydown", (e) => { if (e.key === "Escape") { $("#enterAsk").hidden = true; closeSheet(); } });
     function syncHash() {
       const name = location.hash.slice(1);
-      if (SHEETS[name] && (name !== "video" || videoReady)) openSheet(name, false); else closeSheet(true);
+      if (SHEETS[name] && (name !== "video" || !videoMissing)) openSheet(name, false); else closeSheet(true);
     }
     addEventListener("popstate", syncHash);
 
@@ -385,30 +392,58 @@
     };
     $("#enterAsk").addEventListener("click", (e) => { if (e.target.id === "enterAsk") $("#enterAsk").hidden = true; });
 
-    // ---------- Vídeo (bajo demanda; el enlace solo aparece si el vídeo existe) ----------
-    let videoReady = false;
-    async function checkVideo() {
-      if (!VIDEO_SRC) return;
-      try {
-        const r = await fetch(VIDEO_SRC, { method: "HEAD", cache: "no-store" });
-        if (!r.ok) return;
-        videoReady = true;
-        $("#openVideo").hidden = false;
-        if (VIDEO_POSTER) $("#videoFrame").style.backgroundImage = `url("${VIDEO_POSTER}")`;
-        if (location.hash === "#video") openSheet("video", false);
-      } catch {}
+    // ---------- Vídeo: a pantalla completa la primera vez y, después, desde el enlace ----------
+    const SEEN_KEY = "brocoli-video-visto";
+    const intro = $("#intro");
+    var videoMissing = false;
+    let film = null;
+    // Se llena la pantalla recortando un poco los bordes; si la forma es muy distinta, se ve entero con bandas
+    function fitVideo() {
+      const r = innerHeight / innerWidth;
+      intro.classList.toggle("fill", film === VIDEO.v ? r > 1.65 && r < 2.3 : r > .5 && r < .62);
     }
-    $("#videoPlay").onclick = () => {
+    function readyVideo() {
+      film = innerHeight > innerWidth ? VIDEO.v : VIDEO.h;
+      intro.classList.remove("on", "paused");
+      intro.style.backgroundImage = `url("${film.poster}")`;
+      $("#introPlay").focus({ preventScroll: true });
+    }
+    function playVideo() {
+      store.set(SEEN_KEY, "1");
+      intro.querySelector("video")?.remove();
       const v = document.createElement("video");
-      v.src = VIDEO_SRC; v.controls = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "auto";
-      if (VIDEO_POSTER) v.poster = VIDEO_POSTER;
-      v.onerror = () => { v.remove(); $("#videoPlay").hidden = false; $("#videoPlay").disabled = true; };
-      $("#videoFrame").appendChild(v);
-      $("#videoPlay").hidden = true;
-      v.play().catch(() => {});
-    };
+      v.src = film.src; v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "auto"; v.poster = film.poster;
+      v.onended = () => closeSheet();
+      v.onerror = () => { if (v.isConnected) closeSheet(); };
+      v.onplay = () => intro.classList.remove("paused");
+      v.onpause = () => { if (!v.ended) intro.classList.add("paused"); };
+      v.ontimeupdate = () => { $("#introBar").style.width = `${(100 * v.currentTime) / (v.duration || 1)}%`; };
+      intro.prepend(v);
+      intro.classList.add("on");
+      intro.style.backgroundImage = "none";
+      fitVideo();
+      // En Android se esconde también la barra del navegador (el iPhone no lo permite)
+      if (isAndroid) document.documentElement.requestFullscreen?.().catch(() => {});
+      v.play().catch(() => { if (v.isConnected) intro.classList.add("paused"); });
+    }
+    function stopVideo() {
+      store.set(SEEN_KEY, "1");
+      const v = intro.querySelector("video");
+      if (v) { v.pause(); v.remove(); }
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    }
+    $("#introPlay").onclick = playVideo;
+    $("#introTap").onclick = () => { const v = intro.querySelector("video"); if (v) v.paused ? v.play().catch(() => {}) : v.pause(); };
+    addEventListener("resize", fitVideo);
+    async function checkVideo() {
+      try { videoMissing = (await fetch(VIDEO.v.src, { method: "HEAD", cache: "no-store" })).status === 404; } catch {}
+      $("#openVideo").hidden = videoMissing;
+      if (videoMissing && openName === "video") closeSheet();
+    }
 
     syncHash();
+    // La primera vez, el vídeo sale antes que nada (en la demo, siempre, para poder verlo)
+    if (!location.hash && (!CONFIG.SUPABASE_URL || !store.get(SEEN_KEY))) openSheet("video", false);
     checkVideo();
 
     // ---------- PWA: Service Worker ----------
