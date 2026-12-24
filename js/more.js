@@ -34,9 +34,16 @@ const TILES = () => [
   todayStr() >= WRAPPED_FROM ? { wrapped: true, ic: "gift", t: "Wrapped", d: "El resumen del año", cls: "gold wide" }
     : { locked: true, ic: "lock", t: "Wrapped", d: `Se abre el 1 de diciembre de ${WRAPPED_FROM.slice(0, 4)}`, cls: "locked wide" },
 ];
+// Lo que está por venir (tanda 2): al hacer cada una, se quita de aquí y pasa a TILES
+const SOON = [
+  { ic: "store", t: "Tienda de brocoins", d: "Gasta tus brocoins en maldades" },
+  { ic: "swords", t: "Duelos", d: "Reta a otro y que pague quien pierda" },
+  { ic: "dices", t: "Semana loca", d: "Una regla absurda por sorteo" },
+];
 export function renderMore() {
   $("#view-more").innerHTML = `${vhead("Más", icon("more", "green"), false, `<div class="vh-btns"><button class="icon-btn" data-go="rules" aria-label="Normas">${icon("book")}</button><button class="icon-btn" data-go="settings" aria-label="Configuración${openBugs() ? `, ${openBugs()} por revisar` : ""}">${icon("gear")}${openBugs() ? `<span class="badge">${openBugs()}</span>` : ""}</button></div>`)}
-    <div class="tiles">${TILES().map((t) => `<button class="tile ${t.cls}" ${t.locked ? "disabled" : t.wrapped ? "data-wrapped" : t.profile ? `data-profile="${esc(state.me)}"` : `data-go="${t.view}"`}>${t.profile ? avatar(state.me, 52) : `<span class="tile-ic">${icon(t.ic)}</span>`}<b>${t.t}</b><small>${t.d}</small>${t.profile ? icon("chevron") : ""}</button>`).join("")}</div>`;
+    <div class="tiles">${TILES().map((t) => `<button class="tile ${t.cls}" ${t.locked ? "disabled" : t.wrapped ? "data-wrapped" : t.profile ? `data-profile="${esc(state.me)}"` : `data-go="${t.view}"`}>${t.profile ? avatar(state.me, 52) : `<span class="tile-ic">${icon(t.ic)}</span>`}<b>${t.t}</b><small>${t.d}</small>${t.profile ? icon("chevron") : ""}</button>`).join("")}</div>
+    <h3 class="sec-h">Próximamente</h3><div class="soon">${SOON.map((t) => `<div class="tile wide locked"><span class="tile-ic">${icon(t.ic)}</span><b>${t.t}</b><small>${t.d}</small>${icon("lock")}</div>`).join("")}</div>`;
 }
 
 /* ---------------- Logros ---------------- */

@@ -1064,6 +1064,8 @@ i.j { background: var(--gold); opacity: .8; }
 
 .tile.wide .tile-ic { grid-row: 1 / 3; margin: 0; }
 
+.soon { display: grid; gap: 10px; } .soon .tile { cursor: default; }
+
 /* ---------- Cromos ---------- */
 .cromos button:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 6px); }
 .cromos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .cromos button { padding: 0; text-align: inherit; transition: transform .15s var(--ease); } .cromos button:active { transform: scale(.97); }
@@ -1084,6 +1086,7 @@ i.j { background: var(--gold); opacity: .8; }
 .mu blockquote { margin: 0 0 12px; font-size: 1.12rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; } .mu-app { margin: -4px 0 12px; font-size: .88rem; color: var(--muted); overflow-wrap: anywhere; }
 .mu-f { display: flex; align-items: center; gap: 10px; } .mu-f > div { flex: 1; min-width: 0; } .mu-f small { display: block; color: var(--muted); font-size: .78rem; } .mu-st { font-weight: 700; font-size: .86rem; white-space: nowrap; } .mu-st.ok { color: var(--green); } .mu-st.bad { color: var(--red); }
 .mu .btn.wide { margin-top: 12px; } .mu-n { margin: 12px 0 0; font-size: .82rem; color: var(--muted); }
+.mu .btn.on { border-color: var(--green); color: var(--green); background: var(--green-soft); }
 .mu.star { border-color: rgba(245, 197, 66, .55); background: linear-gradient(180deg, var(--gold-soft), var(--surface)); } .mu.star blockquote { font: 700 1.7rem/1.15 var(--display); } .mu-star { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; font-weight: 700; font-size: .86rem; color: var(--gold); } .mu-star .ic { width: 18px; height: 18px; }
 
 /* ---------- La portada ---------- */
