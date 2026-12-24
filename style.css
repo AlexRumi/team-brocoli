@@ -1009,3 +1009,7 @@ i.j { background: var(--gold); opacity: .8; }
 .bug-shot { display: flex; align-items: center; gap: 12px; margin: 10px 0; } .bug-shot img { height: 72px; border-radius: 8px; }
 /* Iconos dentro de los botones de "¿Quién va?" */
 .go-btn .ic { width: 19px; height: 19px; flex: none; } .go-btn .gb-e { display: inline-flex; } .go-btn .gb-on { display: inline-flex; align-items: center; gap: 6px; }
+
+/* justificar varios días e ideas */
+.ex-days { display: flex; gap: 10px; } .ex-days .field { flex: 1; min-width: 0; } .ex-days input { width: 100%; min-width: 0; padding-inline: 10px; } .ex-days [hidden] { display: none; }
+.bug-n.idea { background: var(--gold); color: #1d1500; }

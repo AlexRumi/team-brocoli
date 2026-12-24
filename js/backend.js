@@ -97,7 +97,8 @@ export async function makeSupabaseBackend() {
   const loadCheckins = async () => (await selectAll("checkins", "*", "created_at")).map((r) => ({ ...r, url: pub(r.photo_path) }));
   const loadExcuses = async () => {
     const [excuses, votes] = await Promise.all([
-      selectAll("excuses", "id,player,day,reason,created_at,appeal,appeal_at"),
+      // day_end y kind llegan con la migración v21
+      selectAll("excuses", "id,player,day,day_end,kind,reason,created_at,appeal,appeal_at").catch(() => selectAll("excuses", "id,player,day,reason,created_at,appeal,appeal_at")),
       selectAll("excuse_votes", "excuse_id,voter,round,accept"),
     ]);
     return excuses.map((e) => ({ ...e, votes: votes.filter((v) => v.excuse_id === e.id) }));
@@ -247,7 +248,12 @@ export async function makeSupabaseBackend() {
         throw err;
       }
     },
-    addExcuse: (name, tok, day, reason) => rpc("add_excuse", { p_name: name, p_pin: tok, p_day: day, p_reason: reason }),
+    async addExcuse(name, tok, day, reason, kind = "dia", end = null) {
+      const args = { p_name: name, p_pin: tok, p_day: day, p_reason: reason };
+      if (kind !== "dia") Object.assign(args, { p_kind: kind, p_day_end: end || day });
+      try { await rpc("add_excuse", args); }
+      catch (err) { throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v21-vacaciones-ideas.sql en Supabase") : err; }
+    },
     deleteExcuse: (name, tok, id) => rpc("delete_excuse", { p_name: name, p_pin: tok, p_id: id }),
     voteExcuse: (name, tok, id, accept) => rpc("vote_excuse", { p_name: name, p_pin: tok, p_id: id, p_accept: accept }),
     appealExcuse: (name, tok, id, text) => rpc("appeal_excuse", { p_name: name, p_pin: tok, p_id: id, p_text: text }),
@@ -280,10 +286,12 @@ export async function makeSupabaseBackend() {
     },
     removePlayer: (name, tok, who) => rpc("remove_player", { p_name: name, p_pin: tok, p_who: who }),
     // Fallos reportados (migración v18)
-    async reportBug(name, tok, { place, body, info, blob }) {
+    async reportBug(name, tok, { place, body, info, blob, kind = "fallo" }) {
       const path = blob ? await upload(`${slug(name)}/bug-${randName()}.jpg`, blob) : null;
-      try { await rpc("report_bug", { p_name: name, p_pin: tok, p_place: place, p_body: body, p_info: info, p_photo_path: path }); }
-      catch (err) { if (path) await removeQuiet([path]); throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v18-fallos.sql en Supabase") : err; }
+      const args = { p_name: name, p_pin: tok, p_place: place, p_body: body, p_info: info, p_photo_path: path };
+      if (kind === "idea") args.p_kind = kind; // migración v21
+      try { await rpc("report_bug", args); }
+      catch (err) { if (path) await removeQuiet([path]); throw missingFn(err.message) ? new Error(`Falta ejecutar ${kind === "idea" ? "migracion-v21-vacaciones-ideas" : "migracion-v18-fallos"}.sql en Supabase`) : err; }
     },
     async bugs(name, tok) {
       try { return (await rpc("bug_list", { p_name: name, p_pin: tok })).map((b) => ({ ...b, url: pub(b.photo_path) })); }
@@ -478,13 +486,16 @@ export function makeDemoBackend() {
       db.messages.push({ id: Date.now(), player: name, body, url: null, created_at: new Date().toISOString(), reply_to: null, pinned_at: null, pinned_by: null });
       save(db);
     },
-    async addExcuse(name, tok, day, reason) {
+    async addExcuse(name, tok, day, reason, kind = "dia", end = null) {
       const db = await auth(name, tok);
-      const today = todayStr();
-      if (!day || day < firstOpenDay() || day > addDays(today, 14)) throw new Error("Solo se puede justificar el mismo día (hasta las 2:00) o hasta 14 días antes");
+      const today = todayStr(), vac = kind === "vacaciones", fin = kind === "dia" ? day : end || day;
+      if (!day || day < firstOpenDay() || day > addDays(today, vac ? 60 : 14)) throw new Error(vac ? "Las vacaciones se piden como tarde el primer día y hasta 60 días antes" : "Solo se puede justificar el mismo día (hasta las 2:00) o hasta 14 días antes");
       if (!reason || reason.trim().length < 3) throw new Error("Explica el motivo");
-      if (db.excuses.some((e) => e.player === name && e.day === day)) throw new Error("Ya hay una justificación para ese día");
-      db.excuses.push({ id: uid(), player: name, day, reason: reason.trim().slice(0, 200), created_at: new Date().toISOString(), appeal: null, appeal_at: null, votes: [] });
+      if (fin < day) throw new Error("El último día no puede ser anterior al primero");
+      if (vac && fin > addDays(day, 13)) throw new Error("Las vacaciones son de 14 días como mucho");
+      if (db.excuses.some((e) => e.player === name && e.day <= fin && (e.day_end || e.day) >= day && !(e.day_end && kind === "dia" && e.day !== day && verdict(e).status === "rejected")))
+        throw new Error(fin === day ? "Ya hay una justificación para ese día" : "Ya tienes una justificación que coincide con esos días");
+      db.excuses.push({ id: uid(), player: name, day, day_end: fin === day ? null : fin, kind, reason: reason.trim().slice(0, 200), created_at: new Date().toISOString(), appeal: null, appeal_at: null, votes: [] });
       save(db);
     },
     async deleteExcuse(name, tok, id) {
@@ -558,10 +569,10 @@ export function makeDemoBackend() {
       if (db.bt) for (const k of ["grants", "bets", "porra"]) db.bt[k] = db.bt[k].filter((x) => x.player !== who);
       save(db);
     },
-    async reportBug(name, tok, { place, body, info, blob }) {
+    async reportBug(name, tok, { place, body, info, blob, kind = "fallo" }) {
       const db = await auth(name, tok);
       if ((db.bugs || []).filter((b) => b.player === name && Date.now() - Date.parse(b.created_at) < 86400000).length >= 10) throw new Error("Ya has mandado 10 en un día. Dale un respiro al informático 😅");
-      db.bugs = [...(db.bugs || []), { id: uid(), player: name, place, body, info, url: blob ? await blobToDataURL(blob) : null, created_at: new Date().toISOString(), done_at: null }];
+      db.bugs = [...(db.bugs || []), { id: uid(), player: name, kind, place, body, info, url: blob ? await blobToDataURL(blob) : null, created_at: new Date().toISOString(), done_at: null }];
       save(db);
     },
     async bugs(name, tok) {

@@ -6,7 +6,7 @@ import { state, GOAL } from "./state.js";
 import { esc, plural, joinNames, niceDay, shortDay, addMonths, monthShort, todayStr } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, medalSvg, barChart } from "./ui.js";
-import { verdict, trialVerdict, rankingFor, RANK_FILTERS, medalsFor, monthlyCounts } from "./stats.js";
+import { verdict, excuseLabel, trialVerdict, rankingFor, RANK_FILTERS, medalsFor, monthlyCounts } from "./stats.js";
 import { moteOf, betTitles } from "./bets.js";
 import { idleDays, NUDGE_MIN_DAYS, nudgedToday } from "./home.js";
 
@@ -92,7 +92,7 @@ export function renderProfile() {
     ...state.trials.filter((t) => t.player === name && trialVerdict(t).status === "guilty").map((t) => ({ day: t.day, text: "⚖️ Entreno anulado en juicio" })),
     ...state.excuses.filter((e) => e.player === name).map((e) => {
       const st = verdict(e).status;
-      return { day: e.day, text: `⚖️ ${st === "rejected" ? "Excusa rechazada 👻" : st === "pending" ? "Excusa en juicio" : "Justificada"}: ${e.reason}` };
+      return { day: e.day, text: `⚖️ ${st === "rejected" ? "Excusa rechazada 👻" : st === "pending" ? "Excusa en juicio" : "Justificada"}${excuseLabel(e) ? ` · ${excuseLabel(e)}${e.day_end ? ` hasta el ${shortDay(e.day_end)}` : ""}` : ""}: ${e.reason}` };
     }),
     ...state.plans.filter((p) => p.player === name && p.cancelled_at && !s.days.has(p.day)).map((p) => ({ day: p.day, text: "👻 Se bajó del plan el mismo día" })),
   ].sort((a, b) => b.day.localeCompare(a.day)).slice(0, 40);

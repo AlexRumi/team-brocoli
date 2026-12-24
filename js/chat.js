@@ -5,7 +5,7 @@ import { state, app, APPEAL_MS, REACTIONS, DEMO, KEYS } from "./state.js";
 import { $, esc, todayStr, dayOfTs, niceDay, shortDay, timeFmt, whenFmt, compressImage, toast, addDays, keepDrafts } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, mascot } from "./ui.js";
-import { verdict, canAppealExcuse, juiciosToVote, trialsToVote, medalsFor, SUMMARY_TAG } from "./stats.js";
+import { verdict, excuseWhat, canAppealExcuse, juiciosToVote, trialsToVote, medalsFor, SUMMARY_TAG } from "./stats.js";
 import { trialCard, trialInChat, onTrialClick } from "./trials.js";
 import { BETS_TAG, moteOf } from "./bets.js";
 
@@ -16,8 +16,8 @@ export function juicioCard(e) {
   const names = (arr) => arr.map((x) => x.voter).join(", ");
   const statusText = {
     pending: `⏳ ${v.round === 2 ? "Recurso en votación" : "En votación"} hasta ${whenFmt(v.cur.endsAt)} · deciden ${v.cur.need} votos`,
-    accepted: v.round === 2 ? "✅ Aceptada en el recurso: no cuenta como falta" : "✅ Aceptada: no cuenta como falta",
-    rejected: v.round === 2 ? "❌ Rechazada en el recurso: falta firme" : `❌ Rechazada: cuenta como falta${!canAppealExcuse(e, v) ? "" : mine ? `. Puedes recurrir hasta ${whenFmt(Date.parse(e.created_at) + APPEAL_MS)}` : ". Puede recurrir"}`,
+    accepted: v.round === 2 ? `✅ Aceptada en el recurso: ${e.day_end ? "esos días bajan el mínimo" : "no cuenta como falta"}` : `✅ Aceptada: ${e.day_end ? "esos días bajan el mínimo" : "no cuenta como falta"}`,
+    rejected: v.round === 2 ? `❌ Rechazada en el recurso: ${e.day_end ? "esos días cuentan como siempre" : "falta firme"}` : `❌ Rechazada: ${e.day_end ? "esos días cuentan como siempre" : "cuenta como falta"}${!canAppealExcuse(e, v) ? "" : mine ? `. Puedes recurrir hasta ${whenFmt(Date.parse(e.created_at) + APPEAL_MS)}` : ". Puede recurrir"}`,
   }[v.status];
   let actions = "";
   if (!mine && myVote) {
@@ -36,7 +36,7 @@ export function juicioCard(e) {
     actions = `<div class="j-actions"><button class="btn ghost" data-jdel="${esc(e.id)}">Retirar justificación</button></div>`;
   }
   return `<div class="juicio ${v.status}" id="juicio-${esc(e.id)}">
-    <div class="j-head">${icon("gavel")} Juicio · <b>${esc(e.player)}</b> · falta del ${esc(niceDay(e.day))}</div>
+    <div class="j-head">${icon("gavel")} Juicio · <b>${esc(e.player)}</b> · ${esc(excuseWhat(e).replace(/^las? /, ""))}</div>
     <div class="j-reason">“${esc(e.reason)}”</div>
     ${e.appeal ? `<div class="j-appeal">🗣️ <b>Recurso:</b> “${esc(e.appeal)}”${v.r1 ? `<div class="muted small">1ª votación: ✅ ${v.r1.yes.length} · ❌ ${v.r1.no.length}</div>` : ""}</div>` : ""}
     <div class="j-votes">✅ ${v.cur.yes.length}${v.cur.yes.length ? ` <span>(${esc(names(v.cur.yes))})</span>` : ""} · ❌ ${v.cur.no.length}${v.cur.no.length ? ` <span>(${esc(names(v.cur.no))})</span>` : ""}</div>

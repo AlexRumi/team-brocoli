@@ -19,7 +19,7 @@ export const PUSH_KINDS = [
   { key: "reminder", t: "Recordatorio 21:00", d: "Si te apuntaste y no has subido tu entreno, o te juegas una falta" },
   { key: "nudge", t: "Toques y reacciones", d: "Cuando te dan un toque o reaccionan a tu story" },
   { key: "chat", t: "Chat", d: "Mensajes nuevos: solo ves el último, no se acumulan" },
-  { key: "bug", t: "Fallos reportados", d: "Cuando alguien reporta un fallo desde Configuración", admin: true }, // solo le sale al administrador
+  { key: "bug", t: "Fallos e ideas", d: "Cuando alguien reporta un fallo o propone una novedad", admin: true }, // solo le sale al administrador
 ];
 const DEFAULT_PREFS = Object.fromEntries(PUSH_KINDS.map((k) => [k.key, true]));
 

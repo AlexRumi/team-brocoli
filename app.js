@@ -22,7 +22,7 @@ import { openStories, closeStories, storiesOpen, step as storyStep, pickStories,
 import { renderCourt } from "./js/court.js";
 import { openReport, submitReport } from "./js/trials.js";
 import { renderBets, loadBets, clearBets, onBetsClick, slipWin, submitPower } from "./js/bets.js";
-import { noteError, onBugClick, onBugShot, submitBug, loadBugsAdmin, clearBugs } from "./js/bugs.js";
+import { noteError, onBugClick, onBugShot, submitBug, submitIdea, loadBugsAdmin, clearBugs } from "./js/bugs.js";
 import { startLive, stopLive } from "./js/live.js";
 import { setPushOn, setPushPref, refreshPush, testPush, clearPushLocal, renamePushLocal } from "./js/push.js";
 
@@ -310,7 +310,7 @@ async function onClick(e) {
   if (q("[data-court]")) return openCourt();
   if (q("[data-bug-shot]")) return pickFile(onBugShot);
   if ((b = q("[data-bug-img]"))) return openPhotoUrl(b.dataset.bugImg, "Captura del fallo");
-  if (q("[data-bug-new], [data-bug-copy], [data-bug-done], [data-bug-del]")) return onBugClick(q);
+  if (q("[data-bug-new], [data-idea-new], [data-bug-copy], [data-bug-done], [data-bug-del]")) return onBugClick(q);
   if (q("[data-rename]")) return openRename();
   if ((b = q("[data-uninvite]"))) return uninvite(b);
   if ((b = q("[data-demo-season]"))) { localStorage.setItem("brocoli-demo-season", b.dataset.demoSeason); return go("home"); }
@@ -413,6 +413,7 @@ function onSubmit(e) {
   if (f.id === "excuseForm") return submitExcuse(e);
   if (f.id === "inviteForm") return submitInvite(e);
   if (f.id === "bugForm") return submitBug(e);
+  if (f.id === "ideaForm") return submitIdea(e);
   if (f.id === "renameForm") return submitRename(e);
   if (f.id === "reportForm") return submitReport(e);
   if (f.id === "powerForm") return submitPower(e);

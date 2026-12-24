@@ -5,7 +5,7 @@
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
 import { state, GOAL, JUDGE_MS, APPEAL_MS } from "./state.js";
-import { todayStr, firstOpenDay, addDays, mondayOf, daysBetween, monthName, maxDay, minDay, plural, addMonths, dowIndex, parseDay, shortDay } from "./util.js";
+import { todayStr, firstOpenDay, addDays, mondayOf, daysBetween, monthName, maxDay, minDay, plural, addMonths, dowIndex, parseDay, shortDay, niceDay } from "./util.js";
 
 // Juicio: cada ronda dura JUDGE_HOURS. Gana la mayoría de los compañeros;
 // si al cerrar no hay mayoría, decide quién tiene más votos (empate = se acepta).
@@ -30,6 +30,16 @@ export function verdict(e) {
 // Rechazada en la primera votación y dentro de plazo
 export const canAppealExcuse = (e, v = verdict(e)) => v.status === "rejected" && v.round === 1 && Date.now() < Date.parse(e.created_at) + APPEAL_MS;
 export const excuseValid = (e) => verdict(e).status !== "rejected";
+
+// Justificación de varios días (vacaciones o lesión): day → day_end, los dos incluidos
+export const excuseEnd = (e) => e.day_end || e.day;
+export const excuseLabel = (e) => ({ vacaciones: "Vacaciones", lesion: "Lesión" })[e.kind] || "";
+const span = (e, f) => (e.day_end ? `del ${f(e.day)} al ${f(e.day_end)}` : `del ${f(e.day)}`);
+// "la falta del vie, 25 dic" · "las vacaciones del 3 ene al 17 ene" · "la lesión del 3 ene al 17 ene"
+export const excuseWhat = (e) => (e.kind === "vacaciones" ? `las vacaciones ${span(e, shortDay)}` : e.kind === "lesion" ? `la lesión ${span(e, shortDay)}` : `la falta ${span(e, niceDay)}`);
+const excuseDays = (e) => Array.from({ length: daysBetween(e.day, excuseEnd(e)) + 1 }, (_, i) => addDays(e.day, i));
+// De vacaciones o lesionado ese día (con la justificación aceptada o en votación)
+export const awayOn = (name, day) => state.excuses.find((e) => e.player === name && e.day_end && e.day <= day && e.day_end >= day && excuseValid(e));
 
 // Pendiente de mí: juicios ajenos abiertos sin mi voto
 export function juiciosToVote() {
@@ -77,7 +87,7 @@ export function computeStats() {
 
   const stats = names.map((name) => {
     const days = new Set(state.checkins.filter((c) => c.player === name && c.day <= end).map((c) => c.day));
-    const justified = new Set(state.excuses.filter((e) => e.player === name && excuseValid(e) && !days.has(e.day)).map((e) => e.day));
+    const justified = new Set(state.excuses.filter((e) => e.player === name && excuseValid(e)).flatMap(excuseDays).filter((d) => !days.has(d)));
     const inSeason = [...days].filter((d) => d >= start).length;
 
     // Semanas terminadas: cada entrenamiento por debajo del mínimo es 1 falta

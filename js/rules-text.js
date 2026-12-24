@@ -19,7 +19,7 @@ export function RULES_HTML() {
       <li><b>JUSTIFICADA:</b> existe un motivo válido para no asistir.</li>
     </ul>
     <p>Las faltas justificadas no computarán para el ranking de ausencias.</p>
-    <p class="muted small">En la app: el mínimo es de <b>${GOAL} entrenamientos por semana</b> (lunes a domingo). Cada entrenamiento que falte para llegar al mínimo es 1 falta. Cada día justificado baja el mínimo de esa semana en 1. Quien entre con la temporada empezada cuenta desde el día en que se une.</p>
+    <p class="muted small">En la app: el mínimo es de <b>${GOAL} entrenamientos por semana</b> (lunes a domingo). Cada entrenamiento que falte para llegar al mínimo es 1 falta. Cada día justificado baja el mínimo de esa semana en 1. Las vacaciones (hasta 14 días seguidos) y las lesiones (sin máximo) se piden y se votan una sola vez. Quien entre con la temporada empezada cuenta desde el día en que se une.</p>
 
     <h3>3. Entrenamientos individuales y grupales</h3>
     <p>Se permite acudir al gimnasio tanto en grupo como individualmente. No es obligatorio entrenar acompañado para que una asistencia sea válida.</p>
