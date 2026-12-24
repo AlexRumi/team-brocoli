@@ -97,6 +97,14 @@
     .wb-warn { border-style: solid; border-color: rgba(245, 197, 66, .45); background: var(--gold-soft); color: var(--text); }
     #installNow { margin: 10px 0 14px; }
     .wb-apk { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 54px; margin-bottom: 14px; color: var(--green-ink); font-weight: 800; text-decoration: none; }
+    .wb-steps .wb-scare { display: block; border-color: rgba(245, 197, 66, .45); background: var(--gold-soft); }
+    .wb-scare-t { display: block; font-family: var(--display); font-size: 1.35rem; font-weight: 800; text-transform: uppercase; color: var(--gold); line-height: 1.1; } .wb-scare p { margin: 6px 0 12px; font-size: .92rem; }
+    .wb-dlg { display: grid; gap: 10px; padding: 18px 16px 14px; margin-bottom: 10px; border-radius: 22px; background: #2b2d31; color: #e6e8ec; font-size: .92rem; }
+    .wb-dlg .ln { height: 9px; border-radius: 5px; background: #4a4d54; } .wb-dlg .ln.s { width: 65%; margin-bottom: 4px; }
+    .wb-dlg .row { display: flex; align-items: center; gap: 10px; } .wb-dlg i { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--green); color: var(--green-ink); font: 800 1rem var(--display); }
+    .wb-dlg .hit { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 12px; border: 2px solid var(--green); font-weight: 700; }
+    .wb-dlg .no { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px 10px; margin-top: 4px; } .wb-dlg .no span { order: 2; padding: 7px 16px; border-radius: 999px; background: #45484f; color: #a9adb5; text-decoration: line-through; text-decoration-color: var(--red); text-decoration-thickness: 2px; }
+    .wb-dlg em { font-style: normal; font-size: .82rem; font-weight: 700; color: #ff8a80; }
     .wb-mini { margin: 8px 0 0; padding-left: 20px; }
     .wb-mini li { margin-top: 6px; }
     .wb-alt { margin-top: 14px; }
@@ -164,7 +172,18 @@
           <li><span class="n">1</span><div>Toca <b>Descargar para Android</b>.<small>Si Chrome dice que el archivo puede ser peligroso, elige “Descargar igualmente”. Lo dice de cualquier app que no venga de Google Play.</small></div></li>
           <li><span class="n">2</span><div>Abre el archivo <b>team-brocoli.apk</b>.<small>Está en el aviso de la descarga o en la carpeta Descargas.</small></div></li>
           <li><span class="n">3</span><div>Si te pide permiso, entra en <b>Ajustes</b>, activa <b>Permitir desde esta fuente</b> y vuelve atrás.<small>Solo la primera vez.</small></div></li>
-          <li><span class="n">4</span><div>Toca <b>Instalar</b> y luego <b>Abrir</b>.<small>Si Google Play Protect avisa de que no conoce la app, toca “Más detalles” y “Instalar de todas formas”.</small></div></li>
+          <li><span class="n">4</span><div>Toca <b>Instalar</b> y luego <b>Abrir</b>.<small>Antes de instalar, Android se pone dramático. Es normal: mira aquí abajo dónde tocar.</small></div></li>
+          <li class="wb-scare"><div>
+            <b class="wb-scare-t">Que no cunda el pánico</b>
+            <p>Android desconfía de todo lo que no viene de Google Play. Esta app la ha hecho Alex: lo único peligroso es faltar al gym.</p>
+            <div class="wb-dlg" role="img" aria-label="Dibujo del aviso de Android: toca Más detalles y después Instalar de todas formas. No toques Entendido.">
+              <span class="ln"></span><span class="ln s"></span>
+              <span class="row"><i>1</i><span class="hit">Más detalles <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></span>
+              <span class="row"><i>2</i><span class="hit">Instalar de todas formas</span></span>
+              <span class="no"><span>Entendido</span><em>Aquí no: se cierra y no se instala</em></span>
+            </div>
+            <small>¿Has tocado “Entendido”? No pasa nada: abre otra vez el archivo <b>team-brocoli.apk</b>.</small>
+          </div></li>
           <li><span class="n">5</span><div>Elige tu brócoli, mete tu PIN y <b>acepta los avisos</b>.</div></li>
         </ol>
         <div class="wb-note wb-warn"><b>¿Tienes un Samsung y no te deja?</b> Es el <b>Bloqueador automático</b>, que viene activado en muchos.
