@@ -7,6 +7,7 @@ import { CONFIG } from "../config.js";
 import { state, app, GOAL, DEMO, KEYS } from "./state.js";
 import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, parseDay, daysBetween, niceDay, shortDay, hourMadrid, lateNight, firstOpenDay, ago, compressImage, dayOfTs, toast, vibrate, madridMidnightMs, countdownParts, photoDay } from "./util.js";
 import { icon } from "./icons.js";
+import { photoButtons } from "./photo.js";
 import { avatar, mascot, progress, openSheet, closeSheet, celebrate, medalPopup } from "./ui.js";
 import { withMates, verdict, excuseEnd, excuseWhat, awayOn, canAppealExcuse, juiciosToVote, trialsToVote, medalsFor, challengeProgress, CHALLENGE_KINDS, weeklySummary } from "./stats.js";
 
@@ -477,11 +478,8 @@ export function openCheckin() {
       <label><input type="radio" name="day" value="${addDays(today, -1)}" ${pickYesterday ? "checked" : "disabled"}><span>Ayer, ${esc(niceDay(addDays(today, -1)))}</span></label>
       <label><input type="radio" name="day" value="${today}" ${me.didToday ? "disabled" : pickYesterday ? "" : "checked"}><span>Hoy, ${esc(niceDay(today))}</span></label>
     </div>` : `<input type="hidden" id="checkinDay" value="${today}">`}
-    <label class="photo-drop" id="photoDrop">
-      <input type="file" accept="image/*" id="photoInput" hidden>
-      <img id="photoPreview" alt="" hidden>
-      <span id="photoLabel">${icon("camera")}<br>Toca para hacer la foto o elegir la captura</span>
-    </label>
+    <div class="photo-drop" id="photoDrop" hidden><img id="photoPreview" alt="" hidden><span id="photoLabel"></span></div>
+    ${photoButtons()}
     <p class="photo-warn" id="photoWarn" hidden></p>
     ${state.players.length > 1 ? `<div class="mates"><span class="muted small">¿Con quién has ido? (opcional)</span><div class="chips wrap">${state.players.filter((p) => p.name !== state.me).map((p) => `<label class="chip"><input type="checkbox" name="mates" value="${esc(p.name)}">${avatar(p.name, 22)}${esc(p.name)}</label>`).join("")}</div>
       <span class="muted xs">Le llegará un aviso. Etiquetar no cuenta como entreno: cada uno sube el suyo.</span></div>` : ""}
@@ -490,12 +488,16 @@ export function openCheckin() {
       <button type="submit" class="btn primary" id="submitCheckin" disabled>Subir</button>
     </div>
     <p class="error" id="checkinError"></p></form>`, "tall");
-  setTimeout(() => $("#photoInput")?.click(), 50);
 }
 
-export async function onPhotoChosen() {
-  const file = $("#photoInput").files[0];
-  if (!file) return;
+export async function onPhotoChosen(file) {
+  if (!$("#checkinForm")) return;
+  $("#photoDrop").hidden = false;
+  $("#photoPreview").hidden = true;
+  $("#photoLabel").hidden = false;
+  $("#checkinError").textContent = "";
+  $("#submitCheckin").disabled = true;
+  state.photoBlob = null;
   $("#photoLabel").textContent = "Procesando foto…";
   try {
     state.photoDay = await photoDay(file); // antes de comprimir: luego se pierde la fecha
@@ -507,7 +509,7 @@ export async function onPhotoChosen() {
     $("#submitCheckin").disabled = false;
   } catch (err) {
     $("#checkinError").textContent = err.message;
-    $("#photoLabel").textContent = "Toca para hacer la foto o elegir la captura";
+    $("#photoDrop").hidden = true;
   }
 }
 

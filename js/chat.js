@@ -210,9 +210,7 @@ export async function sendChat(e) {
   }
 }
 
-export async function onChatPhoto() {
-  const file = $("#chatPhoto").files[0];
-  if (!file) return;
+export async function onChatPhoto(file) {
   try {
     state.chatPhoto = await compressImage(file, DEMO ? 800 : 1200);
     $("#chatPreviewImg").src = URL.createObjectURL(state.chatPhoto);

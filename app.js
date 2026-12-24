@@ -22,6 +22,7 @@ import { openStories, closeStories, storiesOpen, step as storyStep, pickStories,
 import { renderCourt } from "./js/court.js";
 import { openReport, submitReport } from "./js/trials.js";
 import { renderBets, loadBets, clearBets, onBetsClick, slipWin, submitPower } from "./js/bets.js";
+import { pickPhoto, askFrom, photoPickOpen, closePhotoPick } from "./js/photo.js";
 import { futWin } from "./js/futures.js";
 import { renderFame, renderDinner, onBill } from "./js/fame.js";
 import { noteError, onBugClick, onBugShot, submitBug, submitIdea, loadBugsAdmin, clearBugs } from "./js/bugs.js";
@@ -84,6 +85,7 @@ function back() {
 /* ---------------- Botón "atrás" del móvil ---------------- */
 // Un paso atrás dentro de la app: cierra lo que esté abierto, vuelve de la subpantalla o va a Inicio
 function appBack() {
+  if (photoPickOpen()) return closePhotoPick();
   if (storiesOpen()) return closeStories();
   if (!$("#lightbox").hidden) return closeLightbox();
   if (!$("#medalPop").hidden) return ($("#medalPop").hidden = true);
@@ -98,7 +100,7 @@ function appBack() {
 // En una pestaña normal del navegador solo se guardan los justos, para no atrapar a nadie.
 const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 function keepSteps() {
-  const open = storiesOpen() || ["#lightbox", "#sheet", "#wrapped"].some((s) => !$(s).hidden);
+  const open = photoPickOpen() || storiesOpen() || ["#lightbox", "#sheet", "#wrapped"].some((s) => !$(s).hidden);
   const want = installed ? 15 : (open ? 1 : 0) + stack.length + (curTab === "home" ? 0 : 1);
   for (let n = history.state?.step || 0; n < want; n++) history.pushState({ step: n + 1 }, "");
 }
@@ -261,12 +263,23 @@ function openingNotices() {
 }
 
 // El logo se queda al menos SPLASH_MIN (si no, es un parpadeo) y se desvanece mientras aparece la app
+const nativeSplash = () => { try { return !!window.BrocoliApp?.logoShown && window.BrocoliApp.logoShown(); } catch { return false; } };
 const SPLASH_MIN = 1100, SPLASH_FADE = 700;
 let splashFrom = 0;
 function hideSplash() {
   const s = $("#splash");
   if (!s || s.dataset.bye) return;
   s.dataset.bye = "1";
+  // En la app de Android (1.1) el logo lo tiene puesto la propia app desde el principio: lo quita ella
+  if (nativeSplash()) {
+    s.remove();
+    // Se avisa cuando Inicio ya está dibujado; el temporizador, por si el móvil no pinta mientras está tapado
+    let done = false;
+    const ready = () => { if (!done) { done = true; window.BrocoliApp.ready(); } };
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ready, 30)));
+    setTimeout(ready, 1500);
+    return;
+  }
   setTimeout(() => {
     s.classList.add("off");
     setTimeout(() => s.remove(), SPLASH_FADE);
@@ -303,12 +316,7 @@ async function enterApp(first) {
 /* ------------------------------------------------------------------ */
 /*  Eventos (delegados)                                                 */
 /* ------------------------------------------------------------------ */
-function pickFile(onFile) {
-  const inp = document.createElement("input");
-  inp.type = "file"; inp.accept = "image/*";
-  inp.onchange = () => inp.files[0] && onFile(inp.files[0]);
-  inp.click();
-}
+const pickFile = (onFile) => pickPhoto((files) => onFile(files[0]));
 
 async function onClick(e) {
   const t = e.target;
@@ -316,6 +324,7 @@ async function onClick(e) {
   let b;
   if ((b = q("[data-close-pop]"))) { $("#medalPop").hidden = true; return; }
   if (q("#wrapped") && !q("button")) return wrStep(e.clientX < window.innerWidth * 0.33 ? -1 : 1);
+  if (q("#chatForm label")) { e.preventDefault(); return pickFile(onChatPhoto); }
   if (q("#view-chat, #view-court") && !q("[data-back]")) {
     if ((b = q("[data-profile]"))) return openProfile(b.dataset.profile);
     if ((b = q("[data-photo-id]"))) return openLightbox(b.dataset.photoId);
@@ -327,6 +336,7 @@ async function onClick(e) {
   if ((b = q("[data-back]"))) return back();
   if ((b = q("[data-bell]"))) return openBell();
   if (q("[data-court]")) return openCourt();
+  if ((b = q("[data-pk-row] [data-pk]"))) return askFrom(b, (files) => onPhotoChosen(files[0]));
   if (q("[data-bug-shot]")) return pickFile(onBugShot);
   if ((b = q("[data-bug-img]"))) return openPhotoUrl(b.dataset.bugImg, "Captura del fallo");
   if (q("[data-bug-new], [data-idea-new], [data-bug-copy], [data-bug-done], [data-bug-del]")) return onBugClick(q);
@@ -392,8 +402,6 @@ async function onClick(e) {
 
 function onChange(e) {
   const t = e.target;
-  if (t.id === "photoInput") return onPhotoChosen();
-  if (t.id === "chatPhoto") return onChatPhoto();
   if (t.id === "avatarInput" && t.files[0]) return onAvatarChosen(t.files[0]);
   if (t.id === "statsYear") { state.statsYear = t.value; return renderStats(); }
   if (t.id === "heatYear") { state.heatYear = t.value; return renderHeatmap(); }
@@ -515,7 +523,7 @@ function watchUpdates() {
   const sw = navigator.serviceWorker;
   if (!sw?.controller) return; // primera vez: no hay nada viejo que cambiar
   let fresh = false, touched = false, hiddenAt = 0;
-  const idle = () => ["#sheet", "#lightbox", "#wrapped"].every((x) => $(x).hidden) && !storiesOpen() && !$("#chatInput").value && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+  const idle = () => !photoPickOpen() && ["#sheet", "#lightbox", "#wrapped"].every((x) => $(x).hidden) && !storiesOpen() && !$("#chatInput").value && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
   addEventListener("pointerdown", () => (touched = true), { capture: true, once: true });
   sw.addEventListener("controllerchange", () => { fresh = true; if (!touched && performance.now() < 15000 && idle()) location.reload(); });
   document.addEventListener("visibilitychange", () => {
