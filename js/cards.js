@@ -83,10 +83,11 @@ export function cardOf(name, ym) {
 }
 const TIER = { bronze: "Bronce", silver: "Plata", gold: "Oro", legend: "Leyenda", supreme: "Supremo" };
 
-const CUTLERY = `<svg class="deco" viewBox="0 0 180 120" fill="none" stroke="#f1cf73" stroke-width="3" stroke-linecap="round"><path d="M12 26v18a7 7 0 0 0 14 0V26M19 26v72"/><path d="M157 98V26c10 6 11 26 9 40h-9"/></svg>`;
-const preCard = (name, big = false) => `<div class="cromo estreno ${big ? "big" : ""}"><div class="cr-in">${CUTLERY}
-  <div class="cr-top">${avatar(name, 72, "cr-av")}</div><div class="cr-name">${esc(name)}</div><div class="cr-role">Fundador</div>
-  <div class="cr-pre"><b>N.º ${founders().findIndex((p) => p.name === name) + 1} de ${founders().length}</b><span>Estuvo el día que<br>empezó la desgracia</span></div><div class="cr-ed">30 de diciembre de 2026</div></div></div>`;
+// Pieza de museo: el lienzo con sus grietas, el 1/1 en la esquina y la placa
+const CANVAS = `<svg class="deco" viewBox="0 0 180 310" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#000" stroke-width=".5" opacity=".35"><path d="M20 0l8 40-14 30 10 44M150 0l-9 34 16 28-8 50M60 0l5 22-12 18M118 160l10-30-6-22M40 160l-4-26 14-20"/></g></svg>`;
+const preCard = (name, big = false) => `<div class="cromo estreno ${big ? "big" : ""}"><div class="cr-in">${CANVAS}
+  <div class="cr-top">${avatar(name, 72, "cr-av")}</div><span class="cr-uno">1/1</span>
+  <div class="cr-placa"><div class="cr-name">${esc(name)}</div><div class="cr-role">Fundador</div><p>Estuvo el día que<br>empezó la desgracia</p></div></div></div>`;
 const cardHtml = (c, big = false) => `<div class="cromo ${c.tier} ${big ? "big" : ""}"><div class="cr-in">
   <div class="cr-top"><div class="cr-avg"><b>${c.avg}</b><small>${TIER[c.tier]}</small></div>${avatar(c.name, 72, "cr-av")}</div>
   <div class="cr-name">${esc(c.name)}</div><div class="cr-role">${c.role}</div>
@@ -128,7 +129,7 @@ export function renderCards() {
   const pre = isPre(month), live = month === months[0] && today <= END, list = pre ? founders() : state.players.map((p) => cardOf(p.name, month)).sort((a, b) => b.avg - a.avg || a.name.localeCompare(b.name));
   $("#view-cards").innerHTML = `${vhead("Cromos", icon("idcard", "gold"), true)}
     ${months.length > 1 ? `<div class="chips scroll-x cr-months">${months.map((m) => `<button class="chip ${m === month ? "active" : ""}" data-card-month="${m}">${isPre(m) ? "Estreno" : esc(cap(monthName(m)))}</button>`).join("")}</div>` : ""}
-    <p class="muted small">${pre ? `Edición de estreno: una por cabeza y no habrá más.${today < START ? " Los cromos con números empiezan en enero." : ""}` : live ? "El mes en curso está en juego: los números cambian con cada entreno y se graban al acabar el mes." : "Colección cerrada. Así acabó cada uno."}</p>
+    <p class="muted small">${pre ? `Edición de estreno: cada carta es única y no habrá más.${today < START ? " Los cromos con números empiezan en enero." : ""}` : live ? "El mes en curso está en juego: los números cambian con cada entreno y se graban al acabar el mes." : "Colección cerrada. Así acabó cada uno."}</p>
     <div class="cromos">${list.map((c) => c.name === state.me && packMonth() === month ? `<button data-pack aria-label="Abrir tu cromo">${cardBack()}</button>` : `<button data-card="${esc(c.name)}" aria-label="Cromo de ${esc(c.name)}${pre ? "" : `, media ${c.avg}`}">${pre ? preCard(c.name) : cardHtml(c)}</button>`).join("")}</div>`;
 }
 export function openCard(name, ym) {
