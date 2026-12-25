@@ -7,7 +7,9 @@ import { CONFIG } from "../config.js";
 import { state, GOAL } from "./state.js";
 import { $, esc, plural, todayStr, addDays, addMonths, daysBetween, dayOfTs, monthName, monthShort, maxDay, minDay } from "./util.js";
 import { icon } from "./icons.js";
-import { avatar, openSheet } from "./ui.js";
+import { avatar, openSheet, mascot } from "./ui.js";
+import { app } from "./state.js";
+import { openPack, cardBack } from "./pack.js";
 import { vhead } from "./ranking.js";
 import { verdict, trialVerdict } from "./stats.js";
 
@@ -76,10 +78,37 @@ export function cardOf(name, ym) {
 const TIER = { bronze: "Bronce", silver: "Plata", gold: "Oro", legend: "Leyenda" };
 
 const cardHtml = (c, big = false) => `<div class="cromo ${c.tier} ${big ? "big" : ""}"><div class="cr-in">
-  <div class="cr-top"><div class="cr-avg"><b>${c.avg}</b><small>${TIER[c.tier]}</small></div>${avatar(c.name, big ? 118 : 62, "cr-av")}</div>
+  <div class="cr-top"><div class="cr-avg"><b>${c.avg}</b><small>${TIER[c.tier]}</small></div>${avatar(c.name, 72, "cr-av")}</div>
   <div class="cr-name">${esc(c.name)}</div><div class="cr-role">${c.role}</div>
   <div class="cr-st">${STATS.map((x) => `<span><b>${c.v[x.k]}</b>${x.k}</span>`).join("")}</div>
   <div class="cr-ed">${esc(monthShort(c.ym))} ${c.ym.slice(0, 4)}</div></div></div>`;
+
+/* ---------------- El sobre: tu cromo nuevo, sin abrir ---------------- */
+// Hay uno por edición: el de pretemporada y, después, el de cada mes al cerrarse. Se recuerda en el móvil
+const PACKS = "brocoli-sobres";
+const GLOW = { bronze: "#c98a55", silver: "#c3ccd6", gold: "#f5c542", legend: "#8bd346" };
+const opened = () => { try { return JSON.parse(localStorage.getItem(PACKS)) || []; } catch { return []; } };
+const keep = (list) => { try { localStorage.setItem(PACKS, JSON.stringify(list.slice(-40))); } catch {} };
+const packKey = (ym) => state.me + "|" + (todayStr() < START ? "pre" : ym);
+// Mes del cromo que me espera, o null
+export function packMonth() {
+  const today = todayStr(), joined = state.players.find((p) => p.name === state.me)?.joined || "";
+  const ym = today < START ? cardMonths()[0] : cardMonths().find((m) => { const end = addDays(addMonths(m, 1) + "-01", -1); return minDay(end, END) < today && joined <= end; });
+  return ym && !opened().includes(packKey(ym)) ? ym : null;
+}
+export const forgetPacks = (name) => keep(opened().filter((k) => !k.startsWith(name + "|"))); // primera vez que entra
+export const renamePacks = (from, to) => keep(opened().map((k) => (k.startsWith(from + "|") ? to + k.slice(from.length) : k)));
+export function packCard() {
+  const ym = packMonth();
+  return ym ? `<button class="card pk-home" data-pack>${mascot(54)}<span><b>Tienes un cromo sin abrir</b><small>${todayStr() < START ? "Tu carta de pretemporada" : `Tu carta de ${esc(monthName(ym))} ya está lista`}</small></span><em>Abrir</em></button>` : "";
+}
+function openMine() {
+  const ym = packMonth();
+  if (!ym) return;
+  const c = cardOf(state.me, ym);
+  openPack({ front: cardHtml(c), glow: GLOW[c.tier], label: todayStr() < START ? "Tu cromo de pretemporada" : `Tu cromo de ${monthName(ym)}: ${TIER[c.tier].toLowerCase()}`,
+    onReveal: () => keep([...opened(), packKey(ym)]), onClose: () => app.renderAll() });
+}
 
 let month = null;
 export function renderCards() {
@@ -89,9 +118,10 @@ export function renderCards() {
   $("#view-cards").innerHTML = `${vhead("Cromos", icon("idcard", "gold"), true)}
     ${months.length > 1 ? `<div class="chips scroll-x cr-months">${months.map((m) => `<button class="chip ${m === month ? "active" : ""}" data-card-month="${m}">${esc(cap(monthName(m)))}</button>`).join("")}</div>` : ""}
     <p class="muted small">${today < START ? "Edición de pretemporada: salís todos parecidos porque aún no habéis hecho nada. La colección de verdad empieza en enero." : live ? "El mes en curso está en juego: los números cambian con cada entreno y se graban al acabar el mes." : "Colección cerrada. Así acabó cada uno."}</p>
-    <div class="cromos">${list.map((c) => `<button data-card="${esc(c.name)}" aria-label="Cromo de ${esc(c.name)}, media ${c.avg}">${cardHtml(c)}</button>`).join("")}</div>`;
+    <div class="cromos">${list.map((c) => c.name === state.me && packMonth() === month ? `<button data-pack aria-label="Abrir tu cromo">${cardBack()}</button>` : `<button data-card="${esc(c.name)}" aria-label="Cromo de ${esc(c.name)}, media ${c.avg}">${cardHtml(c)}</button>`).join("")}</div>`;
 }
 export function openCard(name, ym) {
+  if (name === state.me && packMonth() === (ym || month || cardMonths()[0])) return openMine(); // aún no lo ha abierto
   const m = ym || month || cardMonths()[0], c = cardOf(name, m), months = cardMonths(), before = months[months.indexOf(m) + 1];
   const d = before ? c.avg - cardOf(name, before).avg : 0;
   openSheet(`<div class="cr-open">${cardHtml(c, true)}
@@ -103,6 +133,7 @@ export function openCard(name, ym) {
 export function onCardClick(q) {
   let b;
   if ((b = q("[data-card-month]"))) { month = b.dataset.cardMonth; renderCards(); return true; }
+  if (q("[data-pack]")) { openMine(); return true; }
   if ((b = q("[data-card]"))) { openCard(b.dataset.card, b.dataset.now === undefined ? null : cardMonths()[0]); return true; }
   return false;
 }

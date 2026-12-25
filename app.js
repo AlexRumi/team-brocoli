@@ -25,8 +25,9 @@ import { renderBets, loadBets, clearBets, onBetsClick, slipWin, submitPower } fr
 import { pickPhoto, askFrom, photoPickOpen, closePhotoPick } from "./js/photo.js";
 import { futWin } from "./js/futures.js";
 import { renderFame, renderDinner, onBill } from "./js/fame.js";
-import { renderCards, onCardClick } from "./js/cards.js";
+import { forgetPacks, renamePacks, renderCards, onCardClick } from "./js/cards.js";
 import { renderMuseum, onMuseumClick } from "./js/museum.js";
+import { packOpen, closePack } from "./js/pack.js";
 import { renderPress, onCoverClick, maybeCover, coverOpen, closeCover } from "./js/cover.js";
 import { noteError, onBugClick, onBugShot, submitBug, submitIdea, loadBugsAdmin, clearBugs } from "./js/bugs.js";
 import { startLive, stopLive } from "./js/live.js";
@@ -90,6 +91,7 @@ function back() {
 function appBack() {
   if (photoPickOpen()) return closePhotoPick();
   if (storiesOpen()) return closeStories();
+  if (packOpen()) return closePack();
   if (coverOpen()) return closeCover();
   if (!$("#lightbox").hidden) return closeLightbox();
   if (!$("#medalPop").hidden) return ($("#medalPop").hidden = true);
@@ -99,13 +101,13 @@ function appBack() {
   if (stack.length) return back();
   if (state.view !== "home") go("home");
 }
-const somethingOpen = () => photoPickOpen() || storiesOpen() || ["#lightbox", "#sheet", "#wrapped", "#medalPop"].some((s) => !$(s).hidden);
+const somethingOpen = () => photoPickOpen() || storiesOpen() || packOpen() || ["#lightbox", "#sheet", "#wrapped", "#medalPop"].some((s) => !$(s).hidden);
 // El móvil cierra la app cuando no quedan pasos en el historial, así que se guardan unos cuantos de
 // reserva y se reponen con cada toque (Chrome ignora los que se añaden sin que el usuario toque nada).
 // En una pestaña normal del navegador solo se guardan los justos, para no atrapar a nadie.
 const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 function keepSteps() {
-  const open = photoPickOpen() || storiesOpen() || coverOpen() || ["#lightbox", "#sheet", "#wrapped"].some((s) => !$(s).hidden);
+  const open = photoPickOpen() || storiesOpen() || coverOpen() || packOpen() || ["#lightbox", "#sheet", "#wrapped"].some((s) => !$(s).hidden);
   const want = installed ? 15 : (open ? 1 : 0) + stack.length + (curTab === "home" ? 0 : 1);
   for (let n = history.state?.step || 0; n < want; n++) history.pushState({ step: n + 1 }, "");
 }
@@ -173,6 +175,7 @@ async function submitLogin(e) {
     state.legacy = !!res.legacy;
     saveSession();
     $("#pinInput").value = "";
+    if (res.status === "created") forgetPacks(loginName);
     if (res.status === "created") toast("PIN guardado. ¡Bienvenido al Team Brócoli!", "good");
     await enterApp();
   } catch (err) {
@@ -187,6 +190,7 @@ async function submitLogin(e) {
 function setMe(name) {
   if (!name || name === state.me) return false;
   renamePushLocal(state.me, name);
+  renamePacks(state.me, name);
   state.me = name;
   saveSession();
   loadBets(true);
@@ -222,7 +226,7 @@ async function logout(remote = true, all = false) {
   loginName = null;
   $("#tabs").hidden = true;
   $("#pinForm").hidden = true;
-  closeSheet(); closeLightbox(); closeWrapped(); closeStories(); closeCover(); clearBets(); clearBugs();
+  closeSheet(); closeLightbox(); closeWrapped(); closeStories(); closePack(); closeCover(); clearBets(); clearBugs();
   state.players = await state.backend.players().catch(() => state.players);
   renderLogin();
   show("login");
@@ -492,7 +496,7 @@ function bindEvents() {
   bindSwipe();
   document.addEventListener("keydown", (e) => {
     if (storiesOpen()) return e.key === "Escape" ? closeStories() : e.key === "ArrowLeft" ? storyStep(-1) : e.key === "ArrowRight" ? storyStep(1) : undefined;
-    if (e.key === "Escape") { closeCover(); closeSheet(); closeLightbox(); closeWrapped(); $("#medalPop").hidden = true; }
+    if (e.key === "Escape") { if (packOpen()) return closePack(); closeCover(); closeSheet(); closeLightbox(); closeWrapped(); $("#medalPop").hidden = true; }
     if (!$("#lightbox").hidden && (e.key === "ArrowLeft" || e.key === "ArrowRight")) lbStep(e.key === "ArrowLeft" ? -1 : 1);
     if (!$("#wrapped").hidden && (e.key === "ArrowLeft" || e.key === "ArrowRight")) wrStep(e.key === "ArrowLeft" ? -1 : 1);
   });
@@ -534,7 +538,7 @@ function watchUpdates() {
   const sw = navigator.serviceWorker;
   if (!sw?.controller) return; // primera vez: no hay nada viejo que cambiar
   let fresh = false, touched = false, hiddenAt = 0;
-  const idle = () => !photoPickOpen() && !coverOpen() && ["#sheet", "#lightbox", "#wrapped"].every((x) => $(x).hidden) && !storiesOpen() && !$("#chatInput").value && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+  const idle = () => !photoPickOpen() && !coverOpen() && !packOpen() && ["#sheet", "#lightbox", "#wrapped"].every((x) => $(x).hidden) && !storiesOpen() && !$("#chatInput").value && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
   addEventListener("pointerdown", () => (touched = true), { capture: true, once: true });
   sw.addEventListener("controllerchange", () => { fresh = true; if (!touched && performance.now() < 15000 && idle()) location.reload(); });
   document.addEventListener("visibilitychange", () => {
@@ -572,7 +576,7 @@ async function init() {
   }
   if (saved?.token && !state.players.some((p) => p.name === saved.me)) {
     const now = await state.backend.whoami(saved.token).catch(() => null); // se cambió el nombre desde otro móvil
-    if (now) { renamePushLocal(saved.me, now); saved.me = now; localStorage.setItem(KEYS.session, JSON.stringify({ me: now, token: saved.token })); }
+    if (now) { renamePushLocal(saved.me, now); renamePacks(saved.me, now); saved.me = now; localStorage.setItem(KEYS.session, JSON.stringify({ me: now, token: saved.token })); }
   }
   if (saved && state.players.some((p) => p.name === saved.me && p.has_pin)) {
     try {
