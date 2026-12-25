@@ -114,6 +114,7 @@ export function packCard() {
   if (ym) preparePack();
   return ym ? `<button class="card pk-home" data-pack>${mascot(54)}<span><b>Tienes un cromo sin abrir</b><small>${todayStr() < START ? "Tu carta de estreno" : `Tu carta de ${esc(monthName(ym))} ya está lista`}</small></span><em>Abrir</em></button>` : "";
 }
+export function showPre() { openPack({ front: preCard(state.me), glow: GLOW[PRE], label: "Edición de estreno. No habrá más." }); } // demo: la primera entrada
 export function openMine() {
   const ym = packMonth();
   if (!ym) return;

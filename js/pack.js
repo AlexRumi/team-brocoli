@@ -57,6 +57,7 @@ export function openPack(o) {
   const mine = el;
   mine.style.visibility = "hidden";
   Promise.race([Promise.all([preparePack(), ...[...el.querySelectorAll("img")].map((i) => i.decode().catch(() => {}))]), new Promise((r) => setTimeout(r, 1500))]).then(() => { mine.style.visibility = ""; if (el === mine) $p(".pk-hit").focus({ preventScroll: true }); });
+  el.querySelectorAll("img").forEach((i) => (i.loading = "eager"));
   document.body.append(el);
   document.body.classList.add("noscroll");
   setPhase(0);
