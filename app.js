@@ -24,6 +24,7 @@ import { openReport, submitReport } from "./js/trials.js";
 import { renderBets, loadBets, clearBets, onBetsClick, slipWin, submitPower } from "./js/bets.js";
 import { pickPhoto, askFrom, photoPickOpen, closePhotoPick } from "./js/photo.js";
 import { futWin } from "./js/futures.js";
+import { renderSeasons, onSeasonClick } from "./js/seasons.js";
 import { renderFame, renderDinner, onBill } from "./js/fame.js";
 import { openMine, showPre, forgetPacks, renamePacks, renderCards, onCardClick } from "./js/cards.js";
 import { renderDuels, renderCrazy, onDuelClick, onDuelInput, submitDuel } from "./js/duels.js";
@@ -46,14 +47,14 @@ const TABS = [
   { view: "bets", ic: "ticket", label: "Apuestas" },
   { view: "more", ic: "more", label: "Más" },
 ];
-const SUB_OF = { achievements: "more", stats: "more", challenges: "more", court: "more", fame: "more", dinner: "more", press: "more", cards: "more", shop: "more", duels: "more", crazy: "more", museum: "more", heatmap: "more", rules: "more", settings: "more" };
+const SUB_OF = { achievements: "more", stats: "more", challenges: "more", court: "more", fame: "more", seasons: "more", dinner: "more", press: "more", cards: "more", shop: "more", duels: "more", crazy: "more", museum: "more", heatmap: "more", rules: "more", settings: "more" };
 const RENDER = {
   home: renderHome, ranking: renderRanking, profile: renderProfile, chat: renderChat, bets: renderBets, more: renderMore,
-  achievements: renderAchievements, stats: renderStats, challenges: renderChallenges, court: renderCourt, fame: renderFame, dinner: renderDinner, press: renderPress, cards: renderCards, shop: renderShop, duels: renderDuels, crazy: renderCrazy, museum: renderMuseum, heatmap: renderHeatmap, rules: renderRules, settings: renderSettings,
+  achievements: renderAchievements, stats: renderStats, challenges: renderChallenges, court: renderCourt, fame: renderFame, seasons: renderSeasons, dinner: renderDinner, press: renderPress, cards: renderCards, shop: renderShop, duels: renderDuels, crazy: renderCrazy, museum: renderMuseum, heatmap: renderHeatmap, rules: renderRules, settings: renderSettings,
 };
 const stack = [];
 // Apartados que no están en index.html
-for (const v of ["fame", "dinner", "press", "cards", "museum", "shop", "duels", "crazy"]) $("#app").insertAdjacentHTML("beforeend", `<section id="view-${v}" class="view" hidden></section>`);
+for (const v of ["fame", "seasons", "dinner", "press", "cards", "museum", "shop", "duels", "crazy"]) $("#app").insertAdjacentHTML("beforeend", `<section id="view-${v}" class="view" hidden></section>`);
 let curTab = "home";
 
 function renderView(name) {
@@ -282,8 +283,8 @@ function openingNotices() {
   if (!me) return;
   const key = "brocoli-last-pos-" + state.me;
   const prev = JSON.parse(localStorage.getItem(key) || "null");
-  localStorage.setItem(key, JSON.stringify({ pos: me.pos, title: me.title }));
-  if (prev) {
+  localStorage.setItem(key, JSON.stringify({ pos: me.pos, title: me.title, season: state.stats.season.n }));
+  if (prev && (prev.season || 1) === state.stats.season.n) { // al empezar otra temporada se parte de cero
     if (me.title !== prev.title && /Rey del Gym/.test(me.title)) toast("¡Ahora eres el Rey del Gym! 👑", "gold");
     else if (me.title !== prev.title && /Fucking Loser/.test(me.title)) toast("Cuidado: ahora mismo eres el Fucking Loser 💀", "bad");
     else if (me.pos < prev.pos) toast(`Has subido al ${me.pos}.º puesto 📈`, "good");
@@ -367,7 +368,7 @@ async function onClick(e) {
   if ((b = q("[data-close-sheet]"))) return closeSheet();
   if (onCoverClick(q)) return;
   if (onBetsClick(t)) return;
-  if (onShopClick(q) || onDuelClick(q)) return;
+  if (onShopClick(q) || onDuelClick(q) || onSeasonClick(q)) return;
   if (onMuseumClick(q) || onCardClick(q)) return;
   if ((b = q("[data-goto-juicio]"))) { closeSheet(); return gotoJuicio(b.dataset.gotoJuicio); }
   if ((b = q("[data-back]"))) return back();

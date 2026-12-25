@@ -9,7 +9,7 @@ import { $, esc, plural, joinNames, firstOpenDay, addDays, mondayOf, daysBetween
 import { icon } from "./icons.js";
 import { avatar } from "./ui.js";
 import { vhead } from "./ranking.js";
-import { verdict, trialVerdict, groupStreak, weekWinner, tieText } from "./stats.js";
+import { SEASONS, seasonOn, seasonName, verdict, trialVerdict, groupStreak, weekWinner, tieText } from "./stats.js";
 import { excuseOfWeek } from "./museum.js";
 
 const START = CONFIG.SEASON_START, END = CONFIG.SEASON_END;
@@ -30,19 +30,20 @@ export const editionNum = (mon) => Math.round(daysBetween(addDays(mondayOf(START
 
 function facts(mon) {
   const to = addDays(mon, 6), prev = addDays(mon, -1), inWeek = (d) => d >= mon && d <= to;
+  const sea = seasonOn(mon < START ? START : mon); // las faltas y los entrenos de cada titular son los de su temporada
   const rows = state.stats.stats.map((s) => {
     const i = s.weeks.findIndex((x) => x.w === mon || (x.w < mon && x.to >= mon)), w = s.weeks[i];
     let gone = 0;
     for (let k = i; k >= 0 && s.weeks[k].n === 0 && s.weeks[k].goal > 0; k--) gone++;
     let before = 0;
     for (let k = i - 1; k >= 0 && !s.weeks[k].missing; k--) before++;
-    const upto = (d) => ({ faltas: s.weeks.filter((x) => x.to <= d).reduce((a, x) => a + x.missing, 0), n: [...s.allDays].filter((x) => x >= START && x <= d).length });
+    const upto = (d) => ({ faltas: s.weeks.filter((x) => x.to >= sea.from && x.to <= d).reduce((a, x) => a + x.missing, 0), n: [...s.allDays].filter((x) => x >= sea.from && x <= d).length });
     return { name: s.name, n: [...s.allDays].filter(inWeek).length, miss: w?.missing || 0, goal: w?.goal ?? null, gone, before, now: upto(to), old: upto(prev),
       ran: state.plans.filter((p) => p.player === s.name && inWeek(p.day) && p.cancelled_at && !s.allDays.has(p.day)).length };
   });
   const lead = (k, t) => { const m = Math.max(0, ...rows.map((r) => r[t][k])); return m ? rows.filter((r) => r[t][k] === m).map((r) => r.name) : []; };
   const when = (x) => inWeek(dayOfTs(x.created_at));
-  return { mon, to, rows, team: rows.reduce((a, r) => a + r.n, 0), loser: lead("faltas", "now"), loser0: lead("faltas", "old"), king: lead("n", "now"), king0: lead("n", "old"),
+  return { mon, to, sea, rows, team: rows.reduce((a, r) => a + r.n, 0), loser: lead("faltas", "now"), loser0: lead("faltas", "old"), king: lead("n", "now"), king0: lead("n", "old"),
     trials: state.trials.filter(when).map((t) => ({ ...t, st: trialVerdict(t).status })), pending: [...state.trials.filter((t) => inWeek(t.day) && trialVerdict(t).status === "pending"), ...state.excuses.filter((e) => e.day <= to && (e.day_end || e.day) >= mon && verdict(e).status === "pending")].length };
 }
 
@@ -55,13 +56,19 @@ function news(f) {
   // Un solo MVP, el mismo que el del resumen y el del cromo
   const win = weekWinner(f.mon), best = win?.n || 0, mvp = win ? [win.name] : [], tie = win && tieText(win);
   if (f.mon < START) {
-    add(100, "inicio", all, "Edición especial", ["Empieza la desgracia"], `Arranca la temporada: ${CONFIG.WEEKLY_GOAL} entrenos por semana, ${all.length} brócolis y una cena en juego. Hoy nadie debe nada. Disfrutadlo.`);
+    add(100, "inicio", all, "Edición especial", ["Empieza la desgracia"], `Arranca la temporada: ${CONFIG.WEEKLY_GOAL} entrenos por semana, ${all.length} brócolis y una cena de Navidad en juego. Hoy nadie debe nada. Disfrutadlo.`);
     if (mvp.length && mvp.length < all.length) add(60, "calienta", mvp, "Pretemporada", [`${names(mvp)} ya ${isAre(mvp, "calienta", "calientan")}`], `${plural(best, "entreno", "entrenos")} cuando todavía no contaba. O muchas ganas, o mucho turrón que bajar.`);
     const zero = f.rows.filter((r) => !r.n).map((r) => r.name);
     if (zero.length && zero.length < all.length) add(50, "reserva", zero, "Última hora", [`${names(zero)} se ${isAre(zero, "reserva", "reservan")} para la temporada`], "Ni un entreno de calentamiento. Fuentes cercanas al sofá confirman que es estrategia.");
     return out;
   }
   const g = groupStreak(f.to);
+  if (f.to === f.sea.to) { // se cierra una temporada: abre el periódico
+    const last = f.sea === SEASONS.at(-1), year = last ? state.stats.dinnerWho : [], bad = year.length ? year : f.loser, some = bad.length && bad.length < all.length;
+    const king = f.king.length && f.king.length < all.length ? `${names(f.king)}, Rey del Gym con ${plural(f.rows.find((r) => r.name === f.king[0]).now.n, "entreno", "entrenos")}. ` : "";
+    add(120, "final", some ? bad : f.king.length ? f.king : all, `Fin de la ${seasonName(f.sea)}`, some ? [`${names(bad)}, Fucking Loser${bad.length > 1 && !last ? "s" : ""} ${last ? "máximo" + (bad.length > 1 ? "s" : "") : "de la temporada"}`] : [last ? "Se acabó el año" : "Se acabó la temporada"],
+      `${king}${last ? "La media de las tres temporadas no perdona: la cena de Navidad ya tiene quien la pague." : "Las faltas vuelven a cero, pero la media sigue contando para la cena de Navidad."}`);
+  }
   if (!f.team) add(99, "huelga", all, "Paro total", ["Huelga general", "Nadie. Ni uno.", "El gym, vacío", "Cero patatero"], ["Cero entrenos entre todos. El gimnasio ha llamado para preguntar si estáis bien.", "Ni un entreno. Se estudia cambiar el nombre a Team Sofá."]);
   if (g.last?.w === f.mon && !g.last.bad.length && f.team) add(74 + Math.min(20, 3 * g.streak), "todos", all, "Pleno", g.streak > 1 ? [`${g.streak} semanas seguidas sin un solo fallo`, `El grupo no falla: ya van ${g.streak} semanas`] : ["Milagro: han cumplido todos", "Pleno al quince: cumplen todos", "Semana perfecta", "Todos. Han ido todos."], ["Ni una falta en toda la semana. Los expertos no se lo explican.", "Cero faltas. Se investiga si alguien ha cambiado el agua del grupo.", "Nadie ha fallado. Guardad este número, que no habrá muchos."]);
   if (g.last?.w === f.mon && g.last.bad.length && g.before > 1) add(92, "rompe", g.last.bad, "Se acabó lo bueno", [`${names(g.last.bad)} ${isAre(g.last.bad, "rompe", "rompen")} la racha del grupo`], `Eran ${g.before} semanas seguidas cumpliendo todos. El vestuario pide explicaciones.`);

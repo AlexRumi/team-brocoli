@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------ */
-/*  APUESTAS A FUTURO: de la temporada y de cada mes                    */
+/*  APUESTAS A FUTURO: del año y de cada mes                           */
 /*  Las cuotas y los pagos los calcula la base de datos (v24).          */
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
@@ -13,13 +13,13 @@ const pts = (n) => `${Number(n).toLocaleString("es-ES", { useGrouping: "always" 
 const od = (n) => Number(n).toFixed(2).replace(".", ",");
 const isYear = (p) => p.length === 4;
 const F = () => state.bets.futures;
-const nameOf = (p) => (isYear(p) ? "La temporada" : monthName(p)[0].toUpperCase() + monthName(p).slice(1));
+const nameOf = (p) => (isYear(p) ? "El año" : monthName(p)[0].toUpperCase() + monthName(p).slice(1));
 const KINDS = {
   rey: { t: (y) => (y ? "Rey del Gym" : "¿Quién irá más?"), s: "quien más entrenos sume", say: (a) => `${a} es quien más entrena` },
   loser: { t: (y) => (y ? "Fucking Loser" : "¿Quién faltará más?"), s: "quien más faltas acumule", say: (a) => `${a} es quien más falta` },
   racha: { t: () => "Mejor racha", s: "más semanas seguidas cumpliendo", say: (a) => `${a} hace la mejor racha` },
   fantasma: { t: () => "El Fantasma", s: "más excusas rechazadas y planes cancelados", say: (a) => `${a} es El Fantasma` },
-  total: { t: () => "Entre todos", s: "entrenos del grupo en la temporada", say: (_, l) => `El grupo hace más de ${l} entrenos` },
+  total: { t: () => "Entre todos", s: "entrenos del grupo en todo el año", say: (_, l) => `El grupo hace más de ${l} entrenos` },
 };
 const label = (b) => KINDS[b.kind].say(b.a, b.line && pts(b.line));
 
@@ -44,7 +44,7 @@ export function futureTab() {
   const f = F(), open = f.periods.filter((p) => !p.settled_at && Date.parse(p.closes_at) > Date.now()).sort((a, b) => b.period.length - a.period.length); // primero el mes
   const mine = f.bets.filter((b) => b.player === state.me), rest = f.bets.filter((b) => b.player !== state.me && b.status === "open");
   const live = mine.filter((b) => b.status === "open"), past = mine.filter((b) => b.status !== "open");
-  return `<p class="muted small ft-intro">Para mirar lejos: el mes o la temporada entera. Los brocoins se quedan apostados hasta que se paga o la cierras.</p>
+  return `<p class="muted small ft-intro">Para mirar lejos: el mes o el año entero, con las tres temporadas. Los brocoins se quedan apostados hasta que se paga o la cierras.</p>
     ${live.length ? `<h3 class="sec-h">Tus apuestas a futuro · ${pts(live.reduce((a, b) => a + b.stake, 0))} en juego</h3>${live.map(ticket).join("")}` : ""}
     ${open.map(periodCard).join("") || `<p class="muted center empty">${f.periods.length ? "Ahora no hay ninguna abierta. Las del mes que viene abren el día 1." : `Abren el ${esc(shortDay(CONFIG.SEASON_START))}, con la temporada.`}</p>`}
     ${rest.length ? `<details class="card fold" id="ftRest" ${$("#ftRest")?.open ? "open" : ""}><summary><h2>Las de los demás (${rest.length})</h2>${icon("chevron")}</summary>${rest.map(ticket).join("")}</details>` : ""}

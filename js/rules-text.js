@@ -2,6 +2,7 @@
 import { CONFIG } from "../config.js";
 import { GOAL } from "./state.js";
 import { esc, niceDay } from "./util.js";
+import { SEASONS } from "./stats.js";
 
 export function RULES_HTML() {
   return `
@@ -44,21 +45,23 @@ export function RULES_HTML() {
     </ul>
 
     <h3>5. Sistema de faltas y sanciones</h3>
-    <p>El integrante que acumule el mayor número de faltas injustificadas durante el periodo establecido (${esc(niceDay(CONFIG.SEASON_START))} – ${esc(niceDay(CONFIG.SEASON_END))}) será declarado oficialmente: <b>FUCKING LOSER DEL PERIODO</b>.</p>
-    <p>Como consecuencia, deberá pagar <b>la mitad de la cena</b> del grupo. Condiciones de la cena:</p>
+    <p>La competición de ${CONFIG.SEASON_END.slice(0, 4)} se divide en tres temporadas:</p>
+    <ul>${SEASONS.map((s) => `<li><b>${s.n}.ª TEMPORADA:</b> ${esc(niceDay(s.from))} – ${esc(niceDay(s.to))}.</li>`).join("")}</ul>
+    <p>Las faltas y la clasificación empezarán de cero en cada una. El integrante que acumule el mayor número de faltas injustificadas en una temporada será declarado oficialmente <b>FUCKING LOSER DE LA TEMPORADA</b>.</p>
+    <p>Al terminar las tres, quien tenga la media de faltas más alta será declarado <b>FUCKING LOSER MÁXIMO</b>. Como consecuencia, deberá pagar <b>la mitad de la cena de Navidad</b> del grupo, que se celebrará en diciembre. Condiciones de la cena:</p>
     <ul>
-      <li>El ganador del título de Fucking Loser pagará <b>la mitad del total</b> de la cena. La otra mitad se reparte entre el resto.</li>
+      <li>El ganador del título de Fucking Loser máximo pagará <b>la mitad del total</b> de la cena. La otra mitad se reparte entre el resto.</li>
       <li>No hay presupuesto máximo.</li>
       <li>La cena deberá organizarse de común acuerdo.</li>
       <li>Si existe empate, cada uno de los implicados pagará la mitad de la cena. Si empatan más de dos, pagarán entre ellos la cena entera a partes iguales.</li>
       <li>Si empatan todos o nadie tiene faltas, la cena se pagará entre todos a partes iguales.</li>
-      <li>Quien abandone el grupo a mitad de temporada seguirá contando para la cena con las faltas que tenga ese día.</li>
+      <li>Quien abandone el grupo a mitad de año seguirá contando para la cena con las faltas que tenga ese día.</li>
     </ul>
 
     <h3>6. Categorías y reconocimientos</h3>
     <ul>
-      <li><b>👑 REY DEL GYM:</b> integrante con mayor número de asistencias válidas.</li>
-      <li><b>💀 FUCKING LOSER:</b> integrante con mayor número de faltas injustificadas.</li>
+      <li><b>👑 REY DEL GYM:</b> integrante con mayor número de asistencias válidas en la temporada.</li>
+      <li><b>💀 FUCKING LOSER:</b> integrante con mayor número de faltas injustificadas en la temporada.</li>
       <li><b>🔥 EL MÁS CONSTANTE:</b> integrante con la mejor racha de entrenamientos.</li>
       <li><b>👻 EL FANTASMA:</b> integrante con más excusas rechazadas y planes cancelados el mismo día.</li>
       <li><b>🚀 EL COMEBACK:</b> integrante que más mejore de un mes al siguiente.</li>

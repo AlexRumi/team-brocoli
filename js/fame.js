@@ -59,7 +59,7 @@ function recordsCard(closed, cur) {
   if (g.best) out.push(`<div class="fm-row good">${faces(state.players.map((p) => p.name).slice(0, 5), 24)}<div><small>Racha del grupo</small><b>Todos</b></div><span class="fm-n">${plural(g.best, "semana", "semanas")}</span></div>`);
   rec(false, "Más semanas del grupo estropeadas", Object.entries(g.breaks).map(([p, v]) => ({ p, v })), (n) => plural(n, "semana", "semanas"));
   rec(false, "Más juicios perdidos", state.players.map((p) => ({ p: p.name, v: state.trials.filter((t) => t.player === p.name && trialVerdict(t).status === "guilty").length + state.excuses.filter((e) => e.player === p.name && verdict(e).status === "rejected").length })), (n) => plural(n, "juicio", "juicios"));
-  return out.length ? `<div class="card"><div class="card-h"><h2>Récords de la temporada</h2></div>${out.join("")}</div>` : "";
+  return out.length ? `<div class="card"><div class="card-h"><h2>Récords del año</h2></div>${out.join("")}</div>` : "";
 }
 
 /* ---------------- La cena ---------------- */
@@ -81,24 +81,25 @@ const euro = (c) => (c / 100).toLocaleString("es-ES", { minimumFractionDigits: 2
 const parseBill = () => { const n = Number(bill.trim().replace(/\s|€/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")); return Number.isFinite(n) && n > 0 && n < 100000 ? Math.round(n * 100) : 0; };
 const table = () => state.stats.stats.slice().sort((a, b) => b.faltas - a.faltas || a.name.localeCompare(b.name));
 export function renderDinner() {
-  const today = todayStr(), rows = table(), losers = state.stats.loserWho, all = losers.length === rows.length;
+  const today = todayStr(), rows = table(), losers = state.stats.dinnerWho, all = losers.length === rows.length;
   const over = today > CONFIG.SEASON_END, left = daysBetween(today, CONFIG.SEASON_END);
   const equal = !losers.length || all;
   const head = equal ? { cls: "", ic: "🍽️", t: "A partes iguales", d: !losers.length ? (today < CONFIG.SEASON_START ? "La temporada no ha empezado: nadie tiene faltas." : "Nadie tiene faltas. Sospechoso.") : "Empatáis todos a faltas. Qué bonito es el grupo." }
-    : losers.length === 1 ? { cls: "bad", t: joinNames(losers), d: `Paga la mitad de la cena. La otra mitad, entre los otros ${rows.length - 1}.` }
+    : losers.length === 1 ? { cls: "bad", t: joinNames(losers), d: `Fucking Loser máximo. Paga la mitad de la cena. La otra mitad, entre los otros ${rows.length - 1}.` }
       : { cls: "bad", t: joinNames(losers), d: losers.length === 2 ? "Empatados: cada uno paga la mitad de la cena." : "Empatados: pagan la cena entera entre ellos." };
   $("#view-dinner").innerHTML = `${vhead("La cena", icon("utensils", "gold"), true)}
     <div class="card dn-top ${head.cls}"><span class="muted xs">${over ? "Cuentas cerradas" : "Si la cena fuera hoy"}</span>
       ${equal ? `<span class="dn-ic">${head.ic}</span>` : faces(losers, 64)}<b>${esc(head.t)}</b><p>${esc(head.d)}</p>
-      <span class="count-pill">${over ? "Temporada terminada" : `Quedan ${plural(left, "día", "días")} · hasta el ${esc(shortDay(CONFIG.SEASON_END))} de ${CONFIG.SEASON_END.slice(0, 4)}`}</span></div>
+      <span class="count-pill">${over ? "Año terminado" : `Quedan ${plural(left, "día", "días")} · hasta el ${esc(shortDay(CONFIG.SEASON_END))} de ${CONFIG.SEASON_END.slice(0, 4)}`}</span></div>
     <div class="card"><div class="card-h"><h2>¿Cuánto paga cada uno?</h2></div>
       <label class="field">Total de la cuenta (€)<input id="dinnerBill" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="Ej.: 180" value="${esc(bill)}"></label>
       <div id="dinnerOut"></div><p class="muted xs">Solo es una calculadora: no se guarda ni lo ve nadie más.</p></div>
+    <p class="muted small center">Es la cena de Navidad. La decide la media de faltas de las <button class="link" data-go="seasons">tres temporadas</button>.</p>
     <p class="muted small center">Sin presupuesto máximo. Está en las normas. <button class="link" data-go="rules">Ver normas</button></p>`;
   paintBill();
 }
 function paintBill() {
-  const cents = parseBill(), rows = table(), split = dinnerSplit(cents, rows.map((r) => r.name), state.stats.loserWho);
-  $("#dinnerOut").innerHTML = rows.map((r) => `<div class="fm-row ${state.stats.loserWho.includes(r.name) && state.stats.loserWho.length < rows.length ? "bad" : ""}">${avatar(r.name, 32)}<div><b>${esc(r.name)}</b><small>${plural(r.faltas, "falta", "faltas")}</small></div><span class="fm-n">${cents ? euro(split[r.name]) : "–"}</span></div>`).join("");
+  const cents = parseBill(), rows = table(), split = dinnerSplit(cents, rows.map((r) => r.name), state.stats.dinnerWho);
+  $("#dinnerOut").innerHTML = rows.map((r) => `<div class="fm-row ${state.stats.dinnerWho.includes(r.name) && state.stats.dinnerWho.length < rows.length ? "bad" : ""}">${avatar(r.name, 32)}<div><b>${esc(r.name)}</b><small>${plural(r.faltas, "falta", "faltas")} en el año</small></div><span class="fm-n">${cents ? euro(split[r.name]) : "–"}</span></div>`).join("");
 }
 export function onBill(v) { bill = v; paintBill(); }

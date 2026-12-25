@@ -6,7 +6,7 @@ import { state, GOAL, effectOn } from "./state.js";
 import { esc, plural, joinNames, niceDay, shortDay, addMonths, monthShort, todayStr } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, medalSvg, barChart } from "./ui.js";
-import { awayOn, verdict, excuseLabel, trialVerdict, rankingFor, RANK_FILTERS, medalsFor, monthlyCounts } from "./stats.js";
+import { awayOn, verdict, excuseLabel, trialVerdict, rankingFor, RANK_FILTERS, medalsFor, monthlyCounts, fmtAvg, seasonName } from "./stats.js";
 import { moteOf, betTitles } from "./bets.js";
 import { idleDays, NUDGE_MIN_DAYS, nudgedToday } from "./home.js";
 
@@ -18,8 +18,9 @@ const deltaHtml = (d) => d == null ? '<span class="delta flat">–</span>' : d >
 export function renderRanking() {
   const { awards, byName } = state.stats;
   const { rows, note } = rankingFor(state.rankFilter);
-  const loserSet = new Set(state.stats.loserWho);
-  const official = state.rankFilter === "season";
+  const official = state.rankFilter === "season", general = state.rankFilter === "general" && !state.stats.preseason;
+  const loserSet = new Set(general ? state.stats.dinnerWho : state.stats.loserWho);
+  const nOf = (r) => (r.avg ? fmtAvg(r.avgN) : r.n), fOf = (r) => (r.avg ? fmtAvg(r.avgF) : r.faltas);
   const pct = (r) => (r.pct === null ? "–" : r.pct + "%");
   const podium = rows.slice(0, 3);
   const order = [podium[1], podium[0], podium[2]].filter(Boolean);
@@ -30,14 +31,14 @@ export function renderRanking() {
       ${(r.pos === 1 && r.n) || fake(r.name) ? '<span class="crown">👑</span>' : ""}
       <span class="pod-av">${avatar(r.name, r === podium[0] && !flat ? 76 : 60)}<i class="pod-n">${r.pos}</i></span>
       <span class="pod-name">${esc(r.name)}</span>${moteOf(r.name) ? `<i class="mote pod-mote">«${esc(moteOf(r.name))}»</i>` : ""}
-      <span class="pod-block"><b>${r.n}</b><span>${r.n === 1 ? "entreno" : "entrenos"}</span><span class="pod-x">${pct(r)}${r.weekMode ? "" : ` · ${r.faltas} ${r.faltas === 1 ? "falta" : "faltas"}`}</span>${deltaHtml(r.delta)}</span>
+      <span class="pod-block"><b>${nOf(r)}</b><span>${r.avg ? "de media" : r.n === 1 ? "entreno" : "entrenos"}</span><span class="pod-x">${pct(r)}${r.weekMode ? "" : ` · ${fOf(r)} ${fOf(r) == 1 ? "falta" : "faltas"}`}</span>${deltaHtml(r.delta)}</span>
     </button>`).join("")}</div>`;
 
   const list = rows.slice(3).map((r) => `
-    <li class="${r.name === state.me ? "me" : ""} ${official && loserSet.has(r.name) ? "last" : ""}" data-profile="${esc(r.name)}">
+    <li class="${r.name === state.me ? "me" : ""} ${(official || general) && loserSet.has(r.name) ? "last" : ""}" data-profile="${esc(r.name)}">
       <span class="r-pos">${r.pos}</span>${avatar(r.name, 38)}
-      <div class="r-main"><b>${fake(r.name) ? "👑 " : ""}${esc(r.name)}</b>${moteOf(r.name) ? `<i class="mote r-mote">«${esc(moteOf(r.name))}»</i>` : ""}<span class="r-title">${esc(byName[r.name]?.title || "")}</span></div>
-      <div class="r-nums"><span class="r-pct">${pct(r)}</span><span class="r-mini"><i class="ok">${icon("check")}${r.n}</i>${r.weekMode ? "" : `<i class="ko">${icon("x")}${r.faltas}</i>`}</span></div>
+      <div class="r-main"><b>${fake(r.name) ? "👑 " : ""}${esc(r.name)}</b>${moteOf(r.name) ? `<i class="mote r-mote">«${esc(moteOf(r.name))}»</i>` : ""}<span class="r-title">${esc(general ? r.title : byName[r.name]?.title || "")}</span></div>
+      <div class="r-nums"><span class="r-pct">${pct(r)}</span><span class="r-mini"><i class="ok">${icon("check")}${nOf(r)}</i>${r.weekMode ? "" : `<i class="ko">${icon("x")}${fOf(r)}</i>`}</span></div>
       ${deltaHtml(r.delta)}
     </li>`).join("");
 
@@ -46,9 +47,10 @@ export function renderRanking() {
     <div class="seg filters" role="tablist">${RANK_FILTERS.map((f) => `<button role="tab" class="${state.rankFilter === f.key ? "active" : ""}" data-rank="${f.key}">${f.label}</button>`).join("")}</div>
     ${podiumHtml}
     <ol class="ranking">${list}</ol>
+    ${general && state.stats.dinnerWho.length && state.stats.dinnerWho.length < rows.length ? `<button class="card wg-end bad" style="margin-top:14px" data-go="seasons"><span class="tile-ic">${icon("skull")}</span><span><b>Fucking Loser máximo${todayStr() > CONFIG.SEASON_END ? "" : ", de momento"}</b><small>${esc(joinNames(state.stats.dinnerWho))}. ${todayStr() > CONFIG.SEASON_END ? (state.stats.dinnerWho.length > 1 ? "Pagan" : "Paga") : state.stats.dinnerWho.length > 1 ? "Pagarían" : "Pagaría"} ${state.stats.dinnerWho.length > 2 ? "la cena" : "la mitad de la cena"} de Navidad.</small></span>${icon("chevron")}</button>` : ""}
     ${fakes.length ? `<p class="muted xs">👑 La corona de ${esc(joinNames(fakes))} es de pega: la ha comprado en la tienda.</p>` : ""}
-    <p class="muted xs rank-note">${esc(note)} ${official ? `Ordenado por asistencias; si empatan, menos faltas; si siguen igual, comparten puesto. Cada semana cerrada por debajo de ${GOAL} suma faltas.` : "La clasificación oficial es la de Temporada."}</p>
-    <div class="card awards"><div class="card-h"><h2>${icon("star", "gold")} Premios especiales</h2></div>
+    <p class="muted xs rank-note">${esc(note)} ${official ? `Ordenado por asistencias; si empatan, menos faltas; si siguen igual, comparten puesto. Cada semana cerrada por debajo de ${GOAL} suma faltas.` : general ? "Quien más faltas tenga de media al acabar las tres paga la mitad de la cena de Navidad." : "Los títulos se reparten con la de Temporada."}</p>
+    <div class="card awards"><div class="card-h"><h2>${icon("star", "gold")} Premios especiales</h2><span class="muted xs">${state.stats.preseason ? "" : esc(seasonName(state.stats.season))}</span></div>
       <div class="award-grid">${awards.map((a) => `
         <div class="award ${a.key}"><div class="a-emoji">${a.emoji}</div><div class="a-name">${esc(a.name)}</div>
           <div class="a-who">${a.who.length ? esc(a.label || joinNames(a.who)) : '<span class="muted">Sin dueño</span>'}</div>
@@ -122,9 +124,10 @@ export function renderProfile() {
     </div>
     <div class="kpi3">
       <div class="kpi">${icon("dumbbell", "green")}<span>Entrenamientos</span><b>${s.attendance}</b></div>
-      <div class="kpi">${icon("x", "red")}<span>Faltas</span><b>${s.faltas}</b></div>
-      <div class="kpi"><span class="pct-ic">%</span><span>Cumplimiento</span><b>${s.pct === null ? "–" : s.pct + "%"}</b></div>
+      <div class="kpi">${icon("x", "red")}<span>Faltas</span><b>${s.sea.faltas}</b></div>
+      <div class="kpi"><span class="pct-ic">%</span><span>Cumplimiento</span><b>${s.sea.pct === null ? "–" : s.sea.pct + "%"}</b></div>
     </div>
+    ${state.stats.preseason ? "" : `<p class="muted xs center">${esc(seasonName(state.stats.season))}.${state.stats.season.n > 1 ? ` En todo el año, ${plural(s.total, "entreno", "entrenos")} y ${plural(s.faltas, "falta", "faltas")}.` : ""}</p>`}
     <div class="kpi2">
       <div class="kpi row">🔥<div><span>Racha actual</span><b>${plural(s.streak, "semana", "semanas")}</b></div></div>
       <div class="kpi row">${icon("up", "green")}<div><span>Mejor mes</span><b>${bestMonth && bestMonth.n ? `${bestMonth.n} <small>${monthShort(bestMonth.ym)}</small>` : "–"}</b></div></div>
@@ -140,7 +143,7 @@ export function renderProfile() {
     <details class="card fold"><summary><h2>Semanas</h2>${icon("chevron")}</summary>
       ${weeks.length ? `<table class="weeks"><tr><th>Semana</th><th>Entrenos</th><th>Justif.</th><th>Faltas</th></tr>
         ${weeks.map((w) => `<tr><td>${esc(shortDay(w.w))}</td><td class="${w.missing ? "" : "ok"}">${w.n}/${w.goal}</td><td>${w.j || ""}</td><td class="${w.missing ? "bad" : ""}">${w.missing || ""}</td></tr>`).join("")}</table>`
-        : '<p class="muted small">Aún no ha terminado ninguna semana del periodo.</p>'}</details>
+        : '<p class="muted small">Aún no ha terminado ninguna semana de la temporada.</p>'}</details>
     <details class="card fold"><summary><h2>Historial de actividad</h2>${icon("chevron")}</summary>
       ${activity.length ? `<ul class="activity">${activity.map((a) => `<li><b>${esc(niceDay(a.day))}</b> · ${esc(a.text)}</li>`).join("")}</ul>` : '<p class="muted small">Sin actividad.</p>'}
       <div class="muted xs">Mejor racha: ${plural(s.bestStreak, "semana", "semanas")} · Espantadas 👻: ${s.cancels} · Ánimos dados: ${s.kudosGiven}</div></details>`;

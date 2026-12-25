@@ -87,7 +87,7 @@ export function renderShop() {
 }
 // El titular sale el lunes siguiente: después de la última portada ya no se vende
 const noCover = (k) => k === "titular" && mondayOf(firstOpenDay()) > CONFIG.SEASON_END;
-const row = (k) => { const i = ITEMS[k], end = noCover(k); return `<button class="card sh-it ${i.me ? "me" : ""}" data-shop="${k}" ${isOpen() && !end ? "" : "disabled"}><span class="tile-ic">${icon(i.ic)}</span><div><b>${i.t}</b><small>${end ? "La temporada ha terminado: no hay más portadas." : i.d}</small></div><span class="sh-p">${i.p} ${BC}</span></button>`; };
+const row = (k) => { const i = ITEMS[k], end = noCover(k); return `<button class="card sh-it ${i.me ? "me" : ""}" data-shop="${k}" ${isOpen() && !end ? "" : "disabled"}><span class="tile-ic">${icon(i.ic)}</span><div><b>${i.t}</b><small>${end ? "El año ha terminado: no hay más portadas." : i.d}</small></div><span class="sh-p">${i.p} ${BC}</span></button>`; };
 function pranksTab() {
   const keys = Object.keys(ITEMS), now = isOpen() ? S().orders.filter((o) => live(o) || (o.kind === "titular" && o.player === state.me && outOn(o) > firstOpenDay())) : [];
   return `${now.length ? `<h3 class="sec-h">En marcha</h3><div class="card sh-now">${now.map(nowRow).join("")}</div>` : ""}

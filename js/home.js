@@ -11,9 +11,10 @@ import { pushAsk, pushLater, setPushOn } from "./push.js";
 import { photoButtons } from "./photo.js";
 import { packCard } from "./cards.js";
 import { prankCard } from "./shop.js";
+import { seasonCard } from "./seasons.js";
 import { duelCard, weekGames } from "./duels.js";
 import { avatar, mascot, progress, openSheet, closeSheet, celebrate, medalPopup } from "./ui.js";
-import { groupStreak, withMates, verdict, excuseEnd, excuseWhat, awayOn, canAppealExcuse, juiciosToVote, trialsToVote, medalsFor, challengeProgress, CHALLENGE_KINDS, weeklySummary } from "./stats.js";
+import { seasonOn, seasonName, groupStreak, withMates, verdict, excuseEnd, excuseWhat, awayOn, canAppealExcuse, juiciosToVote, trialsToVote, medalsFor, challengeProgress, CHALLENGE_KINDS, weeklySummary } from "./stats.js";
 
 const WD = ["L", "M", "X", "J", "V", "S", "D"];
 
@@ -24,9 +25,10 @@ function greeting() {
 
 function seasonText(today) {
   const { SEASON_START: s, SEASON_END: e } = CONFIG;
-  if (today < s) return `Pretemporada · el periodo empieza el <b>${esc(niceDay(s))}</b> (faltan ${daysBetween(today, s)} días). Lo de antes no suma faltas.`;
-  if (today > e) return `<b>Periodo terminado.</b> Clasificación final en Ranking.`;
-  return `Periodo en curso · quedan <b>${daysBetween(today, e)} días</b>`;
+  if (today < s) return `Pretemporada · la temporada empieza el <b>${esc(niceDay(s))}</b> (faltan ${daysBetween(today, s)} días). Lo de antes no suma faltas.`;
+  if (today > e) return "<b>Año terminado.</b> La clasificación final está en Ranking.";
+  const sea = seasonOn(today), left = daysBetween(today, sea.to);
+  return `${seasonName(sea)} · ${left ? `quedan <b>${plural(left, "día", "días")}</b>` : "<b>último día</b>"}`;
 }
 
 /* ---------------- Actividad del grupo (también la usa el chat) ---------------- */
@@ -136,7 +138,7 @@ export function renderHome() {
       ${icon(both ? "check" : "camera")}<b>${both ? "Entreno de hoy subido" : "Subir entreno"}</b></button>
     <button class="dock-ex" data-excuse>${icon("note")}<span>Justificar</span></button></div>`;
 
-  html(header + storiesBar() + hello + preseasonCard(today) + prankCard() + duelCard() + packCard() + pushCard() + newsCard() + nudgesReceived(today) + taggedCard() + weekCard + weekGames() + plansCard(today) + summaryCard(today)
+  html(header + storiesBar() + hello + preseasonCard(today) + seasonCard() + prankCard() + duelCard() + packCard() + pushCard() + newsCard() + nudgesReceived(today) + taggedCard() + weekCard + weekGames() + plansCard(today) + summaryCard(today)
     + loserCard(stats, byName, loserWho, today) + groupWeekCard() + challengeCard() + activityCard() + dock, $("#view-home"));
   startCountdown();
 }
@@ -239,11 +241,11 @@ function loserCard(stats, byName, loserWho, today) {
     return `<div class="card loser empty"><div class="loser-ic">💀</div><div class="loser-main"><span class="tag red">Fucking Loser</span>
       <div class="loser-name">Nadie… de momento</div></div></div>`;
   }
-  const lf = byName[loserWho[0]].faltas;
-  const next = stats.filter((s) => !loserWho.includes(s.name)).sort((a, b) => b.faltas - a.faltas)[0];
+  const lf = byName[loserWho[0]].sea.faltas;
+  const next = stats.filter((s) => !loserWho.includes(s.name)).sort((a, b) => b.sea.faltas - a.sea.faltas)[0];
   const tie = loserWho.length > 1;
-  const gap = next ? lf - next.faltas : 0;
-  const txt = today > CONFIG.SEASON_END ? "Periodo cerrado" : tie ? "Empatados" : gap > 0 ? `${plural(gap, "falta", "faltas")} más que ${esc(next.name)}` : "";
+  const gap = next ? lf - next.sea.faltas : 0;
+  const txt = today > CONFIG.SEASON_END ? "Temporada cerrada" : tie ? "Empatados" : gap > 0 ? `${plural(gap, "falta", "faltas")} más que ${esc(next.name)}` : "";
   return `<button class="card loser" data-profile="${esc(loserWho[0])}"><div class="loser-ic">💀</div><div class="loser-main"><span class="tag red">Fucking Loser</span>
       <div class="loser-name">${esc(joinNames(loserWho.length > 3 ? [...loserWho.slice(0, 2), `${loserWho.length - 2} más`] : loserWho))}</div>${txt ? `<div class="muted small">${txt}</div>` : ""}</div>
       <div class="loser-f"><b>${lf}</b>${lf === 1 ? "falta" : "faltas"}${tie ? " cada uno" : ""}</div></button>`;
