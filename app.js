@@ -25,8 +25,9 @@ import { renderBets, loadBets, clearBets, onBetsClick, slipWin, submitPower } fr
 import { pickPhoto, askFrom, photoPickOpen, closePhotoPick } from "./js/photo.js";
 import { futWin } from "./js/futures.js";
 import { renderFame, renderDinner, onBill } from "./js/fame.js";
-import { openMine, forgetPacks, renamePacks, renderCards, onCardClick } from "./js/cards.js";
+import { openMine, showPre, forgetPacks, renamePacks, renderCards, onCardClick } from "./js/cards.js";
 import { renderMuseum, onMuseumClick } from "./js/museum.js";
+import { faceOpen, closeFace, askFace } from "./js/face.js";
 import { packOpen, closePack } from "./js/pack.js";
 import { renderPress, onCoverClick, maybeCover, coverOpen, closeCover } from "./js/cover.js";
 import { noteError, onBugClick, onBugShot, submitBug, submitIdea, loadBugsAdmin, clearBugs } from "./js/bugs.js";
@@ -91,6 +92,7 @@ function back() {
 function appBack() {
   if (photoPickOpen()) return closePhotoPick();
   if (storiesOpen()) return closeStories();
+  if (faceOpen()) return closeFace();
   if (packOpen()) return closePack();
   if (coverOpen()) return closeCover();
   if (!$("#lightbox").hidden) return closeLightbox();
@@ -101,13 +103,13 @@ function appBack() {
   if (stack.length) return back();
   if (state.view !== "home") go("home");
 }
-const somethingOpen = () => photoPickOpen() || storiesOpen() || packOpen() || ["#lightbox", "#sheet", "#wrapped", "#medalPop"].some((s) => !$(s).hidden);
+const somethingOpen = () => photoPickOpen() || storiesOpen() || packOpen() || faceOpen() || ["#lightbox", "#sheet", "#wrapped", "#medalPop"].some((s) => !$(s).hidden);
 // El móvil cierra la app cuando no quedan pasos en el historial, así que se guardan unos cuantos de
 // reserva y se reponen con cada toque (Chrome ignora los que se añaden sin que el usuario toque nada).
 // En una pestaña normal del navegador solo se guardan los justos, para no atrapar a nadie.
 const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 function keepSteps() {
-  const open = photoPickOpen() || storiesOpen() || coverOpen() || packOpen() || ["#lightbox", "#sheet", "#wrapped"].some((s) => !$(s).hidden);
+  const open = photoPickOpen() || storiesOpen() || coverOpen() || packOpen() || faceOpen() || ["#lightbox", "#sheet", "#wrapped"].some((s) => !$(s).hidden);
   const want = installed ? 15 : (open ? 1 : 0) + stack.length + (curTab === "home" ? 0 : 1);
   for (let n = history.state?.step || 0; n < want; n++) history.pushState({ step: n + 1 }, "");
 }
@@ -162,6 +164,12 @@ const LOGIN_ERR = {
   locked: "Demasiados intentos fallidos. Espera 15 minutos o, si lo has olvidado, pídele a ADMIN que te lo borre.",
 };
 
+// La primera vez: su foto y, después, el sobre, que ya sale con ella
+async function firstTime(openCard) {
+  if (!state.players.find((p) => p.name === state.me)?.avatar) { const w = askFace(); keepSteps(); await w; }
+  if (state.me) { openCard(); keepSteps(); }
+}
+
 async function submitLogin(e) {
   e.preventDefault();
   const pin = $("#pinInput").value.trim();
@@ -176,9 +184,8 @@ async function submitLogin(e) {
     saveSession();
     $("#pinInput").value = "";
     if (res.status === "created") forgetPacks(loginName);
-    if (res.status === "created") toast("PIN guardado. ¡Bienvenido al Team Brócoli!", "good");
     await enterApp();
-    if (res.status === "created" && !somethingOpen() && !coverOpen()) { openMine(); keepSteps(); } // la primera vez, el sobre sale solo
+    if (res.status === "created") { if (somethingOpen() || coverOpen()) toast("PIN guardado. ¡Bienvenido al Team Brócoli!", "good"); else firstTime(openMine); }
   } catch (err) {
     state.me = state.token = null;
     $("#pinError").textContent = isOffline(err) ? errText(err) : "Error: " + err.message;
@@ -379,11 +386,12 @@ async function onClick(e) {
     return openLightbox(b.dataset.photoId, list);
   }
   if ((b = q("[data-profile]"))) return openProfile(b.dataset.profile);
+  if (q("[data-demo-first]")) { go("home"); const w = askFace(); keepSteps(); w.then(() => { showPre(); keepSteps(); }); return; }
   if ((b = q("[data-edit-avatar]"))) return openAvatarEditor();
   if ((b = q("[data-ae-emoji]"))) return avatarEditorPick("emoji", b.dataset.aeEmoji);
   if ((b = q("[data-ae-color]"))) return avatarEditorPick("color", b.dataset.aeColor);
   if ((b = q("[data-ae-save]"))) return saveAvatarStyle(b);
-  if ((b = q("[data-ae-photo]"))) return pickFile((f) => onAvatarChosen(f));
+  if ((b = q("[data-ae-photo]"))) return pickPhoto((files) => onAvatarChosen(files[0]), { selfie: true });
   if ((b = q("[data-avatar-remove]"))) return onAvatarChosen(null, true);
   if ((b = q("[data-go]"))) { closeSheet(); return go(b.dataset.go); }
   if ((b = q("[data-wrapped]"))) return openWrapped();
@@ -497,7 +505,7 @@ function bindEvents() {
   bindSwipe();
   document.addEventListener("keydown", (e) => {
     if (storiesOpen()) return e.key === "Escape" ? closeStories() : e.key === "ArrowLeft" ? storyStep(-1) : e.key === "ArrowRight" ? storyStep(1) : undefined;
-    if (e.key === "Escape") { if (packOpen()) return closePack(); closeCover(); closeSheet(); closeLightbox(); closeWrapped(); $("#medalPop").hidden = true; }
+    if (e.key === "Escape") { if (faceOpen()) return closeFace(); if (packOpen()) return closePack(); closeCover(); closeSheet(); closeLightbox(); closeWrapped(); $("#medalPop").hidden = true; }
     if (!$("#lightbox").hidden && (e.key === "ArrowLeft" || e.key === "ArrowRight")) lbStep(e.key === "ArrowLeft" ? -1 : 1);
     if (!$("#wrapped").hidden && (e.key === "ArrowLeft" || e.key === "ArrowRight")) wrStep(e.key === "ArrowLeft" ? -1 : 1);
   });
@@ -539,7 +547,7 @@ function watchUpdates() {
   const sw = navigator.serviceWorker;
   if (!sw?.controller) return; // primera vez: no hay nada viejo que cambiar
   let fresh = false, touched = false, hiddenAt = 0;
-  const idle = () => !photoPickOpen() && !coverOpen() && !packOpen() && ["#sheet", "#lightbox", "#wrapped"].every((x) => $(x).hidden) && !storiesOpen() && !$("#chatInput").value && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+  const idle = () => !photoPickOpen() && !coverOpen() && !packOpen() && !faceOpen() && ["#sheet", "#lightbox", "#wrapped"].every((x) => $(x).hidden) && !storiesOpen() && !$("#chatInput").value && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
   addEventListener("pointerdown", () => (touched = true), { capture: true, once: true });
   sw.addEventListener("controllerchange", () => { fresh = true; if (!touched && performance.now() < 15000 && idle()) location.reload(); });
   document.addEventListener("visibilitychange", () => {

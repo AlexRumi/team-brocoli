@@ -128,6 +128,7 @@ export function packCard() {
   const what = list.length > 1 ? "Ábrelos de uno en uno" : p.kind ? "Te ha tocado uno especial" : isPre(p.ym) ? "Tu carta de estreno" : `Tu carta de ${esc(monthName(p.ym))} ya está lista`;
   return `<button class="card pk-home" data-pack>${mascot(54)}<span><b>Tienes ${list.length > 1 ? `${list.length} cromos` : "un cromo"} sin abrir</b><small>${what}</small></span><em>Abrir</em></button>`;
 }
+export function showPre() { openPack({ front: preCard(state.me), glow: GLOW[PRE], label: "Edición de estreno. No habrá más." }); } // demo: la primera entrada
 // Abre el que toca (key) o, sin decir cuál, el primero de la cola
 export function openMine(key) {
   const list = myPacks(), p = key ? list.find((x) => x.key === key) : list[0];

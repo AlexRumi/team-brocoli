@@ -5,7 +5,8 @@
 import { demoSeason } from "./home.js";
 import { CONFIG } from "../config.js";
 import { state, app, GOAL, DEMO } from "./state.js";
-import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, niceDay, shortDay, monthName, monthShort, addMonths, parseDay, dowIndex, compressImage, toast, vibrate, errText } from "./util.js";
+import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, niceDay, shortDay, monthName, monthShort, addMonths, parseDay, dowIndex, toast, vibrate, errText } from "./util.js";
+import { askFace } from "./face.js";
 import { icon } from "./icons.js";
 import { avatar, avatarLook, avatarPreview, AV_COLORS, EMOJI_SETS, medalSvg, barChart, hBars, progress, openSheet, closeSheet } from "./ui.js";
 import { vhead } from "./ranking.js";
@@ -407,7 +408,7 @@ export function renderSettings() {
       <p class="muted small">Tu PIN no se guarda en el móvil: solo una llave de sesión que caduca a los 180 días sin uso.</p>
       <button class="btn ghost wide" id="logoutBtn">${icon("logout")} Cerrar sesión</button>
       ${v2 && !DEMO ? `<button class="btn ghost wide danger-t" id="logoutAllBtn">Cerrar mi sesión en todos mis móviles</button>` : ""}</div>
-    ${DEMO ? `<div class="card"><h2>Demo</h2><p class="muted small">Borra todo lo que hayas hecho en este navegador y vuelve a los datos de ejemplo${CONFIG.DEMO_SAMPLE_DATA ? "" : " (vacío)"}.</p><p class="muted small">Cómo se ve Inicio según el momento:</p><div class="seg sm">${[["", "Pretemporada"], ["start", "Primer día"], ["on", "En temporada"]].map(([k, t]) => `<button class="${demoSeason() === k ? "active" : ""}" data-demo-season="${k}">${t}</button>`).join("")}</div><button class="btn ghost wide" data-demo-reset>Reiniciar demo</button></div>` : ""}
+    ${DEMO ? `<div class="card"><h2>Demo</h2><p class="muted small">Borra todo lo que hayas hecho en este navegador y vuelve a los datos de ejemplo${CONFIG.DEMO_SAMPLE_DATA ? "" : " (vacío)"}.</p><p class="muted small">Cómo se ve Inicio según el momento:</p><div class="seg sm">${[["", "Pretemporada"], ["start", "Primer día"], ["on", "En temporada"]].map(([k, t]) => `<button class="${demoSeason() === k ? "active" : ""}" data-demo-season="${k}">${t}</button>`).join("")}</div><button class="btn ghost wide" data-demo-first>Ver la primera entrada</button><button class="btn ghost wide" data-demo-reset>Reiniciar demo</button></div>` : ""}
     <p class="muted xs center">Team Brócoli · v1.0${DEMO ? " · modo demo" : ""}</p>`;
   qrDone = false;
   renderQr();
@@ -563,13 +564,13 @@ export function downloadReminder() {
 
 export async function onAvatarChosen(file, remove = false) {
   if (!state.backend.v2) return toast("Primero hay que ejecutar migracion-v2.sql en Supabase");
+  if (!remove) { if (await askFace(file)) { closeSheet(); toast("Foto de perfil actualizada", "good"); } return; }
   try {
-    const blob = remove ? null : await compressImage(file, 400, true);
-    await state.backend.setAvatar(state.me, state.token, blob);
+    await state.backend.setAvatar(state.me, state.token, null);
     state.players = await state.backend.players();
     closeSheet();
     app.renderAll();
-    toast(remove ? "Foto quitada: vuelves a tu emoji" : "Foto de perfil actualizada 📸", "good");
+    toast("Foto quitada: vuelves a tu emoji", "good");
   } catch (err) { app.fail(err); }
 }
 
