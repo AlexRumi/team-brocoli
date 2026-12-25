@@ -25,24 +25,24 @@ const WRAPPED_FROM = `${CONFIG.SEASON_END.slice(0, 4)}-12-01`;
 const soon = (d) => (todayStr() < CONFIG.SEASON_START ? `Abre el ${Number(CONFIG.SEASON_START.slice(8))} de ${monthName(CONFIG.SEASON_START.slice(0, 7))}` : d);
 // Por secciones: de lo que decide la cena a lo que es solo por gusto
 const GROUPS = () => [
-  ["La competición", "gold", [
+  ["La competición", "trophy", "gold", [
     { view: "seasons", ic: "trophy", t: "Temporadas", d: "Las tres del año y la media" },
     { view: "dinner", ic: "utensils", t: "La cena", d: state.dinner ? `El ${shortDay(state.dinner)}. Quién paga` : "La de Navidad y quién paga" },
     { view: "fame", ic: "crown", t: "Salón de la fama", d: "Y de la vergüenza, mes a mes" },
     { view: "court", ic: "gavel", t: "El Juzgado", d: "Juicios y antecedentes" },
   ]],
-  ["Brocoins", "green", [
+  ["Brocoins", "store", "green", [
     { view: "shop", ic: "store", t: "Tienda", d: soon("Maldades y aspectos a cambio de brocoins"), wide: true },
     { view: "duels", ic: "swords", t: "Duelos", d: soon("Reta a otro y que pague quien pierda") },
     { view: "crazy", ic: "dices", t: "Semana loca", d: soon("Una regla rara, por sorteo") },
   ]],
-  ["Retos y colección", "gold", [
+  ["Retos y colección", "medal", "gold", [
     { view: "challenges", ic: "target", t: "Retos", d: "Retos semanales del grupo" },
     { view: "achievements", ic: "medal", t: "Logros", d: "Medallas y títulos" },
     { view: "cards", ic: "idcard", t: "Cromos", d: "Los del mes, los especiales y tu álbum" },
     { view: "museum", ic: "landmark", t: "Museo de las excusas", d: "Las mejores, para siempre" },
   ]],
-  ["Crónica y números", "green", [
+  ["Crónica y números", "newspaper", "green", [
     { view: "press", ic: "newspaper", t: "La portada", d: "El periódico de cada lunes" },
     { view: "stats", ic: "chart", t: "Estadísticas", d: "Meses, medias y comparativas" },
     { view: "heatmap", ic: "calendar", t: "Calendario", d: "Mapa de calor del año" },
@@ -51,10 +51,24 @@ const GROUPS = () => [
   ]],
 ];
 const tile = (t, cls) => `<button class="tile ${cls} ${t.wide ? "wide" : ""} ${t.locked ? "locked" : ""}" ${t.locked ? "disabled" : t.wrapped ? "data-wrapped" : `data-go="${t.view}"`}><span class="tile-ic">${icon(t.ic)}</span><b>${t.t}</b><small>${esc(t.d)}</small></button>`;
+// Solo una sección abierta a la vez. Se recuerda al volver de una pantalla
+let openGroup = "";
+document.addEventListener("toggle", (e) => {
+  const d = e.target, key = d.dataset?.group;
+  if (!key || !d.isConnected) return;
+  if (!d.open) { if (openGroup === key) openGroup = ""; return; }
+  if (openGroup === key) return;
+  openGroup = key;
+  document.querySelectorAll("#view-more details[data-group]").forEach((x) => { if (x !== d) x.open = false; });
+  // Al cerrarse la de arriba, que la nueva no se quede fuera de la pantalla
+  const r = d.getBoundingClientRect(), end = window.innerHeight - 90;
+  if (r.top < 0 || r.height > end) d.scrollIntoView({ block: "start", behavior: "smooth" });
+  else if (r.bottom > end) window.scrollBy({ top: r.bottom - end, behavior: "smooth" });
+}, true);
 export function renderMore() {
   $("#view-more").innerHTML = `${vhead("Más", icon("more", "green"), false, `<div class="vh-btns"><button class="icon-btn" data-go="rules" aria-label="Normas">${icon("book")}</button><button class="icon-btn" data-go="settings" aria-label="Configuración${openBugs() ? `, ${openBugs()} por revisar` : ""}">${icon("gear")}${openBugs() ? `<span class="badge">${openBugs()}</span>` : ""}</button></div>`)}
     <div class="tiles"><button class="tile wide" data-profile="${esc(state.me)}">${avatar(state.me, 52)}<b>Mi perfil</b><small>Tus números, medallas e historial</small>${icon("chevron")}</button></div>
-    ${GROUPS().map(([t, cls, list]) => `<h2 class="sec-h">${t}</h2><div class="tiles">${list.map((x) => tile(x, cls)).join("")}</div>`).join("")}`;
+    ${GROUPS().map(([t, ic, cls, list]) => `<details class="card fold mg ${cls}" data-group="${t}" ${openGroup === t ? "open" : ""}><summary><span class="tile-ic">${icon(ic)}</span><span><h2>${t}</h2><small>${list.map((x) => x.t).join(", ")}</small></span>${icon("chevron")}</summary><div class="tiles">${list.map((x) => tile(x, cls)).join("")}</div></details>`).join("")}`;
 }
 
 /* ---------------- Logros ---------------- */
