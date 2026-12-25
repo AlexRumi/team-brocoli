@@ -29,7 +29,7 @@ export const state = {
   nudges: [],
   bets: null,           // apuestas (null hasta cargarlas o si falta la migración v10)
   bugs: undefined,      // fallos reportados (undefined sin cargar, null si falta la migración v18)
-  shop: null,           // tienda {open, balance, orders, skins} (null si falta la migración v29)
+  shop: null,           // tienda {open, balance, orders, skins, duels, crazy} (null si falta la migración v29; duels y crazy, la v30)
   stories: [],          // [{id, player, url, created_at}] de las últimas 24 h, sin contar las de fichar
   excuses: [],
   reactions: [],

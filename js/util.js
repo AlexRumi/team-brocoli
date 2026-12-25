@@ -74,7 +74,7 @@ export const randName = () => Date.now().toString(36) + Math.random().toString(3
 export const isOffline = (err) => /Failed to fetch|NetworkError|Load failed|network connection was lost/i.test(err?.message || "");
 export const errText = (err) => (isOffline(err) ? "Sin conexión. No se ha perdido nada: prueba otra vez en un momento." : err?.message || String(err));
 // Mensaje nuevo para mí. El resumen y las apuestas pagadas van a nombre de un jugador, pero son para todos
-export const isNews = (m, me) => m.player !== me || /^(📋 Resumen|🎰 Apuestas)/u.test(m.body || "");
+export const isNews = (m, me) => m.player !== me || /^(📋 Resumen|🎰 Apuestas|⚔️ Duelos|🎲 Semana loca)/u.test(m.body || "");
 
 let toastTimer;
 export function toast(msg, kind = "") {

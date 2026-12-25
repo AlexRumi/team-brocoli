@@ -31,8 +31,8 @@ let tab = "mal", draft = {};
 
 const S = () => state.shop;
 const demoClosed = () => { try { return DEMO && localStorage.getItem("brocoli-demo-tienda") === "x"; } catch { return false; } };
-const isOpen = () => !!S()?.open && !demoClosed();
-const opening = () => { const d = demoClosed() ? "2027-01-04" : CONFIG.SEASON_START; return `${Number(d.slice(8))} de ${monthName(d.slice(0, 7))}`; };
+export const isOpen = () => !!S()?.open && !demoClosed();
+export const opening = () => { const d = demoClosed() ? "2027-01-04" : CONFIG.SEASON_START; return `${Number(d.slice(8))} de ${monthName(d.slice(0, 7))}`; };
 const until = (ts) => { const d = dayOfTs(ts), t = todayStr(); return `${d === t ? "hoy" : d === addDays(t, 1) ? "mañana" : "el " + shortDay(d)} a las ${timeFmt.format(new Date(ts))}`; };
 const live = (o) => (o.kind === "reto" ? ["open", "gallina"].includes(retoState(o)) : !!o.ends_at && Date.parse(o.ends_at) > Date.now());
 const henEnd = (o) => new Date(Date.parse(o.ends_at) + HEN).toISOString();
@@ -170,7 +170,7 @@ export async function submitShop(e) {
   const k = draft.kind, body = k === "avatar" ? `${draft.emoji}|${draft.color}` : k === "cromo" ? draft.skin : $("#shopText")?.value.trim() || null;
   await pay($("#shopForm .btn.primary"), () => state.backend.shopBuy(state.me, state.token, k, draft.to, body), DONE[k]);
 }
-async function pay(btn, fn, msg) {
+export async function pay(btn, fn, msg) {
   btn.disabled = true;
   try { await fn(); }
   catch (err) {
@@ -211,6 +211,6 @@ const pick = (key, value, cls = "sel") => document.querySelectorAll(`#shopForm [
 
 async function demo(b) {
   const k = b.dataset.shopDemo;
-  if (k === "closed") { try { localStorage.setItem("brocoli-demo-tienda", demoClosed() ? "" : "x"); } catch {} return renderShop(); }
+  if (k === "closed") { try { localStorage.setItem("brocoli-demo-tienda", demoClosed() ? "" : "x"); } catch {} return app.renderAll(); }
   await pay(b, () => state.backend.shopDemo(state.me, state.token, k), { money: "1.000 brocoins más", prank: "Te han hecho una. Míralo en Inicio", late: "Se acabó el plazo", monday: "Míralo en Más → La portada" }[k]);
 }

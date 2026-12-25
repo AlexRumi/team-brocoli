@@ -82,7 +82,7 @@ export function renderChat() {
     if (m.kind === "ev") { prevAuthor = null; return `${sep}<div class="chat-event ${m.cls || ""}" ${m.photoId ? `data-photo-id="${esc(m.photoId)}"` : ""}>${esc(m.text)} · ${esc(timeFmt.format(new Date(m.created_at)))}</div>`; }
     if (m.kind === "trial") { prevAuthor = null; return sep + trialCard(m.t); }
     if (m.kind === "juicio") { prevAuthor = null; return sep + juicioCard(m.e); }
-    if (m.body && (m.body.startsWith(SUMMARY_TAG) || m.body.startsWith(BETS_TAG))) { prevAuthor = null; return `${sep}<div class="chat-summary"><div class="cs-h">${mascot(28)}<b>Team Brócoli</b><span>${esc(timeFmt.format(new Date(m.created_at)))}</span></div><div class="cs-body">${esc(m.body)}</div></div>`; }
+    if (m.body && [SUMMARY_TAG, BETS_TAG, "⚔️ Duelos", "🎲 Semana loca"].some((t) => m.body.startsWith(t))) { prevAuthor = null; return `${sep}<div class="chat-summary"><div class="cs-h">${mascot(28)}<b>Team Brócoli</b><span>${esc(timeFmt.format(new Date(m.created_at)))}</span></div><div class="cs-body">${esc(m.body)}</div></div>`; }
     const mine = m.player === state.me;
     const cont = prevAuthor === m.player;
     prevAuthor = m.player;
@@ -243,7 +243,7 @@ export async function refreshChat(force = false, { msgs = true, reacts = true, g
   const { messages, messageCounts, reactions, pinnedMessage } = newChat ? c : state;
   const changed = force || messages.length !== state.messages.length || messages.at(-1)?.id !== state.messages.at(-1)?.id
     || reactions.length !== state.reactions.length || (pinnedMessage?.id ?? null) !== (state.pinnedMessage?.id ?? null);
-  const had = new Set(state.messages.map((m) => m.id)), prank = messages.some((m) => /^😈 (Maldad|Reto)/u.test(m.body || "") && !had.has(m.id));
+  const had = new Set(state.messages.map((m) => m.id)), prank = messages.some((m) => /^(😈 (Maldad|Reto)|⚔️ Duelo|🎲 Semana loca)/u.test(m.body || "") && !had.has(m.id));
   Object.assign(state, { messages, messageCounts, reactions, pinnedMessage });
   if (prank) app.refreshShop?.(); // que se vea al momento
   if (changed) {

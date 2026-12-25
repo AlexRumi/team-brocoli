@@ -362,6 +362,10 @@ export async function makeSupabaseBackend() {
     shopBuy: (name, tok, kind, target = null, body = null) => rpc("shop_buy", { p_name: name, p_pin: tok, p_kind: kind, p_target: target, p_body: body }),
     shopDone: (name, tok, id) => rpc("shop_done", { p_name: name, p_pin: tok, p_id: id }),
     shopWear: (name, tok, skin) => rpc("shop_wear", { p_name: name, p_pin: tok, p_skin: skin }),
+    duelNew: (name, tok, rival, stake, prize) => rpc("duel_new", { p_name: name, p_pin: tok, p_rival: rival, p_stake: stake, p_prize: prize }),
+    duelAnswer: (name, tok, id, ok) => rpc("duel_answer", { p_name: name, p_pin: tok, p_id: id, p_ok: ok }),
+    duelCancel: (name, tok, id) => rpc("duel_cancel", { p_name: name, p_pin: tok, p_id: id }),
+    duelPaid: (name, tok, id) => rpc("duel_paid", { p_name: name, p_pin: tok, p_id: id }),
     cancelFuture: (name, tok, id) => rpc("cancel_future", { p_name: name, p_pin: tok, p_id: id }),
     cancelBet: (name, tok, id) => rpc("cancel_bet", { p_name: name, p_pin: tok, p_id: id }),
     savePorra: (name, tok, guess) => rpc("save_porra", { p_name: name, p_pin: tok, p_guess: guess }),
@@ -398,6 +402,11 @@ export function makeDemoBackend() {
     save(db);
     return out;
   };
+  const duels = async (name, tok, fn) => {
+    const db = await auth(name, tok), out = fn(await import("./demo-duels.js"), db, namesOf(db));
+    save(db);
+    return out;
+  };
   const bets = async (name, tok, fn) => {
     const db = await auth(name, tok);
     const out = fn(await import("./demo-bets.js"), db, namesOf(db));
@@ -406,8 +415,8 @@ export function makeDemoBackend() {
   };
   const namesOf = (db) => db.names || CONFIG.PLAYERS;
   const pinHash = (db, name, pin) => sha256((db.salts?.[name] || name) + ":" + pin); // el PIN sigue valiendo tras cambiar de nombre
-  const AUTO = /^(📋 Resumen|🎰 Apuestas|🛋️ Toque para|👑 Poder del mes|👑 Sentencia para|😈 Maldad|😈 Reto)/u;
-  const counts = (msgs) => msgs.filter((m) => !/^(📋 Resumen|🎰 Apuestas)/u.test(m.body || "")).reduce((acc, m) => ((acc[m.player] = (acc[m.player] || 0) + 1), acc), {});
+  const AUTO = /^(📋 Resumen|🎰 Apuestas|🛋️ Toque para|👑 Poder del mes|👑 Sentencia para|😈 Maldad|😈 Reto|⚔️ Duelo|🎲 Semana loca)/u;
+  const counts = (msgs) => msgs.filter((m) => !/^(📋 Resumen|🎰 Apuestas|⚔️ Duelos|🎲 Semana loca)/u.test(m.body || "")).reduce((acc, m) => ((acc[m.player] = (acc[m.player] || 0) + 1), acc), {});
   const chat = (db) => ({
     messages: db.messages.slice(-300), messageCounts: counts(db.messages), reactions: db.reactions,
     pinnedMessage: db.messages.filter((m) => m.pinned_at).sort((a, b) => b.pinned_at.localeCompare(a.pinned_at))[0] || null,
@@ -714,6 +723,11 @@ export function makeDemoBackend() {
     toggleBetsClosed: (name, tok) => bets(name, tok, (m, db, pl) => m.toggleClosed(db, pl)),
     simulateWeek: (name, tok) => bets(name, tok, (m, db, pl) => m.simulateWeek(db, pl, name)),
     loadShop: (name, tok) => shop(name, tok, (m, db, pl) => m.shopState(db, pl, name)),
+    duelNew: (name, tok, rival, stake, prize) => duels(name, tok, (m, db, pl) => m.duelNew(db, pl, name, rival, stake, prize)),
+    duelAnswer: (name, tok, id, ok) => duels(name, tok, (m, db, pl) => m.duelAnswer(db, pl, name, id, ok)),
+    duelCancel: (name, tok, id) => duels(name, tok, (m, db) => m.duelCancel(db, name, id)),
+    duelPaid: (name, tok, id) => duels(name, tok, (m, db) => m.duelPaid(db, name, id)),
+    duelDemo: (name, tok, what) => duels(name, tok, (m, db, pl) => m.duelDemo(db, pl, name, what)),
     shopBuy: (name, tok, kind, target, body) => shop(name, tok, (m, db, pl) => m.shopBuy(db, pl, name, kind, target, body)),
     shopDone: (name, tok, id) => shop(name, tok, (m, db) => m.shopDone(db, name, id)),
     shopWear: (name, tok, skin) => shop(name, tok, (m, db) => m.shopWear(db, name, skin)),

@@ -5,6 +5,7 @@ import { CONFIG } from "../config.js";
 import { todayStr, firstOpenDay, addDays, mondayOf, uid } from "./util.js";
 import { SKINS, TARA, skinName, onSale } from "./skins.js";
 import { funds, say } from "./demo-bets.js";
+import { duelState } from "./demo-duels.js";
 
 const H = 3600000, COST = { avatar: 300, mote: 250, titular: 200, cromo: 200, reto: 200, corona: 200, fijar: 150, escudo: 150 };
 const LAST = { avatar: 24 * H, mote: 72 * H, reto: 72 * H, cromo: 168 * H, corona: 24 * H, fijar: 24 * H, escudo: 168 * H };
@@ -27,8 +28,9 @@ function ensure(db, players, me) {
   return db.shop;
 }
 export function shopState(db, players, me) {
-  const s = ensure(db, players, me), d0 = firstOpenDay();
+  const s = ensure(db, players, me), d0 = firstOpenDay(), du = duelState(db, players, me);
   return structuredClone({
+    ...du,
     open: todayStr() >= CONFIG.SEASON_START, balance: funds(db, players, me),
     orders: s.orders.filter((o) => o.kind !== "aspecto" && (o.kind !== "titular" || o.player === me || addDays(o.week, 7) <= d0)).sort((a, b) => b.created_at.localeCompare(a.created_at)),
     skins: s.orders.filter((o) => o.kind === "aspecto" && (o.worn || o.player === me)).map((o) => ({ player: o.player, skin: o.body, worn: !!o.worn })),
