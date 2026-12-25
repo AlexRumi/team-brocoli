@@ -2,7 +2,7 @@
 /*  RANKING con podio y filtros · PERFILES personales                   */
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
-import { state, GOAL } from "./state.js";
+import { state, GOAL, effectOn } from "./state.js";
 import { esc, plural, joinNames, niceDay, shortDay, addMonths, monthShort, todayStr } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, medalSvg, barChart } from "./ui.js";
@@ -23,19 +23,20 @@ export function renderRanking() {
   const pct = (r) => (r.pct === null ? "–" : r.pct + "%");
   const podium = rows.slice(0, 3);
   const order = [podium[1], podium[0], podium[2]].filter(Boolean);
+  const fake = (n) => !!effectOn(n, "corona"), fakes = rows.filter((r) => fake(r.name)).map((r) => r.name); // corona de pega, de la tienda
   const flat = podium.every((r) => !r.n); // aún no ha ido nadie: sin oro ni corona
   const podiumHtml = `<div class="podium ${flat ? "flat" : ""}">${order.map((r) => `
     <button class="pod p${podium.indexOf(r) + 1} ${r.pos === 1 && r.n ? "first" : ""}" data-profile="${esc(r.name)}">
-      ${r.pos === 1 && r.n ? '<span class="crown">👑</span>' : ""}
+      ${(r.pos === 1 && r.n) || fake(r.name) ? '<span class="crown">👑</span>' : ""}
       <span class="pod-av">${avatar(r.name, r === podium[0] && !flat ? 76 : 60)}<i class="pod-n">${r.pos}</i></span>
-      <span class="pod-name">${esc(r.name)}</span>
+      <span class="pod-name">${esc(r.name)}</span>${moteOf(r.name) ? `<i class="mote pod-mote">«${esc(moteOf(r.name))}»</i>` : ""}
       <span class="pod-block"><b>${r.n}</b><span>${r.n === 1 ? "entreno" : "entrenos"}</span><span class="pod-x">${pct(r)}${r.weekMode ? "" : ` · ${r.faltas} ${r.faltas === 1 ? "falta" : "faltas"}`}</span>${deltaHtml(r.delta)}</span>
     </button>`).join("")}</div>`;
 
   const list = rows.slice(3).map((r) => `
     <li class="${r.name === state.me ? "me" : ""} ${official && loserSet.has(r.name) ? "last" : ""}" data-profile="${esc(r.name)}">
       <span class="r-pos">${r.pos}</span>${avatar(r.name, 38)}
-      <div class="r-main"><b>${esc(r.name)}${moteOf(r.name) ? ` <i class="mote">«${esc(moteOf(r.name))}»</i>` : ""}</b><span class="r-title">${esc(byName[r.name]?.title || "")}</span></div>
+      <div class="r-main"><b>${fake(r.name) ? "👑 " : ""}${esc(r.name)}${moteOf(r.name) ? ` <i class="mote">«${esc(moteOf(r.name))}»</i>` : ""}</b><span class="r-title">${esc(byName[r.name]?.title || "")}</span></div>
       <div class="r-nums"><span class="r-pct">${pct(r)}</span><span class="r-mini"><i class="ok">${icon("check")}${r.n}</i>${r.weekMode ? "" : `<i class="ko">${icon("x")}${r.faltas}</i>`}</span></div>
       ${deltaHtml(r.delta)}
     </li>`).join("");
@@ -45,6 +46,7 @@ export function renderRanking() {
     <div class="seg filters" role="tablist">${RANK_FILTERS.map((f) => `<button role="tab" class="${state.rankFilter === f.key ? "active" : ""}" data-rank="${f.key}">${f.label}</button>`).join("")}</div>
     ${podiumHtml}
     <ol class="ranking">${list}</ol>
+    ${fakes.length ? `<p class="muted xs">👑 La corona de ${esc(joinNames(fakes))} es de pega: la ha comprado en la tienda.</p>` : ""}
     <p class="muted xs rank-note">${esc(note)} ${official ? `Ordenado por asistencias; si empatan, menos faltas; si siguen igual, comparten puesto. Cada semana cerrada por debajo de ${GOAL} suma faltas.` : "La clasificación oficial es la de Temporada."}</p>
     <div class="card awards"><div class="card-h"><h2>${icon("star", "gold")} Premios especiales</h2></div>
       <div class="award-grid">${awards.map((a) => `

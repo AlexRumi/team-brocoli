@@ -42,7 +42,7 @@ truncate table
   brocoli.stories, brocoli.story_reactions,
   brocoli.messages, brocoli.message_reactions, brocoli.challenges, brocoli.weekly_summaries,
   brocoli.bets, brocoli.bet_markets, brocoli.bet_porra, brocoli.bet_grants, brocoli.bet_powers, brocoli.bet_weeks,
-  brocoli.bet_periods, brocoli.bet_future_odds, brocoli.bet_futures,
+  brocoli.bet_periods, brocoli.bet_future_odds, brocoli.bet_futures, brocoli.shop_orders,
   brocoli.bug_reports, brocoli.push_subscriptions, brocoli.sessions, brocoli.login_attempts;
 
 -- 4. Sin PIN ni foto de perfil: cada uno elige los suyos al entrar

@@ -10,6 +10,7 @@ import { icon } from "./icons.js";
 import { pushAsk, pushLater, setPushOn } from "./push.js";
 import { photoButtons } from "./photo.js";
 import { packCard } from "./cards.js";
+import { prankCard } from "./shop.js";
 import { avatar, mascot, progress, openSheet, closeSheet, celebrate, medalPopup } from "./ui.js";
 import { groupStreak, withMates, verdict, excuseEnd, excuseWhat, awayOn, canAppealExcuse, juiciosToVote, trialsToVote, medalsFor, challengeProgress, CHALLENGE_KINDS, weeklySummary } from "./stats.js";
 
@@ -134,7 +135,7 @@ export function renderHome() {
       ${icon(both ? "check" : "camera")}<b>${both ? "Entreno de hoy subido" : "Subir entreno"}</b></button>
     <button class="dock-ex" data-excuse>${icon("note")}<span>Justificar</span></button></div>`;
 
-  html(header + storiesBar() + hello + preseasonCard(today) + packCard() + pushCard() + newsCard() + nudgesReceived(today) + taggedCard() + weekCard + plansCard(today) + summaryCard(today)
+  html(header + storiesBar() + hello + preseasonCard(today) + prankCard() + packCard() + pushCard() + newsCard() + nudgesReceived(today) + taggedCard() + weekCard + plansCard(today) + summaryCard(today)
     + loserCard(stats, byName, loserWho, today) + groupWeekCard() + challengeCard() + activityCard() + dock, $("#view-home"));
   startCountdown();
 }

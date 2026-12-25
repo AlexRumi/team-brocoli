@@ -3,7 +3,7 @@
 /*  mes. Cuotas y pagos los calcula la base de datos.                   */
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
-import { state, app, DEMO } from "./state.js";
+import { state, app, DEMO, effectOn } from "./state.js";
 import { $, BC, esc, plural, joinNames, shortDay, addDays, monthName, parseDay, toast, errText, weekRange, todayStr } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, openSheet, closeSheet } from "./ui.js";
@@ -30,6 +30,7 @@ export function loadBets(force = false) {
     .then((b) => {
       if (!state.me) return;
       state.bets = b;
+      if (state.shop && b) state.shop.balance = b.table.find((t) => t.player === state.me)?.balance ?? state.shop.balance;
       // Boleto a medias de una semana ya pasada o con un nombre que ha cambiado
       if (b) for (const k of slip) if (!b.markets.some((m) => m.week === b.week && m.key === k)) slip.delete(k);
       app.renderAll();
@@ -42,7 +43,12 @@ export function clearBets() { state.bets = null; loadedAt = 0; slip.clear(); gue
 
 const lastSettled = () => state.bets?.weeks.find((w) => w.settled_at);
 export const betTitles = (name) => (lastSettled()?.titles || []).filter((t) => t.names.includes(name)).map((t) => TITLES[t.key].join(" "));
+// El del poder del mes o el de la tienda. Si coinciden, el más reciente
 export function moteOf(name) {
+  const pw = powerMote(name), sh = effectOn(name, "mote");
+  return sh && (!pw || sh.created_at > state.bets.power.used_at) ? sh.body : pw;
+}
+function powerMote(name) {
   const p = state.bets?.power;
   return p?.kind === "mote" && p.loser === name && Date.now() - Date.parse(p.used_at) < 7 * 86400000 ? p.body : "";
 }
@@ -63,7 +69,7 @@ export function renderBets() {
     el.innerHTML = `${vhead("Apuestas", icon("ticket", "green"))}<p class="muted center empty">${loading ? "Cargando…" : "Las apuestas todavía no están disponibles."}</p>`;
     return;
   }
-  el.innerHTML = `${vhead("Apuestas", icon("ticket", "green"), false, `<span class="bt-bal"><b>${pts(me().balance)}</b> ${BC}</span>`)}
+  el.innerHTML = `${vhead("Apuestas", icon("ticket", "green"), false, `<button class="bt-bal" data-go="shop" aria-label="Tienes ${pts(me().balance)} brocoins. Ir a la tienda"><b>${pts(me().balance)}</b> ${BC}${icon("store")}</button>`)}
     ${powerCard()}
     <p class="bt-when ${tab === "future" ? "gone" : ""} ${isOpen() ? "open" : ""}">${isOpen() ? (DEMO ? "Abiertas. En la app real se cierran el martes a las 23:59" : "Abiertas hasta el martes a las 23:59") : cur() ? `Cerradas. Se pagan a partir del ${esc(shortDay(addDays(B().week, 8)))}` : todayStr() < CONFIG.SEASON_START ? `Abren el ${esc(shortDay(CONFIG.SEASON_START))}` : "Abren el lunes"}</p>
     <div class="seg sm" role="tablist">${TABS.filter(([k]) => k !== "future" || B().futures).map(([k, t]) => [k, k === "bet" && cur() && !isOpen() ? "En juego" : t]).map(([k, t]) => `<button role="tab" class="${tab === k ? "active" : ""}" data-bt-tab="${k}">${t}</button>`).join("")}</div>
@@ -239,7 +245,7 @@ function powerCard() {
     ? `<div class="card bt-power"><div><b>Tienes el poder de ${esc(mes)}</b><span>Ganaste ${pts(p.net)} ${BC}. Decide qué le toca a ${esc(p.loser)}.</span></div><button class="btn sm" data-bt-power>Usarlo</button></div>`
     : `<div class="card bt-power off"><div><b>${esc(p.winner)} tiene el poder de ${esc(mes)}</b><span>Aún no ha decidido qué hacer con ${p.loser === state.me ? "contigo" : esc(p.loser)}.</span></div></div>`.replace("hacer con contigo", "hacer contigo");
   if (p.kind === "sentencia" && !p.done_at) return `<div class="card bt-power off"><div><b>Sentencia para ${esc(p.loser)}</b><span>${esc(p.body)}</span></div>${mine ? '<button class="btn sm ghost" data-bt-done>Cumplida</button>' : ""}</div>`;
-  return moteOf(p.loser) ? `<div class="card bt-power off"><div><b>${esc(p.loser)} ahora es «${esc(p.body)}»</b><span>Durante una semana, por orden de ${esc(p.winner)}.</span></div></div>` : "";
+  return powerMote(p.loser) ? `<div class="card bt-power off"><div><b>${esc(p.loser)} ahora es «${esc(p.body)}»</b><span>Durante una semana, por orden de ${esc(p.winner)}.</span></div></div>` : "";
 }
 
 const POWERS = {

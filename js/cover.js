@@ -104,6 +104,8 @@ function edition(mon) {
 
 /* ---------------- El periódico ---------------- */
 const longDay = (d) => parseDay(d).toLocaleDateString("es-ES", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" });
+// Los titulares comprados en la tienda
+const paid = (mon) => (state.shop?.orders || []).filter((o) => o.kind === "titular" && o.week === mon).map((o) => `<article class="cv-paid"><small>Publirreportaje</small><div>${avatar(o.target, 52)}<h3>${esc(o.body)}</h3></div><p>Sobre ${esc(o.target)}. Pagado por ${esc(o.player)}${o.back_of ? ", en respuesta" : ""}.</p></article>`).join("");
 let el = null;
 export const coverOpen = () => !!el;
 export function closeCover() { el?.remove(); el = null; document.body.classList.remove("noscroll"); }
@@ -115,6 +117,7 @@ export function openCover(mon) {
   el.innerHTML = `<div class="cv-paper" role="dialog" aria-modal="true" aria-label="La portada">
     <header><div class="cv-top"><span>N.º ${e.num}</span><span>${esc(longDay(addDays(mon, 7)))}</span><span>Gratis</span></div>
       <h1>El Brócoli</h1><p>Diario deportivo de los que dicen que mañana van</p></header>
+    ${paid(mon)}
     <article class="cv-main"><small>${esc(main.kicker)}</small><h2>${esc(main.title)}</h2>
       ${main.who.length ? `<div class="cv-faces n${Math.min(5, main.who.length)}">${main.who.slice(0, 6).map((n) => avatar(n, main.who.length === 1 ? 132 : main.who.length < 4 ? 84 : 48)).join("")}</div>` : ""}
       <p>${esc(main.text)}</p></article>

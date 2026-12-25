@@ -29,6 +29,7 @@ export const state = {
   nudges: [],
   bets: null,           // apuestas (null hasta cargarlas o si falta la migración v10)
   bugs: undefined,      // fallos reportados (undefined sin cargar, null si falta la migración v18)
+  shop: null,           // tienda {open, balance, orders, skins} (null si falta la migración v29)
   stories: [],          // [{id, player, url, created_at}] de las últimas 24 h, sin contar las de fichar
   excuses: [],
   reactions: [],
@@ -56,8 +57,17 @@ export const state = {
 };
 
 export const playerIndex = (name) => Math.max(0, state.players.findIndex((p) => p.name === name));
-export const avatarOf = (name) => state.players.find((p) => p.name === name)?.avatar || null;
-export const styleOf = (name) => { const p = state.players.find((x) => x.name === name); return { emoji: p?.emoji || null, color: p?.color || null }; };
+// Lo que lleva encima cada uno por la tienda: { avatar, mote, cromo, corona, escudo, fijar }
+export const effectOn = (name, kind) => state.shop?.orders.find((o) => o.target === name && o.kind === kind && Date.parse(o.ends_at) > Date.now()) || null;
+export const skinOf = (name) => effectOn(name, "cromo")?.body || state.shop?.skins.find((s) => s.player === name && s.worn)?.skin || null;
+export const avatarOf = (name) => (effectOn(name, "avatar") ? null : state.players.find((p) => p.name === name)?.avatar || null);
+// raw: el suyo de verdad, sin maldades
+export const styleOf = (name, raw = false) => {
+  const fake = !raw && effectOn(name, "avatar");
+  if (fake) { const [emoji, color] = fake.body.split("|"); return { emoji, color }; }
+  const p = state.players.find((x) => x.name === name);
+  return { emoji: p?.emoji || null, color: p?.color || null };
+};
 
 // Funciones globales que registra app.js (evita dependencias circulares)
 export const app = { refresh: null, renderAll: null, go: null, back: null, fail: null, openProfile: null, openLightbox: null };

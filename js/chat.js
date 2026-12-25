@@ -1,7 +1,7 @@
 /* ------------------------------------------------------------------ */
 /*  CHAT: mensajes, respuestas, fijados, reacciones, juicios y eventos  */
 /* ------------------------------------------------------------------ */
-import { state, app, APPEAL_MS, REACTIONS, DEMO, KEYS } from "./state.js";
+import { effectOn, state, app, APPEAL_MS, REACTIONS, DEMO, KEYS } from "./state.js";
 import { $, esc, todayStr, dayOfTs, niceDay, shortDay, timeFmt, whenFmt, compressImage, toast, addDays, keepDrafts, errText, isNews } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, mascot } from "./ui.js";
@@ -49,8 +49,9 @@ const msgById = (id) => state.messages.find((m) => m.id === id) || (state.pinned
 const snippet = (m) => (m ? (m.body ? m.body.slice(0, 90) : "📷 Foto") : "Mensaje antiguo");
 
 export function renderChatHead() {
-  const p = state.pinnedMessage;
+  const p = state.pinnedMessage, paid = state.shop?.orders.find((o) => o.kind === "fijar" && effectOn(o.target, "fijar") === o);
   $("#chatHead").innerHTML = `<h1><span class="h-ic">${icon("chat", "green")}</span>Chat</h1>
+    ${paid ? `<div class="pinned paid">${avatar(paid.player, 30)}<div><b>${esc(paid.player)} ha pagado por esto</b><span>${esc(paid.body)}</span></div></div>` : ""}
     ${p ? `<button class="pinned" data-jump="${esc(p.id)}">${icon("pin", "gold")}<div><b>Mensaje fijado</b><span>${esc(p.player)}: ${esc(snippet(p))}</span></div>
       ${state.backend.v2 ? `<span class="icon-btn sm" data-unpin="${esc(p.id)}" role="button" aria-label="Quitar fijado">${icon("x")}</span>` : ""}</button>` : ""}`;
 }
@@ -242,7 +243,9 @@ export async function refreshChat(force = false, { msgs = true, reacts = true, g
   const { messages, messageCounts, reactions, pinnedMessage } = newChat ? c : state;
   const changed = force || messages.length !== state.messages.length || messages.at(-1)?.id !== state.messages.at(-1)?.id
     || reactions.length !== state.reactions.length || (pinnedMessage?.id ?? null) !== (state.pinnedMessage?.id ?? null);
+  const had = new Set(state.messages.map((m) => m.id)), prank = messages.some((m) => m.body?.startsWith("😈 Maldad") && !had.has(m.id));
   Object.assign(state, { messages, messageCounts, reactions, pinnedMessage });
+  if (prank) app.refreshShop?.(); // que se vea al momento
   if (changed) {
     app.renderAll();
     if (state.view === "chat" && nearBottom) scrollChatBottom();

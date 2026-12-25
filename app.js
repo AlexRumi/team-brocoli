@@ -26,6 +26,7 @@ import { pickPhoto, askFrom, photoPickOpen, closePhotoPick } from "./js/photo.js
 import { futWin } from "./js/futures.js";
 import { renderFame, renderDinner, onBill } from "./js/fame.js";
 import { openMine, showPre, forgetPacks, renamePacks, renderCards, onCardClick } from "./js/cards.js";
+import { renderShop, onShopClick, submitShop, onShopInput, setShop } from "./js/shop.js";
 import { renderMuseum, onMuseumClick } from "./js/museum.js";
 import { faceOpen, closeFace, askFace } from "./js/face.js";
 import { packOpen, closePack } from "./js/pack.js";
@@ -44,14 +45,14 @@ const TABS = [
   { view: "bets", ic: "ticket", label: "Apuestas" },
   { view: "more", ic: "more", label: "Más" },
 ];
-const SUB_OF = { achievements: "more", stats: "more", challenges: "more", court: "more", fame: "more", dinner: "more", press: "more", cards: "more", museum: "more", heatmap: "more", rules: "more", settings: "more" };
+const SUB_OF = { achievements: "more", stats: "more", challenges: "more", court: "more", fame: "more", dinner: "more", press: "more", cards: "more", shop: "more", museum: "more", heatmap: "more", rules: "more", settings: "more" };
 const RENDER = {
   home: renderHome, ranking: renderRanking, profile: renderProfile, chat: renderChat, bets: renderBets, more: renderMore,
-  achievements: renderAchievements, stats: renderStats, challenges: renderChallenges, court: renderCourt, fame: renderFame, dinner: renderDinner, press: renderPress, cards: renderCards, museum: renderMuseum, heatmap: renderHeatmap, rules: renderRules, settings: renderSettings,
+  achievements: renderAchievements, stats: renderStats, challenges: renderChallenges, court: renderCourt, fame: renderFame, dinner: renderDinner, press: renderPress, cards: renderCards, shop: renderShop, museum: renderMuseum, heatmap: renderHeatmap, rules: renderRules, settings: renderSettings,
 };
 const stack = [];
 // Apartados que no están en index.html
-for (const v of ["fame", "dinner", "press", "cards", "museum"]) $("#app").insertAdjacentHTML("beforeend", `<section id="view-${v}" class="view" hidden></section>`);
+for (const v of ["fame", "dinner", "press", "cards", "museum", "shop"]) $("#app").insertAdjacentHTML("beforeend", `<section id="view-${v}" class="view" hidden></section>`);
 let curTab = "home";
 
 function renderView(name) {
@@ -231,6 +232,7 @@ async function logout(remote = true, all = false) {
   stopLive();
   state.me = state.token = null;
   state.stats = null;
+  state.shop = null;
   loginName = null;
   $("#tabs").hidden = true;
   $("#pinForm").hidden = true;
@@ -243,8 +245,17 @@ async function logout(remote = true, all = false) {
 /* ------------------------------------------------------------------ */
 /*  Datos                                                               */
 /* ------------------------------------------------------------------ */
+// Lo que lleva puesto cada uno. Va aparte: si falla, la app sigue igual
+const askShop = (me, token) => state.backend.loadShop(me, token).catch((err) => { console.warn("tienda", err); });
+let shopReq = null;
+async function refreshShop() {
+  const s = await askShop(state.me, state.token);
+  if (s !== undefined && state.me) { setShop(s); renderAll(); }
+}
 // first: lo que ya se pidió al arrancar, para no pedirlo dos veces
 async function refresh(first = null) {
+  let shop = shopReq || (state.me && askShop(state.me, state.token));
+  shopReq = null;
   const [players, data] = first || await Promise.all([state.backend.players(), state.backend.loadAll()]);
   const before = state.players.map((p) => p.name).join();
   state.players = players;
@@ -254,8 +265,11 @@ async function refresh(first = null) {
     const known = (n) => n === "__team" || players.some((p) => p.name === n);
     for (const k of ["profileName", "medalsFor", "statsFor", "heatFor"]) if (state[k] && !known(state[k])) state[k] = null;
     if (state.bets) loadBets(true);
+    if (before && state.me) shop = askShop(state.me, state.token);
     if (before) Object.assign(data, await state.backend.loadMessages({ full: true })); // los mensajes guardados llevan el nombre viejo
   }
+  shop = await shop;
+  if (shop !== undefined && state.me) setShop(shop);
   Object.assign(state, data);
   $("#netBanner").hidden = true;
   renderAll();
@@ -352,6 +366,7 @@ async function onClick(e) {
   if ((b = q("[data-close-sheet]"))) return closeSheet();
   if (onCoverClick(q)) return;
   if (onBetsClick(t)) return;
+  if (onShopClick(q)) return;
   if (onMuseumClick(q) || onCardClick(q)) return;
   if ((b = q("[data-goto-juicio]"))) { closeSheet(); return gotoJuicio(b.dataset.gotoJuicio); }
   if ((b = q("[data-back]"))) return back();
@@ -469,6 +484,7 @@ function onSubmit(e) {
   if (f.id === "ideaForm") return submitIdea(e);
   if (f.id === "renameForm") return submitRename(e);
   if (f.id === "reportForm") return submitReport(e);
+  if (f.id === "shopForm") return submitShop(e);
   if (f.id === "powerForm") return submitPower(e);
   if (f.id === "chForm") return submitChallenge(e);
   if (f.id === "pinForm") return submitLogin(e);
@@ -483,6 +499,7 @@ function bindEvents() {
   document.addEventListener("submit", onSubmit);
   document.addEventListener("input", (e) => {
     if (e.target.id === "betStake") return slipWin();
+    if (e.target.id === "shopText") return onShopInput();
     if (e.target.id === "futStake") return futWin();
     if (e.target.id === "dinnerBill") return onBill(e.target.value);
     if (e.target.id === "rulesSearch") {
@@ -531,7 +548,7 @@ function buildChrome() {
 /* ------------------------------------------------------------------ */
 /*  Arranque                                                            */
 /* ------------------------------------------------------------------ */
-Object.assign(app, { setMe, gotoJuicio, refresh, renderAll, go, back, fail, openProfile, openLightbox, openPhotoUrl, rankDelta });
+Object.assign(app, { refreshShop, setMe, gotoJuicio, refresh, renderAll, go, back, fail, openProfile, openLightbox, openPhotoUrl, rankDelta });
 
 function noConnection(err) {
   console.warn("arranque", err);
@@ -578,6 +595,7 @@ async function init() {
     try { saved = JSON.parse(localStorage.getItem(KEYS.session) || "null"); } catch {}
     // Con la sesión iniciada se pide todo a la vez: así Inicio sale antes
     data = saved?.token ? state.backend.loadAll() : null;
+    if (saved?.token) shopReq = askShop(saved.me, saved.token);
     data?.catch(() => {}); // si falla, se ve más abajo
     state.players = await state.backend.players();
   } catch (err) {

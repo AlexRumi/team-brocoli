@@ -354,6 +354,13 @@ export async function makeSupabaseBackend() {
       catch (err) { throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v24-apuestas-futuro.sql en Supabase") : err; }
     },
     cashFuture: (name, tok, id, value) => rpc("cash_future", { p_name: name, p_pin: tok, p_id: id, p_value: value }),
+    // Tienda (migración v29)
+    async loadShop(name, tok) {
+      try { return await rpc("shop_state", { p_name: name, p_pin: tok }); }
+      catch (err) { if (missingFn(err.message)) return null; throw err; }
+    },
+    shopBuy: (name, tok, kind, target = null, body = null) => rpc("shop_buy", { p_name: name, p_pin: tok, p_kind: kind, p_target: target, p_body: body }),
+    shopWear: (name, tok, skin) => rpc("shop_wear", { p_name: name, p_pin: tok, p_skin: skin }),
     cancelFuture: (name, tok, id) => rpc("cancel_future", { p_name: name, p_pin: tok, p_id: id }),
     cancelBet: (name, tok, id) => rpc("cancel_bet", { p_name: name, p_pin: tok, p_id: id }),
     savePorra: (name, tok, guess) => rpc("save_porra", { p_name: name, p_pin: tok, p_guess: guess }),
@@ -385,6 +392,11 @@ export function makeDemoBackend() {
   // Las fotos duran 24 h (en la app real las quita la base de datos)
   const fresh = (r) => Date.now() - Date.parse(r.created_at) < 86400000;
   const held = (db, c) => (db.trials || []).some((t) => { const st = t.checkin_id === c.id && trialVerdict(t).status; return st === "pending" || (st === "guilty" && !t.appeal_at && Date.now() - Date.parse(t.created_at) < 96 * 3600000); });
+  const shop = async (name, tok, fn) => {
+    const db = await auth(name, tok), out = fn(await import("./demo-shop.js"), db, namesOf(db));
+    save(db);
+    return out;
+  };
   const bets = async (name, tok, fn) => {
     const db = await auth(name, tok);
     const out = fn(await import("./demo-bets.js"), db, namesOf(db));
@@ -393,7 +405,7 @@ export function makeDemoBackend() {
   };
   const namesOf = (db) => db.names || CONFIG.PLAYERS;
   const pinHash = (db, name, pin) => sha256((db.salts?.[name] || name) + ":" + pin); // el PIN sigue valiendo tras cambiar de nombre
-  const AUTO = /^(📋 Resumen|🎰 Apuestas|🛋️ Toque para|👑 Poder del mes|👑 Sentencia para)/u;
+  const AUTO = /^(📋 Resumen|🎰 Apuestas|🛋️ Toque para|👑 Poder del mes|👑 Sentencia para|😈 Maldad)/u;
   const counts = (msgs) => msgs.filter((m) => !/^(📋 Resumen|🎰 Apuestas)/u.test(m.body || "")).reduce((acc, m) => ((acc[m.player] = (acc[m.player] || 0) + 1), acc), {});
   const chat = (db) => ({
     messages: db.messages.slice(-300), messageCounts: counts(db.messages), reactions: db.reactions,
@@ -700,6 +712,10 @@ export function makeDemoBackend() {
     finishPower: (name, tok) => bets(name, tok, (m, db) => m.finishPower(db)),
     toggleBetsClosed: (name, tok) => bets(name, tok, (m, db, pl) => m.toggleClosed(db, pl)),
     simulateWeek: (name, tok) => bets(name, tok, (m, db, pl) => m.simulateWeek(db, pl, name)),
+    loadShop: (name, tok) => shop(name, tok, (m, db, pl) => m.shopState(db, pl, name)),
+    shopBuy: (name, tok, kind, target, body) => shop(name, tok, (m, db, pl) => m.shopBuy(db, pl, name, kind, target, body)),
+    shopWear: (name, tok, skin) => shop(name, tok, (m, db) => m.shopWear(db, name, skin)),
+    shopDemo: (name, tok, what) => shop(name, tok, (m, db, pl) => m.shopDemo(db, pl, name, what)),
     async laughExcuse(name, tok, id, on) {
       const db = await auth(name, tok), e = db.excuses.find((x) => x.id === id);
       if (!e || e.player === name) throw new Error("No puedes votar tu propia excusa");

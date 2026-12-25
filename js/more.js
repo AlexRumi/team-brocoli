@@ -4,7 +4,7 @@
 /* ------------------------------------------------------------------ */
 import { demoSeason } from "./home.js";
 import { CONFIG } from "../config.js";
-import { state, app, GOAL, DEMO } from "./state.js";
+import { state, app, GOAL, DEMO, effectOn } from "./state.js";
 import { $, esc, plural, joinNames, todayStr, addDays, mondayOf, niceDay, shortDay, monthName, monthShort, addMonths, parseDay, dowIndex, toast, vibrate, errText } from "./util.js";
 import { askFace } from "./face.js";
 import { icon } from "./icons.js";
@@ -22,6 +22,7 @@ const playerChips = (cur, attr, extra = []) => `<div class="chips scroll-x">${[.
 const WRAPPED_FROM = `${CONFIG.SEASON_END.slice(0, 4)}-12-01`;
 const TILES = () => [
   { profile: true, t: "Mi perfil", d: "Tus números, medallas e historial", cls: "wide" },
+  { view: "shop", ic: "store", t: "Tienda", d: todayStr() < CONFIG.SEASON_START ? `Abre el ${Number(CONFIG.SEASON_START.slice(8))} de ${monthName(CONFIG.SEASON_START.slice(0, 7))}` : "Maldades y aspectos a cambio de brocoins", cls: "gold wide" },
   { view: "achievements", ic: "medal", t: "Logros", d: "Medallas y títulos", cls: "gold" },
   { view: "challenges", ic: "target", t: "Retos", d: "Retos semanales del grupo", cls: "green" },
   { view: "stats", ic: "chart", t: "Estadísticas", d: "Meses, medias y comparativas", cls: "green" },
@@ -37,7 +38,6 @@ const TILES = () => [
 ];
 // Lo que está por venir (tanda 2): al hacer cada una, se quita de aquí y pasa a TILES
 const SOON = [
-  { ic: "store", t: "Tienda de brocoins", d: "Gasta tus brocoins en maldades" },
   { ic: "swords", t: "Duelos", d: "Reta a otro y que pague quien pierda" },
   { ic: "dices", t: "Semana loca", d: "Una regla absurda por sorteo" },
 ];
@@ -338,6 +338,7 @@ const RULE_SECTIONS = () => {
     { ic: "🏆", t: "Premios", h: `<ul><li><b>👑 Rey del Gym:</b> más asistencias válidas.</li><li><b>💀 Fucking Loser:</b> más faltas injustificadas.</li><li><b>🔥 El Más Constante:</b> mejor racha de semanas seguidas cumpliendo el mínimo.</li><li><b>👻 El Fantasma:</b> excusas que no colaron en el juicio + planes de "Hoy voy" cancelados el mismo día (hay 10 minutos para deshacer un error). Olvidarse de la app no cuenta.</li><li><b>🚀 El Comeback:</b> el que más mejora del penúltimo al último mes cerrado.</li><li><b>📣 El Motivador:</b> más ánimos 💪 dados en fotos ajenas.</li><li><b>🤝 La Parejita:</b> los dos que más días han entrenado juntos. Solo cuentan los días en que los dos suben su entreno.</li></ul><p class="muted small">El ranking se ordena por asistencias; si hay empate, gana quien tenga menos faltas y, si siguen igual, comparten puesto.</p>` },
     { ic: "💀", t: "Fucking Loser y la cena", h: `<p>Quien acumule más faltas injustificadas durante el periodo será declarado oficialmente <b>FUCKING LOSER DEL PERIODO</b>.</p><ul><li>Paga <b>la mitad de la cena</b>; la otra mitad se reparte entre el resto.</li><li>Sin presupuesto máximo.</li><li>La cena deberá organizarse de común acuerdo.</li><li>En <b>Más → La cena</b> ves quién pagaría hoy y cuánto toca a cada uno.</li><li>Empate: cada implicado paga la mitad de la cena. Si empatan más de dos, pagan entre ellos la cena entera a partes iguales.</li><li>Si empatáis todos o nadie tiene faltas, la cena se paga entre todos a partes iguales.</li><li>Quien abandone el grupo a mitad de temporada sigue contando para la cena con las faltas que tenga ese día.</li></ul>` },
     { ic: "🎰", t: "Apuestas", h: `<ul><li>Se apuesta con <b>brocoins</b>, la moneda del grupo. No valen nada fuera de aquí: empiezas con <b>1.000</b> y recibes <b>100 cada lunes</b> si jugaste la semana anterior (apuesta o porra).</li><li>Apuesta mínima: <b>10 brocoins</b>.</li><li>Se apuesta de lunes a <b>martes a las 23:59</b>. Hasta entonces nadie ve las apuestas de los demás y puedes retirar las tuyas.</li><li>Las <b>cuotas</b> salen de las últimas 8 semanas de cada uno.</li><li>En una <b>combinada</b> se multiplican las cuotas (máximo 100), pero hay que acertarlas todas. Cada jugador solo puede salir una vez.</li><li>No puedes apostar sobre ti, ni a favor ni en contra.</li><li>Se paga desde el <b>martes siguiente a las 12:00</b>, cuando no queden juicios ni recursos de esa semana.</li><li><b>Porra:</b> es gratis. Adivina cuántos entrenos hará cada uno; quien más acierte gana <b>500 brocoins</b>, y si empatan, quien menos se equivoque. Si siguen igual, se reparten. Tienen que jugar al menos dos.</li><li><b>Poder del mes:</b> quien más brocoins gane, sin contar los regalados (la porra sí cuenta), elige una cosa: un mote de una semana para el último, un reto para todos o una sentencia para el último. Se usa una vez.</li><li><b>A futuro:</b> también se apuesta al mes (durante su primera semana) y a la temporada (hasta el 30 de septiembre). De 10 a 500 brocoins cada una, y se ven las de todos. Las cuotas cambian cada noche, pero conservas la tuya. Hasta una semana antes del final puedes hacer <b>Cash Out</b>: cierras la apuesta y cobras ya, ganando o perdiendo según cómo vaya la cosa. En las semanales no hay. Se pagan solas al terminar y no cuentan para los títulos ni para el poder del mes.</li><li>Si alguien está 3 días o más de la semana de vacaciones o lesionado, las apuestas de esa semana sobre él se devuelven.</li><li>No cambian las faltas, el ranking ni la cena.</li></ul>` },
+    { ic: "😈", t: "Tienda de brocoins", h: `<p>En <b>Más → Tienda</b> te gastas los brocoins. Abre con la temporada.</p><ul><li><b>Maldades:</b> cambiarle el avatar a otro 24 h (300), ponerle un mote 3 días (250), cambiarle el cromo una semana (200) o dedicarle un titular en la portada del lunes (200).</li><li>A cada uno solo le puede caer <b>una maldad a la vez</b>. Los titulares van aparte: uno por persona y semana.</li><li><b>Escudo</b> (150): una semana sin que te puedan hacer nada nuevo. No quita lo que ya lleves encima.</li><li><b>Devolverla</b> (350): la última maldad que te han hecho pasa a quien te la hizo. Hay 7 días y una devolución no se puede devolver.</li><li><b>Para ti:</b> una corona de pega en el ranking (200) o tu mensaje fijado en el chat (150), 24 h cada una.</li><li><b>Aspectos:</b> cambian el dibujo de tu cromo de cada mes, nunca los números. Se quedan para siempre. Los de fecha solo se venden en su época.</li><li>Lo comprado no se devuelve. Gastar no resta para los títulos ni para el poder del mes, y nada de esto cambia las faltas, el ranking ni la cena.</li></ul>` },
     { ic: "🎯", t: "Retos y logros", h: `<p>Los <b>retos semanales</b>, las <b>medallas</b>, las <b>estadísticas</b> y el <b>Wrapped</b> son para picarse y reírse: no cambian las faltas, los premios del reglamento ni quién paga la cena.</p><ul><li>Hay <b>medallas ocultas</b>. Salen como «???» hasta que alguien gana la primera.</li><li>El <b>Salón de la fama</b> guarda quién fue el mejor y el peor de cada mes. Las faltas cuentan en el mes en que termina la semana.</li><li><b>La portada:</b> el periódico del grupo. Sale la primera vez que abres la app cada lunes, y los números anteriores están en Más.</li><li><b>Cromos:</b> cada mes tenéis una carta con vuestra media. Casi la mitad es la asistencia; el resto, racha, palabra, labia, ánimo y equipo. Al acabar el mes te espera en Inicio, dentro de un sobre.</li><li><b>Cromos especiales:</b> uno para el mejor de cada semana, otro para la mejor media del mes, uno defectuoso para quien más falte y tres iconos, a los 50, 100 y 150 entrenos. De la semana y del mes solo hay un ganador. Si hay empate, deciden, en este orden, los ánimos recibidos, la mejor racha, quién lleva más tiempo sin ganarlo y quién llegó antes. En el defectuoso, al revés: el que peor lo haya hecho. Se guardan en tu álbum, en <b>Más → Cromos</b>.</li><li><b>Racha del grupo:</b> semanas seguidas en que cumplís todos. Sale en Inicio, con quién la rompió.</li><li><b>Museo de las excusas:</b> las justificaciones ya juzgadas, para siempre. Se votan las más ridículas. Las lesiones no se exponen.</li></ul>` },
     { ic: "🐞", t: "Fallos e ideas", h: `<ul><li>Si algo no funciona, dilo en <b>Configuración → Reportar un fallo</b>.</li><li>Avísalo el mismo día: un fallo no justifica una falta por sí solo.</li><li>¿Echas algo en falta? <b>Configuración → Proponer una novedad</b>.</li></ul>` },
   ];
@@ -577,16 +578,16 @@ export async function onAvatarChosen(file, remove = false) {
 /* ---------------- Editor de avatar: emoji + color ---------------- */
 let avDraft = null;
 export function openAvatarEditor() {
-  avDraft = { ...avatarLook(state.me) };
+  avDraft = { ...avatarLook(state.me, true) };
   renderAvatarEditor();
 }
 function renderAvatarEditor() {
   const hasPhoto = !!state.players.find((p) => p.name === state.me)?.avatar;
-  const { emoji, color } = avDraft;
+  const { emoji, color } = avDraft, prank = effectOn(state.me, "avatar");
   openSheet(`<div class="av-edit">
     <h2 class="sheet-title">Tu avatar</h2>
     <div class="ae-prev" id="aePrev">${avatarPreview(emoji, color, 96)}</div>
-    <p class="muted xs">${hasPhoto ? "Ahora mismo usas una foto. Si guardas un emoji, sustituye a la foto." : "Elige tu emoji y el color de fondo."}</p>
+    <p class="muted xs">${prank ? `Ahora llevas el que te ha puesto ${esc(prank.player)}. El que elijas aquí se verá cuando se le acabe. ` : ""}${hasPhoto ? "Ahora mismo usas una foto. Si guardas un emoji, sustituye a la foto." : "Elige tu emoji y el color de fondo."}</p>
     <div class="ae-colors">${AV_COLORS.map((c) => `<button type="button" class="${c === color ? "sel" : ""}" style="--c:${c}" data-ae-color="${c}" aria-label="Color ${c}"></button>`).join("")}</div>
     <div class="ae-sets">${EMOJI_SETS.map((set) => `<div class="ae-set"><h3>${esc(set.name)}</h3><div class="ae-grid">${set.list.map((e) => `<button type="button" class="${e === emoji ? "sel" : ""}" data-ae-emoji="${e}">${e}</button>`).join("")}</div></div>`).join("")}</div>
     <button class="btn primary wide" data-ae-save>Guardar avatar</button>

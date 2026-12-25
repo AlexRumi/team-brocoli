@@ -4,7 +4,7 @@
 /*  está «en juego» y los cerrados ya no cambian.                        */
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
-import { state, GOAL, DEMO } from "./state.js";
+import { state, GOAL, DEMO, effectOn, skinOf } from "./state.js";
 import { $, esc, plural, todayStr, addDays, addMonths, daysBetween, dayOfTs, monthName, maxDay, minDay, firstOpenDay, mondayOf, weekRange, shortDay } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, openSheet, mascot } from "./ui.js";
@@ -13,6 +13,7 @@ import { openPack, preparePack, cardBack } from "./pack.js";
 import { vhead } from "./ranking.js";
 import { verdict, trialVerdict, inTime, streakAt, untie, tieText, weekWinner, kudosIndex } from "./stats.js";
 import { editionNum } from "./cover.js";
+import { SKINS, skinCard, skinName } from "./skins.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const clamp = (n) => Math.max(1, Math.min(99, Math.round(n)));
@@ -99,6 +100,12 @@ const cardHtml = (c, big = false) => `<div class="cromo ${c.tier} ${c.tier === "
   <div class="cr-name">${esc(c.name)}</div><div class="cr-role">${c.role}</div>
   <div class="cr-st">${STATS.map((x) => `<span><b>${c.v[x.k]}</b>${x.k}</span>`).join("")}</div>
   ${c.tier === "supreme" ? `<div class="cr-ed">${esc(cap(monthName(c.ym)))} ${c.ym.slice(0, 4)}</div>` : ""}</div></div>`; // la fecha, solo donde importa
+
+// Con el aspecto de la tienda (o el que le hayan puesto). El 99 no se tapa con nada
+const dressed = (c, big = false) => { const k = c.tier === "supreme" ? null : skinOf(c.name); return k ? withSkin(c, k, big) : cardHtml(c, big); };
+const withSkin = (c, key, big) => skinCard(c, key, TIER[c.tier], STATS.map((x) => `<span><b>${c.v[x.k]}</b>${x.k}</span>`).join(""), big);
+// Prueba: el cromo de este mes de alguien con un aspecto
+export const tryOn = (name, key, big = false) => withSkin(cardOf(name, [START, [todayStr(), END].reduce(minDay)].reduce(maxDay).slice(0, 7)), key, big);
 
 /* ---------------- El sobre: tu cromo nuevo, sin abrir ---------------- */
 // Hay uno por edición: el de pretemporada y, después, el de cada mes al cerrarse. Se recuerda en el móvil
@@ -267,14 +274,21 @@ function albumTab() {
   return `${packCard()}<div class="card al-sum"><b>${have} de ${all.length}</b><div class="al-bar" role="img" aria-label="${have} de ${all.length} cromos"><i style="width:${Math.round((100 * have) / all.length)}%"></i></div></div>
     ${groups.map(([t, slots]) => `<h3 class="sec-h">${t}</h3><div class="album">${slots.map((s) => (s.items.length
       ? `<button data-album="${s.id}" aria-label="${s.t}${s.items.length > 1 ? `, tienes ${s.items.length}` : ""}"><div class="al-mini">${draw(s.items[0])}${s.items.length > 1 ? `<em>×${s.items.length}</em>` : ""}</div><b>${s.t}</b></button>`
-      : `<div><div class="al-slot">?</div><b>${s.t}</b><small>${s.hint}</small></div>`)).join("")}</div>`).join("")}`;
+      : `<div><div class="al-slot">?</div><b>${s.t}</b><small>${s.hint}</small></div>`)).join("")}</div>`).join("")}${mySkins()}`;
+}
+// Los aspectos comprados van aparte: no cuentan para completar el álbum, que eso se gana entrenando
+function mySkins() {
+  if (!state.shop) return "";
+  const mine = state.shop.skins.filter((s) => s.player === state.me && SKINS[s.skin]);
+  return `<h3 class="sec-h">De la tienda</h3>${mine.length ? `<div class="album">${mine.map((s) => `<button data-skin="${s.skin}"><div class="al-mini">${tryOn(state.me, s.skin)}</div><b>${SKINS[s.skin].t}</b>${s.worn ? "<small>Puesto</small>" : ""}</button>`).join("")}</div>` : ""}
+    <button class="btn ghost wide" data-shop-tab="asp">${icon("store")} ${mine.length ? "Ver más aspectos" : "Ver los aspectos"}</button><p class="muted xs">Los comprados no cuentan para completar el álbum.</p>`;
 }
 function openAlbum(id, i = 0) {
   const items = albumSlots().flatMap((g) => g[1]).find((s) => s.id === id)?.items || [], x = items[i];
   if (!x) return;
   if (x.pre) return openCard(state.me, PRE);
   const label = (y) => (y.week ? weekRange(y.week) : y.ym ? cap(monthName(y.ym)) : "");
-  openSheet(`<div class="cr-open">${items.length > 1 ? `<div class="chips scroll-x cr-months">${items.map((y, n) => `<button class="chip ${n === i ? "active" : ""}" data-album="${id}" data-i="${n}">${esc(label(y))}</button>`).join("")}</div>` : ""}${x.kind ? spBody(x) : monthBody(state.me, x.ym)}<button class="btn ghost wide" data-close-sheet>Cerrar</button></div>`, "tall");
+  openSheet(`<div class="cr-open">${items.length > 1 ? `<div class="chips scroll-x cr-months">${items.map((y, n) => `<button class="chip ${n === i ? "active" : ""}" data-album="${id}" data-i="${n}">${esc(label(y))}</button>`).join("")}</div>` : ""}${x.kind ? spBody(x) : monthBody(state.me, x.ym, true)}<button class="btn ghost wide" data-close-sheet>Cerrar</button></div>`, "tall");
 }
 // Solo demo: un sobre de ejemplo de cada tipo, aunque no se haya ganado
 function tryPack(kind) {
@@ -296,7 +310,7 @@ function monthTab(months, pre, live, list) {
   const today = todayStr(), hide = packMonth();
   return `${months.length > 1 ? `<div class="chips scroll-x cr-months">${months.map((m) => `<button class="chip ${m === month ? "active" : ""}" data-card-month="${m}">${isPre(m) ? "Estreno" : esc(cap(monthName(m)))}</button>`).join("")}</div>` : ""}
     <p class="muted small">${pre ? `Edición de estreno: cada carta es única y no habrá más.${today < START ? " Los cromos con números empiezan en enero." : ""}` : live ? "El mes en curso está en juego: los números cambian con cada entreno y se graban al acabar el mes." : "Colección cerrada. Así acabó cada uno."}</p>
-    <div class="cromos">${list.map((c) => c.name === state.me && hide === month ? closedBtn(month) : `<button data-card="${esc(c.name)}" aria-label="Cromo de ${esc(c.name)}${pre ? "" : `, media ${c.avg}`}">${pre ? preCard(c.name) : cardHtml(c)}</button>`).join("")}</div>`;
+    <div class="cromos">${list.map((c) => c.name === state.me && hide === month ? closedBtn(month) : `<button data-card="${esc(c.name)}" aria-label="Cromo de ${esc(c.name)}${pre ? "" : `, media ${c.avg}`}">${pre ? preCard(c.name) : dressed(c)}</button>`).join("")}</div>`;
 }
 export function openCard(name, ym) {
   const m = ym || month || cardMonths()[0];
@@ -304,10 +318,12 @@ export function openCard(name, ym) {
   if (isPre(m)) return openSheet(`<div class="cr-open">${preCard(name, true)}<p class="center muted small">La lleva quien estaba en la cena del 30 de diciembre de 2026, la noche en que se abrió la app. Con lo que os juguéis aquí se paga la siguiente.</p><button class="btn ghost wide" data-close-sheet>Cerrar</button></div>`);
   openSheet(`<div class="cr-open">${monthBody(name, m)}<button class="btn ghost wide" data-close-sheet>Cerrar</button></div>`, "tall");
 }
-function monthBody(name, m) {
+function monthBody(name, m, plain = false) {
   const c = cardOf(name, m), months = cardMonths().filter((x) => !isPre(x)), before = months[months.indexOf(m) + 1];
   const d = before ? c.avg - cardOf(name, before).avg : 0;
-  return `${cardHtml(c, true)}
+  const by = !plain && c.tier !== "supreme" && effectOn(name, "cromo"), skin = !plain && c.tier !== "supreme" && skinOf(name);
+  return `${plain ? cardHtml(c, true) : dressed(c, true)}
+    ${skin ? `<p class="center muted small">${by ? `${esc(by.player)} le ha puesto «${esc(skinName(skin))}» hasta el ${esc(shortDay(dayOfTs(by.ends_at)))}. Los números son los suyos.` : `Aspecto: ${esc(skinName(skin))}. Es de la tienda.`}</p>` : ""}
     ${before ? `<p class="center small ${d < 0 ? "cr-down" : d ? "cr-up" : "muted"}">${d ? `${d > 0 ? "Sube" : "Baja"} ${Math.abs(d)} desde ${esc(monthName(before))}` : `Igual que en ${esc(monthName(before))}`}</p>` : ""}
     ${whyList(c)}
     <p class="muted xs">La asistencia es casi la mitad de la media. Bronce hasta 64, plata desde 65, oro desde 75 y leyenda desde 90. El 99 es otra historia: cinco entrenos por semana todo el mes, nueve semanas seguidas cumpliendo y ninguna rajada.</p>`;

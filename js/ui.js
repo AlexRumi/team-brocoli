@@ -18,8 +18,8 @@ export const EMOJI_SETS = [
 ];
 export const defaultEmoji = (name) => DEFAULT_EMOJIS[playerIndex(name) % DEFAULT_EMOJIS.length];
 export const defaultColor = (name) => AV_COLORS[playerIndex(name) % AV_COLORS.length];
-export const avatarLook = (name) => {
-  const st = styleOf(name);
+export const avatarLook = (name, raw = false) => {
+  const st = styleOf(name, raw);
   return { emoji: st.emoji || defaultEmoji(name), color: /^#[0-9a-f]{6}$/i.test(st.color || "") ? st.color : defaultColor(name) };
 };
 
