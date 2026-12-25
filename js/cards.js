@@ -93,7 +93,7 @@ const TIER = { bronze: "Bronce", silver: "Plata", gold: "Oro", legend: "Leyenda"
 const CANVAS = `<svg class="deco" viewBox="0 0 180 310" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#000" stroke-width=".5" opacity=".35"><path d="M20 0l8 40-14 30 10 44M150 0l-9 34 16 28-8 50M60 0l5 22-12 18M118 160l10-30-6-22M40 160l-4-26 14-20"/></g></svg>`;
 const preCard = (name, big = false) => `<div class="cromo estreno ${big ? "big" : ""}"><div class="cr-in">${CANVAS}
   <div class="cr-top">${avatar(name, 72, "cr-av")}</div><span class="cr-uno">1/1</span>
-  <div class="cr-placa"><div class="cr-name">${esc(name)}</div><div class="cr-role">Fundador</div><p>Estuvo el día que<br>empezó la desgracia</p><div class="cr-ed">30 de diciembre de 2026</div></div></div></div>`;
+  <div class="cr-placa"><div class="cr-name">${esc(name)}</div><div class="cr-role">Fundador</div><p>Estuvo el día que<br>empezó la desgracia</p></div></div></div>`;
 const cardHtml = (c, big = false) => `<div class="cromo ${c.tier} ${c.tier === "supreme" ? "" : "nod"} ${big ? "big" : ""}"><div class="cr-in">
   <div class="cr-top"><div class="cr-avg"><b>${c.avg}</b><small>${TIER[c.tier]}</small></div>${avatar(c.name, 72, "cr-av")}</div>
   <div class="cr-name">${esc(c.name)}</div><div class="cr-role">${c.role}</div>
