@@ -123,6 +123,14 @@ export async function makeSupabaseBackend() {
     hasTrials = true;
     return check({ data, error });
   };
+  // Fecha de la cena (migración v31): undefined si aún no está
+  let hasDinner = false;
+  const loadDinner = async () => {
+    const { data, error } = await sb.from("dinners").select("day").eq("year", Number(CONFIG.SEASON_END.slice(0, 4)));
+    if (error) { if (hasDinner) throw error; return undefined; }
+    hasDinner = true;
+    return data[0]?.day || null;
+  };
   let hasReacts = false; // migración v12
   const loadReacts = async () => {
     const { data, error } = await sb.from("story_reactions").select("story,owner,player,emoji,created_at").order("created_at", { ascending: false }).limit(500);
@@ -170,7 +178,7 @@ export async function makeSupabaseBackend() {
       try { await rpc("logout_session", { p_name: name, p_token: token, p_all: all }); } catch {}
     },
     async loadAll() {
-      const [checkins, plans, excuses, kudos, challenges, chat, nudges, stories, trials, storyReacts] = await Promise.all([
+      const [checkins, plans, excuses, kudos, challenges, chat, nudges, stories, trials, storyReacts, dinner] = await Promise.all([
         loadCheckins(),
         // at_time llega con migracion-v4; si aún no está, se cargan los planes sin hora
         selectAll("plans", "player,day,created_at,cancelled_at,at_time").catch(() => selectAll("plans", "player,day,created_at,cancelled_at")),
@@ -182,11 +190,13 @@ export async function makeSupabaseBackend() {
         loadStories(),
         loadTrials(),
         loadReacts(),
+        loadDinner(),
       ]);
       return {
         allCheckins: checkins,
         trials, hasTrials, storyReacts,
         plans,
+        dinner,
         nudges,
         stories,
         excuses,
@@ -303,6 +313,7 @@ export async function makeSupabaseBackend() {
       try { return await rpc("add_player", { p_name: name, p_pin: tok, p_new: who }); }
       catch (err) { throw missingFn(err.message) ? new Error("Falta ejecutar migracion-v15-invitar.sql en Supabase") : err; }
     },
+    setDinner: (name, tok, day) => rpc("set_dinner", { p_name: name, p_pin: tok, p_day: day }),
     removePlayer: (name, tok, who) => rpc("remove_player", { p_name: name, p_pin: tok, p_who: who }),
     async resetPin(name, tok, who) {
       try { await rpc("reset_pin", { p_name: name, p_pin: tok, p_who: who }); }
@@ -417,7 +428,7 @@ export function makeDemoBackend() {
   };
   const namesOf = (db) => db.names || CONFIG.PLAYERS;
   const pinHash = (db, name, pin) => sha256((db.salts?.[name] || name) + ":" + pin); // el PIN sigue valiendo tras cambiar de nombre
-  const AUTO = /^(📋 Resumen|🎰 Apuestas|🛋️ Toque para|👑 Poder del mes|👑 Sentencia para|😈 Maldad|😈 Reto|⚔️ Duelo|🎲 Semana loca)/u;
+  const AUTO = /^(📋 Resumen|🎰 Apuestas|🛋️ Toque para|👑 Poder del mes|👑 Sentencia para|😈 Maldad|😈 Reto|⚔️ Duelo|🎲 Semana loca|🍽️ Cena de Navidad)/u;
   const counts = (msgs) => msgs.filter((m) => !/^(📋 Resumen|🎰 Apuestas|⚔️ Duelos|🎲 Semana loca)/u.test(m.body || "")).reduce((acc, m) => ((acc[m.player] = (acc[m.player] || 0) + 1), acc), {});
   const chat = (db) => ({
     messages: db.messages.slice(-300), messageCounts: counts(db.messages), reactions: db.reactions,
@@ -452,7 +463,7 @@ export function makeDemoBackend() {
         stories: (db.stories || []).filter(fresh),
         trials: db.trials || [], hasTrials: true, storyReacts: db.storyReacts || [],
         allCheckins: db.checkins.map((c) => (fresh(c) || held(db, c) ? c : { ...c, url: null })).sort((a, b) => b.created_at.localeCompare(a.created_at)),
-        plans: db.plans, nudges: db.nudges || [], excuses: db.excuses.map((e) => ({ votes: [], ...e })), kudos: db.kudos, challenges: db.challenges,
+        dinner: db.dinner || null, plans: db.plans, nudges: db.nudges || [], excuses: db.excuses.map((e) => ({ votes: [], ...e })), kudos: db.kudos, challenges: db.challenges,
         ...chat(db),
       };
     },
@@ -622,6 +633,13 @@ export function makeDemoBackend() {
       db.messages.push({ id: Date.now(), player: name, body: `🥦 ${who} se une al Team Brócoli`, url: null, created_at: new Date().toISOString(), reply_to: null, pinned_at: null, pinned_by: null });
       save(db);
       return who;
+    },
+    async setDinner(name, tok, day) {
+      const db = await auth(name, tok);
+      if ((db.dinner || null) === day) return;
+      db.dinner = day;
+      (await import("./demo-bets.js")).say(db, name, `🍽️ Cena de Navidad: ${day ? `el ${new Date(day + "T12:00:00Z").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).replace(",", "")}` : "fecha por decidir"}`);
+      save(db);
     },
     async removePlayer(name, tok, who) {
       const db = await auth(name, tok);

@@ -1,12 +1,11 @@
 /* ------------------------------------------------------------------ */
 /*  RANKING con podio y filtros · PERFILES personales                   */
 /* ------------------------------------------------------------------ */
-import { CONFIG } from "../config.js";
 import { state, GOAL, effectOn } from "./state.js";
 import { esc, plural, joinNames, niceDay, shortDay, addMonths, monthShort, todayStr } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, medalSvg, barChart } from "./ui.js";
-import { awayOn, verdict, excuseLabel, trialVerdict, rankingFor, RANK_FILTERS, medalsFor, monthlyCounts, fmtAvg, seasonName } from "./stats.js";
+import { awayOn, verdict, excuseLabel, trialVerdict, rankingFor, RANK_FILTERS, medalsFor, monthlyCounts, fmtAvg, seasonName, dinnerDone } from "./stats.js";
 import { moteOf, betTitles } from "./bets.js";
 import { idleDays, NUDGE_MIN_DAYS, nudgedToday } from "./home.js";
 
@@ -47,7 +46,7 @@ export function renderRanking() {
     <div class="seg filters" role="tablist">${RANK_FILTERS.map((f) => `<button role="tab" class="${state.rankFilter === f.key ? "active" : ""}" data-rank="${f.key}">${f.label}</button>`).join("")}</div>
     ${podiumHtml}
     <ol class="ranking">${list}</ol>
-    ${general && state.stats.dinnerWho.length && state.stats.dinnerWho.length < rows.length ? `<button class="card wg-end bad" style="margin-top:14px" data-go="seasons"><span class="tile-ic">${icon("skull")}</span><span><b>Fucking Loser máximo${todayStr() > CONFIG.SEASON_END ? "" : ", de momento"}</b><small>${esc(joinNames(state.stats.dinnerWho))}. ${todayStr() > CONFIG.SEASON_END ? (state.stats.dinnerWho.length > 1 ? "Pagan" : "Paga") : state.stats.dinnerWho.length > 1 ? "Pagarían" : "Pagaría"} ${state.stats.dinnerWho.length > 2 ? "la cena" : "la mitad de la cena"} de Navidad.</small></span>${icon("chevron")}</button>` : ""}
+    ${general && state.stats.dinnerWho.length && state.stats.dinnerWho.length < rows.length ? `<button class="card wg-end bad" style="margin-top:14px" data-go="seasons"><span class="tile-ic">${icon("skull")}</span><span><b>Fucking Loser máximo${dinnerDone() ? "" : ", de momento"}</b><small>${esc(joinNames(state.stats.dinnerWho))}. ${dinnerDone() ? (state.stats.dinnerWho.length > 1 ? "Pagan" : "Paga") : state.stats.dinnerWho.length > 1 ? "Pagarían" : "Pagaría"} ${state.stats.dinnerWho.length > 2 ? "la cena" : "la mitad de la cena"} de Navidad.</small></span>${icon("chevron")}</button>` : ""}
     ${fakes.length ? `<p class="muted xs">👑 La corona de ${esc(joinNames(fakes))} es de pega: la ha comprado en la tienda.</p>` : ""}
     <p class="muted xs rank-note">${esc(note)} ${official ? `Ordenado por asistencias; si empatan, menos faltas; si siguen igual, comparten puesto. Cada semana cerrada por debajo de ${GOAL} suma faltas.` : general ? "Quien más faltas tenga de media al acabar las tres paga la mitad de la cena de Navidad." : "Los títulos se reparten con la de Temporada."}</p>
     <div class="card awards"><div class="card-h"><h2>${icon("star", "gold")} Premios especiales</h2><span class="muted xs">${state.stats.preseason ? "" : esc(seasonName(state.stats.season))}</span></div>

@@ -4,11 +4,11 @@
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
 import { state, DEMO } from "./state.js";
-import { $, esc, plural, joinNames, todayStr, daysBetween, shortDay, firstOpenDay } from "./util.js";
+import { $, esc, plural, joinNames, todayStr, daysBetween, shortDay, niceDay, firstOpenDay } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar } from "./ui.js";
 import { vhead } from "./ranking.js";
-import { SEASONS, seasonName, seasonRanking, generalRanking, fmtAvg, trialVerdict, verdict } from "./stats.js";
+import { SEASONS, seasonName, seasonRanking, generalRanking, dinnerCut, dinnerDone, fmtAvg, trialVerdict, verdict } from "./stats.js";
 
 const faces = (who, size = 34) => `<span class="fm-av">${who.map((n) => avatar(n, size)).join("")}</span>`;
 const isClosed = (s) => s.to < firstOpenDay();
@@ -33,9 +33,9 @@ function block(s) {
 /* ---------------- Pantalla ---------------- */
 let tab = "faltas";
 export function renderSeasons() {
-  const today = todayStr(), begun = SEASONS.filter((s) => s.from <= today), pre = !begun.length, over = isClosed(SEASONS.at(-1));
+  const today = todayStr(), begun = SEASONS.filter((s) => s.from <= today), pre = !begun.length, over = dinnerDone(), early = state.dinner && dinnerCut() < CONFIG.SEASON_END;
   const g = generalRanking(), who = state.stats.dinnerWho, all = who.length === g.length, k = tab === "faltas" ? "faltas" : "n";
-  const cols = SEASONS.map((s) => (s.from <= today ? Object.fromEntries(seasonRanking(s).map((r) => [r.name, r[k]])) : null));
+  const cols = SEASONS.map((s) => (s.from <= today ? Object.fromEntries(seasonRanking(s, dinnerCut()).map((r) => [r.name, r[k]])) : null));
   const rows = [...g].sort((a, b) => b[k] - a[k] || a.name.localeCompare(b.name)), max = Math.max(0, ...rows.map((r) => r[k]));
   const head = pre ? { ic: "🍽️", t: "Aún no hay ninguno", d: `La ${seasonName(SEASONS[0]).toLowerCase()} empieza el ${shortDay(SEASONS[0].from)}.` }
     : !who.length ? { ic: "🥦", t: "Nadie", d: "Ni una falta entre todos. Sospechoso." } : all ? { ic: "🍽️", t: "Empatáis todos", d: "La cena, a partes iguales." }
@@ -43,13 +43,13 @@ export function renderSeasons() {
   $("#view-seasons").innerHTML = `${vhead("Temporadas", icon("trophy", "gold"), true)}
     <p class="muted small">Tres al año. En cada una hay un Rey del Gym y un Fucking Loser, y las faltas vuelven a cero. La media de las tres decide el <b>Fucking Loser máximo</b>, que paga la mitad de la cena de Navidad.</p>
     <div class="card dn-top ${head.ic ? "" : "bad"}"><span class="muted xs">${over ? `Fucking Loser máximo de ${year}` : "Fucking Loser máximo, de momento"}</span>
-      ${head.ic ? `<span class="dn-ic">${head.ic}</span>` : faces(who, 64)}<b>${esc(head.t)}</b><p>${esc(head.d)}</p>
+      ${head.ic ? `<span class="dn-ic">${head.ic}</span>` : faces(who, 64)}<b>${esc(head.t)}</b><p>${esc(head.d)}</p>${state.dinner ? `<span class="count-pill">Cena: ${esc(niceDay(state.dinner))}</span>` : ""}
       <button class="btn ghost sm" data-go="dinner">${icon("utensils")} Ver la cena</button></div>
     <div class="card"><div class="card-h"><h2>General</h2><span class="muted xs">${begun.length > 1 ? `media de ${begun.length} temporadas` : year}</span></div>
       <div class="seg sm" role="group" aria-label="Qué ver">${[["faltas", "Faltas"], ["n", "Entrenos"]].map(([x, t]) => `<button class="${x === tab ? "active" : ""}" aria-pressed="${x === tab}" data-sea-tab="${x}">${t}</button>`).join("")}</div>
       <table class="ct-t se-t"><thead><tr><th></th>${SEASONS.map((s) => `<th>${s.n}.ª</th>`).join("")}<th>Media</th></tr></thead><tbody>
       ${rows.map((r) => `<tr data-profile="${esc(r.name)}"><th>${avatar(r.name, 28)}${esc(r.name)}</th>${cols.map((c) => `<td class="${c ? "" : "off"}">${c ? c[r.name] : "–"}</td>`).join("")}<td class="md ${max && r[k] === max ? (k === "n" ? "ok" : "bad") : ""}">${pre ? "–" : fmtAvg(k === "n" ? r.avgN : r.avgF)}</td></tr>`).join("")}</tbody></table>
-      <p class="muted xs">${pre ? "Lo de antes de la temporada no cuenta." : over ? "Cuentas cerradas." : "Se reparte entre las temporadas empezadas, contando la que está en juego: al empezar una nueva, la media de todos baja de golpe."}</p></div>
+      <p class="muted xs">${pre ? "Lo de antes de la temporada no cuenta." : over ? "Cuentas cerradas." : early ? `Para la cena cuentan las semanas cerradas hasta el ${esc(shortDay(dinnerCut()))}.` : "Se reparte entre las temporadas empezadas, contando la que está en juego: al empezar una nueva, la media de todos baja de golpe."}</p></div>
     <h3 class="sec-h">Una a una</h3>
     ${[...begun].reverse().map(block).join("")}
     ${SEASONS.filter((s) => s.from > today).map((s) => `<div class="card se-next"><b>${seasonName(s)}</b><span class="muted small">${esc(shortDay(s.from))} – ${esc(shortDay(s.to))}</span></div>`).join("")}

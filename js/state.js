@@ -37,6 +37,7 @@ export const state = {
   messages: [],         // [{id, player, body, url, created_at, reply_to, pinned_at, pinned_by}]
   messageCounts: {},
   challenges: [],
+  dinner: undefined,    // fecha de la cena de Navidad (null sin decidir; undefined si falta la migración v31)
   stats: null,
   view: "login",
   prevView: "home",

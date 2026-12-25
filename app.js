@@ -25,7 +25,7 @@ import { renderBets, loadBets, clearBets, onBetsClick, slipWin, submitPower } fr
 import { pickPhoto, askFrom, photoPickOpen, closePhotoPick } from "./js/photo.js";
 import { futWin } from "./js/futures.js";
 import { renderSeasons, onSeasonClick } from "./js/seasons.js";
-import { renderFame, renderDinner, onBill } from "./js/fame.js";
+import { renderFame, renderDinner, onBill, openDinnerDate, saveDinner } from "./js/fame.js";
 import { openMine, showPre, forgetPacks, renamePacks, renderCards, onCardClick } from "./js/cards.js";
 import { renderDuels, renderCrazy, onDuelClick, onDuelInput, submitDuel } from "./js/duels.js";
 import { renderShop, onShopClick, submitShop, onShopInput, setShop } from "./js/shop.js";
@@ -404,6 +404,8 @@ async function onClick(e) {
   }
   if ((b = q("[data-profile]"))) return openProfile(b.dataset.profile);
   if (q("[data-demo-first]")) { go("home"); const w = askFace(); keepSteps(); w.then(() => { showPre(); keepSteps(); }); return; }
+  if (q("[data-dinner-edit]")) return openDinnerDate();
+  if (q("[data-dinner-clear]")) return saveDinner(true);
   if ((b = q("[data-edit-avatar]"))) return openAvatarEditor();
   if ((b = q("[data-ae-emoji]"))) return avatarEditorPick("emoji", b.dataset.aeEmoji);
   if ((b = q("[data-ae-color]"))) return avatarEditorPick("color", b.dataset.aeColor);
@@ -488,6 +490,7 @@ function onSubmit(e) {
   if (f.id === "reportForm") return submitReport(e);
   if (f.id === "shopForm") return submitShop(e);
   if (f.id === "duelForm") return submitDuel(e);
+  if (f.id === "dinnerForm") { e.preventDefault(); return saveDinner(); }
   if (f.id === "powerForm") return submitPower(e);
   if (f.id === "chForm") return submitChallenge(e);
   if (f.id === "pinForm") return submitLogin(e);

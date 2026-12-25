@@ -245,6 +245,7 @@ export async function refreshChat(force = false, { msgs = true, reacts = true, g
     || reactions.length !== state.reactions.length || (pinnedMessage?.id ?? null) !== (state.pinnedMessage?.id ?? null);
   const had = new Set(state.messages.map((m) => m.id)), prank = messages.some((m) => /^(😈 (Maldad|Reto)|⚔️ Duelo|🎲 Semana loca)/u.test(m.body || "") && !had.has(m.id));
   Object.assign(state, { messages, messageCounts, reactions, pinnedMessage });
+  if (messages.some((m) => (m.body || "").startsWith("🍽️ Cena de Navidad") && !had.has(m.id))) app.refresh?.().catch((err) => console.warn("cena", err));
   if (prank) app.refreshShop?.(); // que se vea al momento
   if (changed) {
     app.renderAll();

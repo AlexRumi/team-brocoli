@@ -79,6 +79,10 @@ export const SEASONS = (() => {
 export const seasonOn = (day) => [...SEASONS].reverse().find((s) => s.from <= day) || SEASONS[0];
 export const seasonName = (s) => `${s.n}.ª temporada`;
 
+// La cena se decide con las semanas ya cerradas ese día: hasta el domingo anterior. Si cae después de la última, cuentan todas
+export const dinnerCut = () => (state.dinner ? minDay(addDays(mondayOf(state.dinner), -1), CONFIG.SEASON_END) : CONFIG.SEASON_END);
+export const dinnerDone = () => firstOpenDay() > dinnerCut();
+
 /* ---------------- Entrenar juntos ---------------- */
 export const withMates = (c) => (c.mates?.length ? ` con ${joinNames(c.mates)}` : "");
 // Días que cada pareja ha entrenado junta: [{ a, b, n }]. Solo cuentan si los dos han subido su entreno ese día
@@ -167,7 +171,7 @@ export function computeStats() {
     const allDays = new Set(state.checkins.filter((c) => c.player === name).map((c) => c.day));
 
     return {
-      name, sea, days, allDays, justified, weeks, faltas, required, achieved, streakReached,
+      name, sea, dinF: weeks.filter((w) => w.to <= dinnerCut()).reduce((a, w) => a + w.missing, 0), days, allDays, justified, weeks, faltas, required, achieved, streakReached,
       pct: required ? Math.round((100 * achieved) / required) : null,
       total: inSeason, allTime: days.size, week, weekJ, weekGoal, streak, bestStreak,
       cancels: cancels.length, comeback, kudosGiven, kudosReceived, messages, motivation,
@@ -199,7 +203,7 @@ export function computeStats() {
     { key: "pareja", emoji: "🤝", name: "La Parejita", desc: "Los dos que más días han entrenado juntos (dos como mínimo). Hay que etiquetarse al subir la foto y que los dos suban su entreno.", who: [...new Set(duo.flatMap((p) => [p.a, p.b]))], label: duo.map((p) => `${p.a} y ${p.b}`).join(" · "), unit: () => plural(duo[0].n, "día juntos", "días juntos") },
   ];
   const byName = Object.fromEntries(stats.map((s) => [s.name, s]));
-  const reyWho = awards[0].who, loserWho = awards[1].who, dinnerWho = leaders("faltas"); // dinnerWho: el del año, que paga la cena
+  const reyWho = awards[0].who, loserWho = awards[1].who, dinnerWho = leaders("dinF"); // dinnerWho: el del año, que paga la cena
   let mid = -1, midPos = 0;
   setPos(stats, (s) => s.attendance, (s) => s.sea.faltas);
   stats.forEach((s) => {
@@ -306,11 +310,11 @@ export function rankingFor(kind) {
 }
 
 // Entrenos y faltas de una temporada
-export const seasonRanking = (s) => rankRows(s.from, s.to);
+export const seasonRanking = (s, last = s.to) => rankRows(s.from, minDay(s.to, last));
 // El año entero y su media por temporada empezada. Se divide igual para todos: gana y pierde el mismo que en el total del año
 export function generalRanking() {
   const { today, preseason, stats, dinnerWho } = state.stats, k = Math.max(1, SEASONS.filter((s) => s.from <= today).length);
-  const rows = rankRows(preseason ? "0000-01-01" : CONFIG.SEASON_START, minDay(today, CONFIG.SEASON_END)), best = Math.max(1, ...rows.map((r) => r.n));
+  const rows = rankRows(preseason ? "0000-01-01" : CONFIG.SEASON_START, minDay(today, dinnerCut())), best = Math.max(1, ...rows.map((r) => r.n));
   return rows.map((r) => ({ ...r, avgN: r.n / k, avgF: r.faltas / k, avg: !preseason && k > 1,
     title: dinnerWho.includes(r.name) && dinnerWho.length < stats.length ? "💀 Loser máximo" : !preseason && r.n === best ? "👑 Rey del año" : "" }));
 }
