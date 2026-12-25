@@ -1081,7 +1081,7 @@ i.j { background: var(--gold); opacity: .8; }
 .cromo .av { box-shadow: none; } @media (max-width: 350px) { .cromos .cr-top .av { zoom: .86; } }
 .cr-name { height: 30px; font: 800 1.5rem/30px var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cr-role { height: 18px; font-size: .76rem; line-height: 18px; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cr-st { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 23px; gap: 0 8px; margin-top: 8px; padding-top: 7px; border-top: 1px solid color-mix(in srgb, var(--a) 55%, transparent); } .cr-st span { display: flex; justify-content: center; align-items: baseline; gap: 5px; font-size: .74rem; } .cr-st b { min-width: 1.3em; text-align: right; font: 800 1.15rem/23px var(--display); }
-.cr-ed { margin-top: 5px; font-size: .68rem; line-height: 16px; opacity: .75; }
+.cr-ed { margin-top: 13px; font-size: .68rem; line-height: 16px; opacity: .75; }
 .cromo .deco { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 /* Estreno: el plato de la cena, con cubiertos y mantel */
 .cromo.estreno { --a: #f1cf73; padding: 4px; border-radius: 14px; background: linear-gradient(140deg, #fff3c4, #c2912c 30%, #7a5512 52%, #ffe7a0 76%, #b8821f); color: #fff6dc; }
@@ -1105,8 +1105,8 @@ i.j { background: var(--gold); opacity: .8; }
 .cromo.semana .av { border-radius: 4px; position: relative; background: #d8cba6 !important; } .cromo.semana .av::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle, rgba(25, 26, 22, .42) 28%, transparent 32%) 0 0 / 4px 4px; mix-blend-mode: multiply; } .cromo.semana .av i, .cromo.semana .av img { filter: grayscale(1) contrast(1.25); } .cromo.semana .av img { border-radius: 4px; }
 /* Brócoli del mes: laurel y rayos */
 .cromo.mes { --a: #f1c75b; --b: #7a5a12; padding: 2px; background: none; border-radius: 0; color: #fff4d2; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .55)); }
-.cromo.mes::before { content: ""; position: absolute; inset: 0; background: linear-gradient(160deg, #fff0b8, #c08a1f 30%, #6e4c0b 55%, #f6d678 80%, #a87516); clip-path: polygon(8% 0, 92% 0, 100% 5%, 100% 87%, 50% 100%, 0 87%, 0 5%); }
-.cromo.mes .cr-in { border-radius: 0; padding: 12px 12px 0; clip-path: polygon(calc(8% + 1px) 3px, calc(92% - 1px) 3px, calc(100% - 3px) 5.6%, calc(100% - 3px) 86.2%, 50% calc(100% - 4px), 3px 86.2%, 3px 5.6%); background: repeating-conic-gradient(from 0deg at 50% 24%, rgba(241, 199, 91, .16) 0 7deg, transparent 7deg 15deg), radial-gradient(80% 50% at 50% 24%, #1f7a45, #0a3b22 60%, #052013); }
+.cromo.mes::before { content: ""; position: absolute; inset: 0; background: linear-gradient(160deg, #fff0b8, #c08a1f 30%, #6e4c0b 55%, #f6d678 80%, #a87516); clip-path: polygon(8% 0, 92% 0, 100% 5%, 100% 91%, 50% 100%, 0 91%, 0 5%); }
+.cromo.mes .cr-in { border-radius: 0; padding: 12px 12px 0; clip-path: polygon(calc(8% + 1px) 3px, calc(92% - 1px) 3px, calc(100% - 3px) 5.6%, calc(100% - 3px) 90.2%, 50% calc(100% - 4px), 3px 90.2%, 3px 5.6%); background: repeating-conic-gradient(from 0deg at 50% 24%, rgba(241, 199, 91, .16) 0 7deg, transparent 7deg 15deg), radial-gradient(80% 50% at 50% 24%, #1f7a45, #0a3b22 60%, #052013); }
 .cromo.mes .deco { inset: 9px 0 auto; height: 74px; } .cromo.mes .cr-top { justify-content: flex-end; } .cromo.mes .av { zoom: .76; } .cromo.mes .cr-avg { margin-top: 17px; } .cromo.mes .cr-avg b { font-size: 2.1rem; color: #ffdf85; } .cromo.mes .cr-avg small { filter: none; }
 /* Defectuoso: roto y pegado con celo */
 .cromo.roto { --a: #a5352b; padding: 2px; background: none; border-radius: 6px; color: #f1dcd6; filter: drop-shadow(0 6px 9px rgba(0, 0, 0, .5)); }
@@ -1125,6 +1125,9 @@ i.j { background: var(--gold); opacity: .8; }
 .album { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 8px; } .album > * { padding: 0; min-width: 0; text-align: center; font-size: .78rem; line-height: 1.25; } .album > button { align-self: start; } .album b { display: block; margin-top: 6px; } .album small { display: block; color: var(--muted); font-size: .72rem; }
 .al-mini { position: relative; height: 158px; display: grid; justify-content: center; } .al-mini > .cromo { width: 180px; zoom: .5; } .al-mini em { position: absolute; right: 2px; top: -5px; min-width: 26px; padding: 3px 7px; border-radius: 20px; background: var(--green); color: var(--green-ink); font: 700 .78rem/1.2 Inter, sans-serif; }
 .al-slot { width: 90px; max-width: 100%; height: 158px; margin: 0 auto; border: 2px dashed #3b443b; border-radius: 12px; display: grid; place-items: center; font: 800 2rem var(--display); color: #6d7a6d; }
+/* Sin fecha, los números respiran más. Con fecha, va separada y abajo */
+.nod .cr-st { grid-auto-rows: 28px; margin-top: 10px; padding-top: 9px; } .nod .cr-st b { font-size: 1.25rem; line-height: 28px; }
+.cromo.estreno .cr-ed { margin-top: 7px; } .cromo.semana .cr-ed { margin-top: 10px; }
 .cromo.big { width: 186px; zoom: 1.4; margin: 2px auto 10px; }
 .cr-back { height: 316px; border-radius: 22px; border: 3px solid color-mix(in srgb, var(--glow) 75%, #fff); display: grid; place-items: center; box-shadow: 0 0 26px color-mix(in srgb, var(--glow) 60%, transparent);
   background: radial-gradient(circle at 50% 50%, rgba(139, 211, 70, .45), transparent 62%), repeating-linear-gradient(45deg, rgba(139, 211, 70, .13) 0 2px, transparent 2px 12px), repeating-linear-gradient(-45deg, rgba(139, 211, 70, .13) 0 2px, transparent 2px 12px), #0f1f0b; } .cr-back img { width: 82%; }

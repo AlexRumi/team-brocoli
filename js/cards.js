@@ -5,7 +5,7 @@
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
 import { state, GOAL, DEMO } from "./state.js";
-import { $, esc, plural, todayStr, addDays, addMonths, daysBetween, dayOfTs, monthName, monthShort, maxDay, minDay, firstOpenDay, mondayOf, weekRange, shortDay } from "./util.js";
+import { $, esc, plural, todayStr, addDays, addMonths, daysBetween, dayOfTs, monthName, maxDay, minDay, firstOpenDay, mondayOf, weekRange, shortDay } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, openSheet, mascot } from "./ui.js";
 import { app } from "./state.js";
@@ -92,12 +92,12 @@ const TIER = { bronze: "Bronce", silver: "Plata", gold: "Oro", legend: "Leyenda"
 const CUTLERY = `<svg class="deco" viewBox="0 0 180 120" fill="none" stroke="#f1cf73" stroke-width="3" stroke-linecap="round"><path d="M12 26v18a7 7 0 0 0 14 0V26M19 26v72"/><path d="M157 98V26c10 6 11 26 9 40h-9"/></svg>`;
 const preCard = (name, big = false) => `<div class="cromo estreno ${big ? "big" : ""}"><div class="cr-in">${CUTLERY}
   <div class="cr-top">${avatar(name, 72, "cr-av")}</div><div class="cr-name">${esc(name)}</div><div class="cr-role">Fundador</div>
-  <div class="cr-pre"><b>N.º ${founders().findIndex((p) => p.name === name) + 1} de ${founders().length}</b><span>Estuvo el día que<br>empezó la desgracia</span></div><div class="cr-ed">30 de diciembre de 2026</div></div></div>`;
-const cardHtml = (c, big = false) => `<div class="cromo ${c.tier} ${big ? "big" : ""}"><div class="cr-in">
+  <div class="cr-pre"><b>1/1</b><span>Estuvo el día que<br>empezó la desgracia</span></div><div class="cr-ed">30 de diciembre de 2026</div></div></div>`;
+const cardHtml = (c, big = false) => `<div class="cromo ${c.tier} ${c.tier === "supreme" ? "" : "nod"} ${big ? "big" : ""}"><div class="cr-in">
   <div class="cr-top"><div class="cr-avg"><b>${c.avg}</b><small>${TIER[c.tier]}</small></div>${avatar(c.name, 72, "cr-av")}</div>
   <div class="cr-name">${esc(c.name)}</div><div class="cr-role">${c.role}</div>
   <div class="cr-st">${STATS.map((x) => `<span><b>${c.v[x.k]}</b>${x.k}</span>`).join("")}</div>
-  <div class="cr-ed">${esc(monthShort(c.ym))} ${c.ym.slice(0, 4)}</div></div></div>`;
+  ${c.tier === "supreme" ? `<div class="cr-ed">${esc(cap(monthName(c.ym)))} ${c.ym.slice(0, 4)}</div>` : ""}</div></div>`; // la fecha, solo donde importa
 
 /* ---------------- El sobre: tu cromo nuevo, sin abrir ---------------- */
 // Hay uno por edición: el de pretemporada y, después, el de cada mes al cerrarse. Se recuerda en el móvil
@@ -293,7 +293,7 @@ export function renderCards() {
 function monthTab(months, pre, live, list) {
   const today = todayStr(), hide = packMonth();
   return `${months.length > 1 ? `<div class="chips scroll-x cr-months">${months.map((m) => `<button class="chip ${m === month ? "active" : ""}" data-card-month="${m}">${isPre(m) ? "Estreno" : esc(cap(monthName(m)))}</button>`).join("")}</div>` : ""}
-    <p class="muted small">${pre ? `Edición de estreno: una por cabeza y no habrá más.${today < START ? " Los cromos con números empiezan en enero." : ""}` : live ? "El mes en curso está en juego: los números cambian con cada entreno y se graban al acabar el mes." : "Colección cerrada. Así acabó cada uno."}</p>
+    <p class="muted small">${pre ? `Edición de estreno: cada carta es única y no habrá más.${today < START ? " Los cromos con números empiezan en enero." : ""}` : live ? "El mes en curso está en juego: los números cambian con cada entreno y se graban al acabar el mes." : "Colección cerrada. Así acabó cada uno."}</p>
     <div class="cromos">${list.map((c) => c.name === state.me && hide === month ? closedBtn(month) : `<button data-card="${esc(c.name)}" aria-label="Cromo de ${esc(c.name)}${pre ? "" : `, media ${c.avg}`}">${pre ? preCard(c.name) : cardHtml(c)}</button>`).join("")}</div>`;
 }
 export function openCard(name, ym) {
