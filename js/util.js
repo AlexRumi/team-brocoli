@@ -36,6 +36,8 @@ export const todayStr = () => dayFmt.format(new Date());
 export const lateNight = () => hourMadrid() < 2;
 export const firstOpenDay = () => (lateNight() ? addDays(todayStr(), -1) : todayStr());
 export const dayOfTs = (ts) => dayFmt.format(new Date(ts));
+// Día al que cuenta algo hecho a esa hora: hasta las 2:00 de la madrugada sigue siendo el anterior
+export const openDayOf = (ts) => dayOfTs(Date.parse(ts) - 7200000);
 export const parseDay = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
 export const fmt = (d) => d.toISOString().slice(0, 10);
 export const addDays = (s, n) => { const d = parseDay(s); d.setUTCDate(d.getUTCDate() + n); return fmt(d); };

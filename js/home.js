@@ -197,14 +197,14 @@ function summaryCard(today) {
   if (!state.summaryOpen) {
     return `<div class="card summary-card compact">
       <div class="psc-l"><span class="ps-pill">Resumen ${esc(range)}</span>
-        <div class="smc-mvp">🏆 <b>${m ? esc(s.mvp.map((x) => x.name).join(" y ")) : "Desierto"}</b>${m ? `<small>${plural(m.n, "entreno", "entrenos")}</small>` : ""}</div>
+        <div class="smc-mvp">🏆 <b>${m ? esc(m.name) : "Desierto"}</b>${m ? `<small>${plural(m.n, "entreno", "entrenos")}</small>` : ""}</div>
         <span class="muted xs">${s.counted ? `❌ ${plural(nF, "falta", "faltas")} · ` : ""}🐔 ${plural(nR, "rajada", "rajadas")} · ${plural(s.team, "entreno", "entrenos")} del equipo</span></div>
       <button class="psc-more" data-summary-toggle aria-expanded="false">Ver más<span>▾</span></button>
     </div>`;
   }
   return `<div class="card summary-card">
     <div class="sm-h"><span class="ps-pill">Resumen ${esc(range)}</span><span class="muted xs">${plural(s.team, "entreno", "entrenos")} del equipo</span></div>
-    ${m ? `<div class="sm-mvp">${avatar(m.name, 44)}<div><small>🏆 MVP DE LA SEMANA</small><b>${esc(s.mvp.map((x) => x.name).join(" y "))}</b><span>${plural(m.n, "entreno", "entrenos")} · ${plural(m.kudos, "ánimo", "ánimos")}</span></div></div>` : `<div class="sm-mvp none"><div><small>🏆 MVP DE LA SEMANA</small><b>Desierto</b><span>Nadie fue 🛋️</span></div></div>`}
+    ${m ? `<div class="sm-mvp">${avatar(m.name, 44)}<div><small>🏆 MVP DE LA SEMANA</small><b>${esc(m.name)}</b><span>${plural(m.n, "entreno", "entrenos")} · ${plural(m.kudos, "ánimo", "ánimos")}</span></div></div>` : `<div class="sm-mvp none"><div><small>🏆 MVP DE LA SEMANA</small><b>Desierto</b><span>Nadie fue 🛋️</span></div></div>`}
     <div class="sm-grid">
       ${s.counted ? `<div class="sm-box bad"><small>❌ Faltas</small>${s.faltas.length ? names(s.faltas) : '<span class="sm-p">Ninguna 🎉</span>'}</div>` : ""}
       <div class="sm-box"><small>🐔 Rajadas</small>${s.rajadas.length ? s.rajadas.map((r) => `<span class="sm-p">${avatar(r.name, 22)}${esc(r.name)} <i class="muted">(${esc(r.days.join(", "))})</i></span>`).join("") : '<span class="sm-p muted">Nadie se rajó</span>'}</div>

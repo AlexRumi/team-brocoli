@@ -104,9 +104,11 @@ export const progress = (pct, cls = "") => `<div class="pbar ${cls}"><div style=
 
 /* ---------------- Hojas inferiores y modales ---------------- */
 export function openSheet(html, cls = "") {
+  const fresh = $("#sheet").hidden;
   $("#sheetContent").innerHTML = html;
   $("#sheet").className = "sheet " + cls;
   $("#sheet").hidden = false;
+  if (fresh) for (const el of [$("#sheetContent"), $("#sheetContent").parentElement]) el.scrollTop = 0; // que no se abra por donde se dejó la anterior
   document.body.classList.add("noscroll");
 }
 export function closeSheet() {

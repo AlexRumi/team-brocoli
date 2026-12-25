@@ -9,7 +9,7 @@ import { $, esc, plural, joinNames, firstOpenDay, addDays, mondayOf, daysBetween
 import { icon } from "./icons.js";
 import { avatar } from "./ui.js";
 import { vhead } from "./ranking.js";
-import { verdict, trialVerdict, groupStreak } from "./stats.js";
+import { verdict, trialVerdict, groupStreak, weekWinner, tieText } from "./stats.js";
 import { excuseOfWeek } from "./museum.js";
 
 const START = CONFIG.SEASON_START, END = CONFIG.SEASON_END;
@@ -25,6 +25,8 @@ export function editions() {
   for (let w = lastClosed(); w >= first; w = addDays(w, -7)) if (w <= END) out.push(w);
   return out;
 }
+
+export const editionNum = (mon) => Math.round(daysBetween(addDays(mondayOf(START), -7), mon) / 7) + 1;
 
 function facts(mon) {
   const to = addDays(mon, 6), prev = addDays(mon, -1), inWeek = (d) => d >= mon && d <= to;
@@ -50,7 +52,8 @@ function news(f) {
   const turn = daysBetween("2020-01-06", f.mon) / 7, pick = (l, key) => (Array.isArray(l) ? l[(turn + hash(key)) % l.length] : l);
   const out = [], add = (pts, key, who, kicker, titles, text) => out.push({ pts, key, who, kicker, title: pick(titles, key), text: pick(text, key + "t") });
   const names = (who) => joinNames(who), all = state.players.map((p) => p.name);
-  const best = Math.max(0, ...f.rows.map((r) => r.n)), mvp = best ? f.rows.filter((r) => r.n === best).map((r) => r.name) : [];
+  // Un solo MVP, el mismo que el del resumen y el del cromo
+  const win = weekWinner(f.mon), best = win?.n || 0, mvp = win ? [win.name] : [], tie = win && tieText(win);
   if (f.mon < START) {
     add(100, "inicio", all, "Edición especial", ["Empieza la desgracia"], `Arranca la temporada: ${CONFIG.WEEKLY_GOAL} entrenos por semana, ${all.length} brócolis y una cena en juego. Hoy nadie debe nada. Disfrutadlo.`);
     if (mvp.length && mvp.length < all.length) add(60, "calienta", mvp, "Pretemporada", [`${names(mvp)} ya ${isAre(mvp, "calienta", "calientan")}`], `${plural(best, "entreno", "entrenos")} cuando todavía no contaba. O muchas ganas, o mucho turrón que bajar.`);
@@ -67,7 +70,7 @@ function news(f) {
   for (const r of f.rows.filter((x) => x.gone)) add(76 + 4 * Math.min(4, r.gone), "perdido", [r.name], "Sucesos", r.gone > 1 ? [`${r.name}, ${r.gone} semanas en paradero desconocido`, `Sigue la búsqueda de ${r.name}`, `${r.name}: ${r.gone} semanas sin dar señales`] : [`Desaparecido ${r.name}`, `${r.name} no aparece por el gym`, `¿Dónde está ${r.name}?`, `Alerta por la ausencia de ${r.name}`, `${r.name} se toma la semana sabática`, `Un sofá retiene a ${r.name}`], r.gone > 1 ? ["La familia ya ha puesto carteles. Se ofrece recompensa: un batido.", "El torno del gym ya no reconoce su tarjeta."] : ["Cero entrenos en toda la semana. Fue visto por última vez cerca de un sofá.", "Ni un entreno. Su taquilla empieza a oler a cerrado.", "Cero de tres. Dice que la semana que viene, seguro.", "Ni una foto. La policía descarta un secuestro: era pereza."]);
   const nk = f.king.filter((n) => !f.king0.includes(n));
   if (nk.length && f.king.length < all.length) add(f.king0.length ? 73 : 66, "rey", nk, "Trono", f.king0.length ? [`${names(nk)} ${isAre(nk, "le quita", "le quitan")} la corona a ${names(f.king0)}`, `Hay nuevo rey: ${names(nk)}`, `${names(nk)} ${isAre(nk, "asalta", "asaltan")} el trono`, `Golpe de estado de ${names(nk)}`, `${names(f.king0)} ${isAre(f.king0, "cae", "caen")}. ${names(nk)} ${isAre(nk, "manda", "mandan")}`] : [`${names(nk)}, ${isAre(nk, "primer rey", "primeros reyes")} de la temporada`], `${plural(f.rows.find((r) => r.name === nk[0]).now.n, "entreno", "entrenos")} en la temporada. ${pick(["De momento, sin humildad ninguna.", "Ya ha pedido que le llamen de usted.", "El vestuario empieza a estar harto.", "La corona pesa, pero menos que las pesas."], "rk")}`);
-  if (mvp.length && mvp.length < all.length) add(56 + 2 * best - (mvp.length > 2 ? 14 : 0), "mvp", mvp, "MVP de la semana", best >= 6 ? [`${names(mvp)} ya ${isAre(mvp, "paga", "pagan")} alquiler en el gym`, `Alguien tiene que parar a ${names(mvp)}`, `${names(mvp)}: ¿no ${isAre(mvp, "tiene", "tienen")} casa?`] : [`${names(mvp)}, ${isAre(mvp, "el mejor", "los mejores")} de la semana`, `Exhibición de ${names(mvp)}`, `${names(mvp)} no ${isAre(mvp, "perdona", "perdonan")}`, `Lección de ${names(mvp)}`, `${names(mvp)} ${isAre(mvp, "saca", "sacan")} pecho`, `La semana es de ${names(mvp)}`, `${names(mvp)} ${isAre(mvp, "deja", "dejan")} en evidencia al resto`, `Otra dimensión: ${names(mvp)}`, `Aplausos para ${names(mvp)}`], `${plural(best, "entreno", "entrenos")}${mvp.length > 1 ? " cada uno" : ""}. ${pick(["El resto dice que tenía cosas que hacer.", "Sus rivales alegan agujetas.", "Se rumorea que hasta hizo pierna.", "El espejo del gym ya le saluda.", "Los demás prometen reaccionar. El lunes."], "mt").replace("hizo", mvp.length > 1 ? "hicieron" : "hizo").replace("le saluda", mvp.length > 1 ? "los saluda" : "le saluda")}`);
+  if (mvp.length) add(56 + 2 * best, "mvp", mvp, "MVP de la semana", best >= 6 ? [`${names(mvp)} ya ${isAre(mvp, "paga", "pagan")} alquiler en el gym`, `Alguien tiene que parar a ${names(mvp)}`, `${names(mvp)}: ¿no ${isAre(mvp, "tiene", "tienen")} casa?`] : [`${names(mvp)}, ${isAre(mvp, "el mejor", "los mejores")} de la semana`, `Exhibición de ${names(mvp)}`, `${names(mvp)} no ${isAre(mvp, "perdona", "perdonan")}`, `Lección de ${names(mvp)}`, `${names(mvp)} ${isAre(mvp, "saca", "sacan")} pecho`, `La semana es de ${names(mvp)}`, `${names(mvp)} ${isAre(mvp, "deja", "dejan")} en evidencia al resto`, `Otra dimensión: ${names(mvp)}`, `Aplausos para ${names(mvp)}`], `${plural(best, "entreno", "entrenos")}. ${tie || pick(["El resto dice que tenía cosas que hacer.", "Sus rivales alegan agujetas.", "Se rumorea que hasta hizo pierna.", "El espejo del gym ya le saluda.", "Los demás prometen reaccionar. El lunes."], "mt")}`);
   for (const t of f.trials) {
     if (t.st === "guilty") add(80, "culpable", [t.player], "Tribunales", [`Culpable: ${t.player} intentó colarla`, `${t.player}, cazado`, `La foto de ${t.player} no convence`, `Entreno falso de ${t.player}`, `${t.player}, sentenciado`], [`${t.accuser} lo denunció y el jurado no tuvo dudas. Ese entreno no cuenta.`, `Denuncia de ${t.accuser}, voto del jurado y un entreno menos.`]);
     if (t.st === "innocent") add(63, "inocente", [t.accuser], "Tribunales", [`${t.accuser} acusa a ${t.player} y le sale caro`, `${t.player} era inocente. ${t.accuser} paga`, `Ridículo de ${t.accuser} en el juzgado`, `${t.accuser} pierde el juicio`], ["Cien brocoins por desconfiar de un compañero. Feísimo.", "La denuncia no se sostenía. Cien brocoins menos y una disculpa pendiente."]);
@@ -95,7 +98,7 @@ function edition(mon) {
     side.push(x); count(x);
   }
   const lazy = [...f.rows].filter((r) => r.goal !== 0).sort((a, b) => a.n - b.n || b.now.faltas - a.now.faltas || a.name.localeCompare(b.name))[0]?.name || state.players[0].name;
-  const num = Math.round(daysBetween(addDays(mondayOf(START), -7), mon) / 7) + 1;
+  const num = editionNum(mon);
   return { f, main, side, num, weather: WEATHER[num % WEATHER.length], ad: ADS[(num * 2) % ADS.length](lazy), excuse: excuseOfWeek(mon, f.to) };
 }
 

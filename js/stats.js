@@ -5,7 +5,7 @@
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
 import { state, GOAL, JUDGE_MS, APPEAL_MS, DEMO } from "./state.js";
-import { todayStr, dayOfTs, firstOpenDay, addDays, mondayOf, daysBetween, monthName, maxDay, minDay, plural, joinNames, addMonths, dowIndex, parseDay, shortDay, niceDay, weekRange } from "./util.js";
+import { todayStr, dayOfTs, firstOpenDay, addDays, mondayOf, daysBetween, monthName, maxDay, minDay, plural, joinNames, addMonths, dowIndex, parseDay, shortDay, niceDay, weekRange, openDayOf } from "./util.js";
 
 // Juicio: cada ronda dura JUDGE_HOURS. Gana la mayoría de los compañeros;
 // si al cerrar no hay mayoría, decide quién tiene más votos (empate = se acepta).
@@ -525,6 +525,64 @@ export function heatLevel(day, name) {
 
 export { dowIndex };
 
+/* ---------------- El Brócoli de la semana: un solo ganador ---------------- */
+// Un ánimo cuenta para una semana o un mes si llegó antes de cerrarse (las 2:00): así el ganador no cambia después
+export const inTime = (k, last) => !k.created_at || openDayOf(k.created_at) <= last;
+// Racha de semanas cumpliendo que llevaba ese día
+export function streakAt(s, day) {
+  let n = 0;
+  for (const w of s.weeks) if (w.to <= day) n = w.missing > 0 ? 0 : n + (w.goal > 0 || w.n > 0 ? 1 : 0);
+  return n;
+}
+// Desempate, en orden: ánimos, racha, más tiempo sin ganarlo y quien llegó antes. rows: { name, kudos, run, last, at }
+export const TIE = [["kudos", -1, "por ánimos recibidos"], ["run", -1, "por mejor racha"], ["last", 1, "por llevar más tiempo sin ganarlo"], ["at", 1, "por llegar antes"]];
+export function untie(rows, keys = TIE) {
+  let left = rows, by = "";
+  for (const [k, dir, why] of keys) {
+    if (left.length < 2) break;
+    const best = left.reduce((a, r) => ((r[k] < a ? -1 : r[k] > a ? 1 : 0) * dir > 0 ? a : r[k]), left[0][k]);
+    const now = left.filter((r) => r[k] === best);
+    if (now.length < left.length) by = why;
+    left = now;
+  }
+  const win = [...left].sort((a, b) => playerPos(a.name) - playerPos(b.name))[0];
+  return win && { ...win, tied: rows.filter((r) => r.name !== win.name).map((r) => r.name), by };
+}
+const playerPos = (n) => state.players.findIndex((p) => p.name === n);
+// Se calcula una vez por cada carga de datos, semana a semana desde el principio de la temporada
+const weekMemo = new WeakMap();
+const firstWeek = mondayOf(CONFIG.SEASON_START);
+export function weekWinner(mon) {
+  if (!weekMemo.has(state.stats)) weekMemo.set(state.stats, { wins: {}, idx: kudosIndex() });
+  const { wins, idx } = weekMemo.get(state.stats);
+  if (mon < firstWeek) return pickWeek(mon, {}, idx); // pretemporada: no cuenta para «más tiempo sin ganarlo»
+  const lastWon = {};
+  for (let w = firstWeek; w <= mon; w = addDays(w, 7)) {
+    if (!(w in wins)) wins[w] = pickWeek(w, lastWon, idx);
+    if (wins[w]) lastWon[wins[w].name] = w;
+  }
+  return wins[mon];
+}
+export function kudosIndex() {
+  const by = {};
+  for (const k of state.kudos) (by[k.checkin_id] ??= []).push(k);
+  return by;
+}
+function pickWeek(mon, lastWon, idx) {
+  const to = addDays(mon, 6), rows = {};
+  for (const c of state.checkins) {
+    if (c.day < mon || c.day > to) continue;
+    const r = (rows[c.player] ??= { name: c.player, days: new Set(), kudos: 0, at: 0 });
+    r.days.add(c.day);
+    r.at = Math.max(r.at, Date.parse(c.created_at));
+    r.kudos += (idx[c.id] || []).filter((k) => k.player !== c.player && inTime(k, to)).length;
+  }
+  const list = Object.values(rows).filter((r) => state.stats.byName[r.name]), best = Math.max(0, ...list.map((r) => r.days.size));
+  if (!best) return null;
+  return untie(list.filter((r) => r.days.size === best).map((r) => ({ name: r.name, n: best, kudos: r.kudos, at: r.at, run: streakAt(state.stats.byName[r.name], to), last: lastWon[r.name] || "" })));
+}
+export const tieText = (w, verb = "ganó") => (w.tied.length ? `Empató con ${joinNames(w.tied)} y ${verb} ${w.by || "por orden de lista"}.` : "");
+
 /* ---------------- Resumen de los lunes ---------------- */
 export const SUMMARY_TAG = "📋 Resumen";
 const WD_SHORT = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
@@ -536,19 +594,14 @@ export function weeklySummary(mon = addDays(mondayOf(todayStr()), -7)) {
   const rows = st.stats.map((s) => {
     const n = [...s.allDays].filter(inWeek).length;
     const wk = s.weeks.find((w) => w.w === mon);
-    const ids = new Set(state.checkins.filter((c) => c.player === s.name && inWeek(c.day)).map((c) => c.id));
-    const kudos = state.kudos.filter((k) => k.player !== s.name && ids.has(k.checkin_id)).length;
     const raj = state.plans.filter((p) => p.player === s.name && inWeek(p.day) && p.cancelled_at && !s.allDays.has(p.day)).map((p) => p.day).sort();
-    return { name: s.name, n, kudos, missing: wk ? wk.missing : null, goal: wk ? wk.goal : null, raj };
+    return { name: s.name, n, missing: wk ? wk.missing : null, goal: wk ? wk.goal : null, raj };
   });
-  const best = Math.max(0, ...rows.map((r) => r.n));
-  let mvp = best ? rows.filter((r) => r.n === best) : [];
-  const bestK = Math.max(...mvp.map((r) => r.kudos), 0);
-  if (mvp.length > 1) mvp = mvp.filter((r) => r.kudos === bestK);
+  const win = weekWinner(mon);
   const counted = rows.some((r) => r.missing !== null); // fuera de temporada no hay faltas
   return {
     mon, to, team: rows.reduce((a, r) => a + r.n, 0), counted,
-    mvp: mvp.map((r) => ({ name: r.name, n: r.n, kudos: r.kudos })),
+    mvp: win ? [win] : [],
     faltas: rows.filter((r) => r.missing > 0).sort((a, b) => b.missing - a.missing).map((r) => ({ name: r.name, n: r.missing })),
     rajadas: rows.filter((r) => r.raj.length).map((r) => ({ name: r.name, days: r.raj.map((d) => WD_SHORT[(parseDay(d).getUTCDay() + 6) % 7]) })),
     cumplen: rows.filter((r) => r.missing === 0 && r.goal > 0).map((r) => r.name),
@@ -558,7 +611,7 @@ export function weeklySummary(mon = addDays(mondayOf(todayStr()), -7)) {
 export function summaryText(s) {
   const range = weekRange(s.mon);
   const lines = [`${SUMMARY_TAG} ${range}`];
-  lines.push(s.mvp.length ? `🏆 MVP: ${s.mvp.map((m) => m.name).join(" y ")} (${plural(s.mvp[0].n, "entreno", "entrenos")})` : "🏆 MVP: desierto. Nadie fue 🛋️");
+  lines.push(s.mvp.length ? `🏆 MVP: ${s.mvp[0].name} (${plural(s.mvp[0].n, "entreno", "entrenos")})` : "🏆 MVP: desierto. Nadie fue 🛋️");
   if (s.counted) lines.push(s.faltas.length ? `❌ Faltas: ${s.faltas.map((f) => `${f.name} ${f.n}`).join(", ")}` : "❌ Faltas: ninguna 🎉");
   if (s.rajadas.length) lines.push(`🐔 Rajadas: ${s.rajadas.map((r) => `${r.name} (${r.days.join(", ")})`).join(", ")}`);
   if (s.counted && s.cumplen.length) lines.push(`✅ Cumplen: ${s.cumplen.join(", ")}`);

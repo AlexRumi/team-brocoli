@@ -173,7 +173,7 @@ export async function makeSupabaseBackend() {
         // at_time llega con migracion-v4; si aún no está, se cargan los planes sin hora
         selectAll("plans", "player,day,created_at,cancelled_at,at_time").catch(() => selectAll("plans", "player,day,created_at,cancelled_at")),
         loadExcuses(),
-        selectAll("kudos", "checkin_id,player"),
+        selectAll("kudos", "checkin_id,player,created_at", "created_at"),
         v2 ? selectAll("challenges", "id,title,kind,target,week_start,created_by,created_at").catch(() => []) : [],
         loadMessages(),
         selectAll("nudges", "from_player,to_player,day,created_at").catch(() => []),
@@ -570,7 +570,7 @@ export function makeDemoBackend() {
       const c = db.checkins.find((x) => x.id === checkinId);
       if (!c) return;
       if (c.player === name) throw new Error("No vale darte ánimos a ti mismo");
-      if (on && !db.kudos.some((k) => k.checkin_id === checkinId && k.player === name)) db.kudos.push({ checkin_id: checkinId, player: name });
+      if (on && !db.kudos.some((k) => k.checkin_id === checkinId && k.player === name)) db.kudos.push({ checkin_id: checkinId, player: name, created_at: new Date().toISOString() });
       save(db);
     },
     async setAvatar(name, tok, blob) {
@@ -652,7 +652,7 @@ export function makeDemoBackend() {
       db.storyReacts = db.storyReacts || [];
       if (db.storyReacts.some((r) => r.story === story && r.player === name && r.emoji === emoji)) return;
       db.storyReacts.push({ story, owner: s.player, player: name, emoji, created_at: new Date().toISOString() });
-      if (c && emoji === "💪" && !db.kudos.some((k) => k.checkin_id === id && k.player === name)) db.kudos.push({ checkin_id: id, player: name });
+      if (c && emoji === "💪" && !db.kudos.some((k) => k.checkin_id === id && k.player === name)) db.kudos.push({ checkin_id: id, player: name, created_at: new Date().toISOString() });
       save(db);
     },
     async openTrial(name, tok, id, kind, reason) {
