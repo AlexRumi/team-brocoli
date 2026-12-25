@@ -9,7 +9,7 @@ import { $, esc, plural, todayStr, addDays, addMonths, daysBetween, dayOfTs, mon
 import { icon } from "./icons.js";
 import { avatar, openSheet, mascot } from "./ui.js";
 import { app } from "./state.js";
-import { openPack, cardBack } from "./pack.js";
+import { openPack, preparePack, cardBack } from "./pack.js";
 import { vhead } from "./ranking.js";
 import { verdict, trialVerdict } from "./stats.js";
 
@@ -26,13 +26,16 @@ const STATS = [
   { k: "EQU", t: "Equipo", w: 0.075, d: "Días que entrena acompañado.", role: "Socio" },
 ];
 
+// La carta de estreno: solo para quien estuvo antes de empezar la temporada. No lleva números
+const PRE = "estreno", isPre = (ym) => ym === PRE;
+const founders = () => state.players.filter((p) => !p.joined || p.joined < START);
 // Primer y último mes con cromo. Antes de la temporada hay una edición de pretemporada
 export function cardMonths() {
   const today = todayStr();
-  if (today < START) return [today.slice(0, 7)];
+  if (today < START) return [PRE];
   const out = [];
   for (let ym = START.slice(0, 7); ym <= minDay(today, END).slice(0, 7); ym = addMonths(ym, 1)) out.push(ym);
-  return out.reverse();
+  return [...out.reverse(), PRE];
 }
 
 export function cardOf(name, ym) {
@@ -69,14 +72,21 @@ export function cardOf(name, ym) {
   };
   const why = { ASI: plural(n, "entreno", "entrenos"), RAC: plural(streak, "semana", "semanas"), PAL: kept + ran ? `${kept} de ${kept + ran}` : "sin planes",
     LAB: res.length ? `${won} de ${res.length}` : "sin juicios", ANI: `${cheered} de ${other.length}`, EQU: plural(buddies.size, "día", "días") };
-  const avg = clamp(STATS.reduce((a, x) => a + x.w * v[x.k], 0));
+  // 99 solo hay de una manera: mes cerrado con cinco entrenos por semana, nueve semanas seguidas cumpliendo y ninguna rajada
+  const closed = s.weeks.filter((w) => inside(w.to)); // semanas que acaban en el mes
+  const perfect = !pre && today > last && closed.length >= 4 && closed.every((w) => w.n >= 5) && streak >= 9 && !ran;
+  const avg = perfect ? 99 : Math.min(98, clamp(STATS.reduce((a, x) => a + x.w * v[x.k], 0)));
   // El apodo sale de lo que mejor se le da, sin contar aquello de lo que aún no hay datos
   const known = { ASI: n, RAC: streak, PAL: plans.length, LAB: res.length, ANI: cheered, EQU: buddies.size }, seen = STATS.filter((x) => known[x.k]);
   const top = seen.length ? seen.reduce((a, b) => (v[b.k] > v[a.k] ? b : a)) : { role: "Por estrenar" };
-  return { name, ym, v, why, avg, role: top.role, tier: avg >= 85 ? "legend" : avg >= 75 ? "gold" : avg >= 65 ? "silver" : "bronze" };
+  return { name, ym, v, why, avg, role: top.role, tier: avg === 99 ? "supreme" : avg >= 90 ? "legend" : avg >= 75 ? "gold" : avg >= 65 ? "silver" : "bronze" };
 }
-const TIER = { bronze: "Bronce", silver: "Plata", gold: "Oro", legend: "Leyenda" };
+const TIER = { bronze: "Bronce", silver: "Plata", gold: "Oro", legend: "Leyenda", supreme: "Supremo" };
 
+const CUTLERY = `<svg class="deco" viewBox="0 0 180 120" fill="none" stroke="#f1cf73" stroke-width="3" stroke-linecap="round"><path d="M12 26v18a7 7 0 0 0 14 0V26M19 26v72"/><path d="M157 98V26c10 6 11 26 9 40h-9"/></svg>`;
+const preCard = (name, big = false) => `<div class="cromo estreno ${big ? "big" : ""}"><div class="cr-in">${CUTLERY}
+  <div class="cr-top">${avatar(name, 72, "cr-av")}</div><div class="cr-name">${esc(name)}</div><div class="cr-role">Fundador</div>
+  <div class="cr-pre"><b>N.º ${founders().findIndex((p) => p.name === name) + 1} de ${founders().length}</b><span>Estuvo el día que<br>empezó la desgracia</span></div><div class="cr-ed">30 de diciembre de 2026</div></div></div>`;
 const cardHtml = (c, big = false) => `<div class="cromo ${c.tier} ${big ? "big" : ""}"><div class="cr-in">
   <div class="cr-top"><div class="cr-avg"><b>${c.avg}</b><small>${TIER[c.tier]}</small></div>${avatar(c.name, 72, "cr-av")}</div>
   <div class="cr-name">${esc(c.name)}</div><div class="cr-role">${c.role}</div>
@@ -86,27 +96,28 @@ const cardHtml = (c, big = false) => `<div class="cromo ${c.tier} ${big ? "big" 
 /* ---------------- El sobre: tu cromo nuevo, sin abrir ---------------- */
 // Hay uno por edición: el de pretemporada y, después, el de cada mes al cerrarse. Se recuerda en el móvil
 const PACKS = "brocoli-sobres";
-const GLOW = { bronze: "#c98a55", silver: "#c3ccd6", gold: "#f5c542", legend: "#8bd346" };
+const GLOW = { estreno: "#f1cf73", supreme: "#c9ff8a", bronze: "#c98a55", silver: "#c3ccd6", gold: "#f5c542", legend: "#8bd346" };
 const opened = () => { try { return JSON.parse(localStorage.getItem(PACKS)) || []; } catch { return []; } };
 const keep = (list) => { try { localStorage.setItem(PACKS, JSON.stringify(list.slice(-40))); } catch {} };
-const packKey = (ym) => state.me + "|" + (todayStr() < START ? "pre" : ym);
+const packKey = (ym) => state.me + "|" + ym;
 // Mes del cromo que me espera, o null
 export function packMonth() {
   const today = todayStr(), joined = state.players.find((p) => p.name === state.me)?.joined || "";
-  const ym = today < START ? cardMonths()[0] : cardMonths().find((m) => { const end = addDays(addMonths(m, 1) + "-01", -1); return minDay(end, END) < today && joined <= end; });
+  const ym = today < START ? cardMonths()[0] : cardMonths().filter((m) => !isPre(m)).find((m) => { const end = addDays(addMonths(m, 1) + "-01", -1); return minDay(end, END) < today && joined <= end; });
   return ym && !opened().includes(packKey(ym)) ? ym : null;
 }
 export const forgetPacks = (name) => keep(opened().filter((k) => !k.startsWith(name + "|"))); // primera vez que entra
 export const renamePacks = (from, to) => keep(opened().map((k) => (k.startsWith(from + "|") ? to + k.slice(from.length) : k)));
 export function packCard() {
   const ym = packMonth();
-  return ym ? `<button class="card pk-home" data-pack>${mascot(54)}<span><b>Tienes un cromo sin abrir</b><small>${todayStr() < START ? "Tu carta de pretemporada" : `Tu carta de ${esc(monthName(ym))} ya está lista`}</small></span><em>Abrir</em></button>` : "";
+  if (ym) preparePack();
+  return ym ? `<button class="card pk-home" data-pack>${mascot(54)}<span><b>Tienes un cromo sin abrir</b><small>${todayStr() < START ? "Tu carta de estreno" : `Tu carta de ${esc(monthName(ym))} ya está lista`}</small></span><em>Abrir</em></button>` : "";
 }
-function openMine() {
+export function openMine() {
   const ym = packMonth();
   if (!ym) return;
-  const c = cardOf(state.me, ym);
-  openPack({ front: cardHtml(c), glow: GLOW[c.tier], label: todayStr() < START ? "Tu cromo de pretemporada" : `Tu cromo de ${monthName(ym)}: ${TIER[c.tier].toLowerCase()}`,
+  const c = isPre(ym) ? { tier: PRE } : cardOf(state.me, ym);
+  openPack({ front: isPre(ym) ? preCard(state.me) : cardHtml(c), glow: GLOW[c.tier], label: isPre(ym) ? "Edición de estreno. No habrá más." : `Tu cromo de ${monthName(ym)}: ${TIER[c.tier].toLowerCase()}`,
     onReveal: () => keep([...opened(), packKey(ym)]), onClose: () => app.renderAll() });
 }
 
@@ -114,20 +125,22 @@ let month = null;
 export function renderCards() {
   const months = cardMonths(), today = todayStr();
   if (!months.includes(month)) month = months[0];
-  const live = month === months[0] && today <= END, list = state.players.map((p) => cardOf(p.name, month)).sort((a, b) => b.avg - a.avg || a.name.localeCompare(b.name));
+  const pre = isPre(month), live = month === months[0] && today <= END, list = pre ? founders() : state.players.map((p) => cardOf(p.name, month)).sort((a, b) => b.avg - a.avg || a.name.localeCompare(b.name));
   $("#view-cards").innerHTML = `${vhead("Cromos", icon("idcard", "gold"), true)}
-    ${months.length > 1 ? `<div class="chips scroll-x cr-months">${months.map((m) => `<button class="chip ${m === month ? "active" : ""}" data-card-month="${m}">${esc(cap(monthName(m)))}</button>`).join("")}</div>` : ""}
-    <p class="muted small">${today < START ? "Edición de pretemporada: salís todos parecidos porque aún no habéis hecho nada. La colección de verdad empieza en enero." : live ? "El mes en curso está en juego: los números cambian con cada entreno y se graban al acabar el mes." : "Colección cerrada. Así acabó cada uno."}</p>
-    <div class="cromos">${list.map((c) => c.name === state.me && packMonth() === month ? `<button data-pack aria-label="Abrir tu cromo">${cardBack()}</button>` : `<button data-card="${esc(c.name)}" aria-label="Cromo de ${esc(c.name)}, media ${c.avg}">${cardHtml(c)}</button>`).join("")}</div>`;
+    ${months.length > 1 ? `<div class="chips scroll-x cr-months">${months.map((m) => `<button class="chip ${m === month ? "active" : ""}" data-card-month="${m}">${isPre(m) ? "Estreno" : esc(cap(monthName(m)))}</button>`).join("")}</div>` : ""}
+    <p class="muted small">${pre ? `Edición de estreno: una por cabeza y no habrá más.${today < START ? " Los cromos con números empiezan en enero." : ""}` : live ? "El mes en curso está en juego: los números cambian con cada entreno y se graban al acabar el mes." : "Colección cerrada. Así acabó cada uno."}</p>
+    <div class="cromos">${list.map((c) => c.name === state.me && packMonth() === month ? `<button data-pack aria-label="Abrir tu cromo">${cardBack()}</button>` : `<button data-card="${esc(c.name)}" aria-label="Cromo de ${esc(c.name)}${pre ? "" : `, media ${c.avg}`}">${pre ? preCard(c.name) : cardHtml(c)}</button>`).join("")}</div>`;
 }
 export function openCard(name, ym) {
   if (name === state.me && packMonth() === (ym || month || cardMonths()[0])) return openMine(); // aún no lo ha abierto
-  const m = ym || month || cardMonths()[0], c = cardOf(name, m), months = cardMonths(), before = months[months.indexOf(m) + 1];
+  const m = ym || month || cardMonths()[0];
+  if (isPre(m)) return openSheet(`<div class="cr-open">${preCard(name, true)}<p class="center muted small">La lleva quien estaba en la cena del 30 de diciembre de 2026, la noche en que se abrió la app. Con lo que os juguéis aquí se paga la siguiente.</p><button class="btn ghost wide" data-close-sheet>Cerrar</button></div>`);
+  const c = cardOf(name, m), months = cardMonths().filter((x) => !isPre(x)), before = months[months.indexOf(m) + 1];
   const d = before ? c.avg - cardOf(name, before).avg : 0;
   openSheet(`<div class="cr-open">${cardHtml(c, true)}
     ${before ? `<p class="center small ${d < 0 ? "cr-down" : d ? "cr-up" : "muted"}">${d ? `${d > 0 ? "Sube" : "Baja"} ${Math.abs(d)} desde ${esc(monthName(before))}` : `Igual que en ${esc(monthName(before))}`}</p>` : ""}
     <div class="cr-why">${STATS.map((x) => `<div><b>${c.v[x.k]}</b><span>${x.t}<small>${x.d}</small></span><em>${esc(c.why[x.k])}</em></div>`).join("")}</div>
-    <p class="muted xs">La asistencia es casi la mitad de la media. Bronce hasta 64, plata desde 65, oro desde 75 y leyenda desde 85.</p>
+    <p class="muted xs">La asistencia es casi la mitad de la media. Bronce hasta 64, plata desde 65, oro desde 75 y leyenda desde 90. El 99 es otra historia: cinco entrenos por semana todo el mes, nueve semanas seguidas cumpliendo y ninguna rajada.</p>
     <button class="btn ghost wide" data-close-sheet>Cerrar</button></div>`, "tall");
 }
 export function onCardClick(q) {

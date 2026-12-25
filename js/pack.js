@@ -8,6 +8,9 @@ const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
 const at = (ms, f) => timers.push(setTimeout(f, ms));
 const $p = (s) => el.querySelector(s);
 
+// El logo pesa: se deja listo antes de enseñar el sobre, para que no aparezca a trozos
+let logo = null;
+export const preparePack = () => { if (!logo) { logo = new Image(); logo.src = "logo.webp"; } return logo.decode().catch(() => {}); };
 export const cardBack = (glow = "#8bd346") => `<div class="cr-back" style="--glow:${glow}"><img src="logo.webp" alt=""></div>`;
 export const packOpen = () => !!el;
 export function closePack() {
@@ -51,8 +54,10 @@ export function openPack(o) {
     else if (e.target.closest("[data-pk-again]")) openPack(o);
     else if (e.target.closest(".pk-hit")) tap();
   });
+  const mine = el;
+  mine.style.visibility = "hidden";
+  Promise.race([Promise.all([preparePack(), ...[...el.querySelectorAll("img")].map((i) => i.decode().catch(() => {}))]), new Promise((r) => setTimeout(r, 1500))]).then(() => { mine.style.visibility = ""; if (el === mine) $p(".pk-hit").focus({ preventScroll: true }); });
   document.body.append(el);
   document.body.classList.add("noscroll");
   setPhase(0);
-  $p(".pk-hit").focus({ preventScroll: true });
 }

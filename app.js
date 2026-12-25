@@ -25,7 +25,7 @@ import { renderBets, loadBets, clearBets, onBetsClick, slipWin, submitPower } fr
 import { pickPhoto, askFrom, photoPickOpen, closePhotoPick } from "./js/photo.js";
 import { futWin } from "./js/futures.js";
 import { renderFame, renderDinner, onBill } from "./js/fame.js";
-import { forgetPacks, renamePacks, renderCards, onCardClick } from "./js/cards.js";
+import { openMine, forgetPacks, renamePacks, renderCards, onCardClick } from "./js/cards.js";
 import { renderMuseum, onMuseumClick } from "./js/museum.js";
 import { packOpen, closePack } from "./js/pack.js";
 import { renderPress, onCoverClick, maybeCover, coverOpen, closeCover } from "./js/cover.js";
@@ -178,6 +178,7 @@ async function submitLogin(e) {
     if (res.status === "created") forgetPacks(loginName);
     if (res.status === "created") toast("PIN guardado. ¡Bienvenido al Team Brócoli!", "good");
     await enterApp();
+    if (res.status === "created" && !somethingOpen() && !coverOpen()) { openMine(); keepSteps(); } // la primera vez, el sobre sale solo
   } catch (err) {
     state.me = state.token = null;
     $("#pinError").textContent = isOffline(err) ? errText(err) : "Error: " + err.message;
