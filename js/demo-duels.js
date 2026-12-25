@@ -25,7 +25,7 @@ function ensure(db, players, me) {
       row(c, d, prev, { stake: 100, status: "won", winner: d, n1: 2, n2: 3 }),
       row(me, c, mon, { stake: 100, status: "on" }), row(d, e, mon, { stake: 50, status: "on" }),
       row(b, me, target(), { stake: 150 }));
-    db.du.crazy.push({ week: addDays(mon, -28), rule: "finde", settled_at: now(), pays: { [b || me]: 150, [me]: 75 } });
+    db.du.crazy.push({ week: addDays(mon, -21), rule: "finde", settled_at: now(), pays: { [b || me]: 150, [me]: 75 } });
   }
   // Demo de otra semana: se cierra lo viejo
   for (const d of db.du.list) if (d.status === "on" && addDays(d.week, 8) <= todayStr()) close(db, d); else if (d.status === "sent" && addDays(d.week, 1) < todayStr()) d.status = "out";

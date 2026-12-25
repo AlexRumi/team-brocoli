@@ -4837,7 +4837,7 @@ select to_regclass('brocoli.shop_orders') is not null and to_regprocedure('broco
 --  Añade tres tablas. No cambia ni borra ningún dato.
 --   · Duelos: uno reta a otro y gana quien entrene más días esa semana.
 --     Se juegan brocoins (se apartan al retar y al aceptar) o lo que escriban.
---   · Semana loca: una al mes, por sorteo. Secreta hasta ese lunes a las 9:00.
+--   · Semana loca: cada 2, 3 o 4 semanas, por sorteo. Secreta hasta ese lunes a las 9:00.
 --   · Se pagan solas el martes siguiente desde las 12:00, sin juicios ni
 --     recursos pendientes de esa semana, igual que las apuestas.
 --   · Abren con la temporada, el 4 de enero de 2027. No cuentan para los
@@ -4867,17 +4867,16 @@ create index if not exists duels_player on brocoli.duels (player);
 create index if not exists duels_rival  on brocoli.duels (rival);
 
 create table if not exists brocoli.crazy_weeks (
-  month        text primary key,                   -- '2027-01'
-  week         date not null,
+  week         date primary key,                   -- lunes
   rule         text not null,
   announced_at timestamptz,                        -- vacío: todavía es secreta
   settled_at   timestamptz
 );
 create table if not exists brocoli.crazy_pays (
-  month  text not null references brocoli.crazy_weeks(month) on delete cascade,
+  week   date not null references brocoli.crazy_weeks(week) on delete cascade,
   player text not null references brocoli.players(name) on update cascade on delete cascade,
   amount int  not null check (amount > 0),
-  primary key (month, player)
+  primary key (week, player)
 );
 create index if not exists crazy_pays_player on brocoli.crazy_pays (player);
 alter table brocoli.duels       enable row level security;
@@ -5070,7 +5069,7 @@ returns void
 language plpgsql security definer set search_path = brocoli
 as $$
 declare
-  local timestamp := now() at time zone 'Europe/Madrid'; today date := local::date; h int := extract(hour from local); m text := to_char(today, 'YYYY-MM');
+  local timestamp := now() at time zone 'Europe/Madrid'; today date := local::date; h int := extract(hour from local); s0 date := brocoli._season_start(); base date;
   r record; msg text;
 begin
   perform pg_advisory_xact_lock(hashtext('brocoli-duels'));
@@ -5082,29 +5081,31 @@ begin
     end loop;
   end if;
 
-  -- Semana loca: una al mes, la que toque por sorteo (la primera de la temporada, no)
-  if today between brocoli._season_start() and brocoli._season_end() then
+  -- Semana loca: la siguiente cae 2, 3 o 4 semanas después de la última, por sorteo (la primera de la temporada, no).
+  -- La regla, entre las que menos han salido: las nuevas van antes, y nunca una de las dos últimas
+  if today between s0 and brocoli._season_end() then
     delete from brocoli.crazy_weeks where announced_at is null and week + 2 < today;    -- no se pudo anunciar a tiempo: se sortea otra
-    insert into brocoli.crazy_weeks (month, week, rule)
-    select m, w.d, k.key
-      from (select g::date as d from generate_series(date_trunc('month', today)::date, (date_trunc('month', today) + interval '1 month - 1 day')::date, interval '1 day') g
-             where extract(isodow from g) = 1 and g::date >= today and g::date > brocoli._season_start() and g::date + 6 <= brocoli._season_end() order by random() limit 1) w,
-           (select c.key from brocoli._crazy_rules() c where c.key not in (select rule from brocoli.crazy_weeks where month <> m order by month desc limit 3) order by random() limit 1) k
-     where not exists (select 1 from brocoli.crazy_weeks where month = m)
-    on conflict do nothing;
+    if not exists (select 1 from brocoli.crazy_weeks where announced_at is null) then
+      select greatest(coalesce(max(week), s0 - 7), date_trunc('week', today)::date - 14) into base from brocoli.crazy_weeks;
+      insert into brocoli.crazy_weeks (week, rule)
+      select w.d, k.key
+        from (select base + 7 * g as d from generate_series(2, 4) g where base + 7 * g >= today and base + 7 * g + 6 <= brocoli._season_end() order by random() limit 1) w,
+             (select c.key from brocoli._crazy_rules() c where c.key not in (select rule from brocoli.crazy_weeks order by week desc limit 2)
+               order by (select count(*) from brocoli.crazy_weeks x where x.rule = c.key), random() limit 1) k;
+    end if;
   end if;
   if h between 9 and 21 then
-    for r in select c.month, u.name, u.txt from brocoli.crazy_weeks c join brocoli._crazy_rules() u on u.key = c.rule where c.announced_at is null and today between c.week and c.week + 2 loop
-      update brocoli.crazy_weeks set announced_at = now() where month = r.month;
+    for r in select c.week, u.name, u.txt from brocoli.crazy_weeks c join brocoli._crazy_rules() u on u.key = c.rule where c.announced_at is null and today between c.week and c.week + 2 loop
+      update brocoli.crazy_weeks set announced_at = now() where week = r.week;
       insert into brocoli.messages (player, body) select name, '🎲 Semana loca: ' || r.name || E'\n' || r.txt || '. Vale hasta el domingo.' from brocoli.players order by pos nulls last, created_at, name limit 1;
     end loop;
   end if;
   if h between 12 and 22 then
-    for r in select c.month, c.week, c.rule, u.name from brocoli.crazy_weeks c join brocoli._crazy_rules() u on u.key = c.rule where c.announced_at is not null and c.settled_at is null and c.week + 8 <= today order by c.week loop
+    for r in select c.week, c.rule, u.name from brocoli.crazy_weeks c join brocoli._crazy_rules() u on u.key = c.rule where c.announced_at is not null and c.settled_at is null and c.week + 8 <= today order by c.week loop
       if brocoli._week_ready(r.week) then
-        insert into brocoli.crazy_pays (month, player, amount) select r.month, c.name, c.amount from brocoli._crazy_calc(r.rule, r.week) c where c.amount > 0 on conflict do nothing;
-        update brocoli.crazy_weeks set settled_at = now() where month = r.month;
-        select string_agg(player || ' ' || amount, ', ' order by amount desc, player) into msg from brocoli.crazy_pays where month = r.month;
+        insert into brocoli.crazy_pays (week, player, amount) select r.week, c.name, c.amount from brocoli._crazy_calc(r.rule, r.week) c where c.amount > 0 on conflict do nothing;
+        update brocoli.crazy_weeks set settled_at = now() where week = r.week;
+        select string_agg(player || ' ' || amount, ', ' order by amount desc, player) into msg from brocoli.crazy_pays where week = r.week;
         insert into brocoli.messages (player, body)
         select name, left('🎲 Semana loca pagada: ' || r.name || E'\n' || coalesce('Se llevan brocoins: ' || msg, 'No ha cobrado nadie. Ni un brocoin'), 500) from brocoli.players order by pos nulls last, created_at, name limit 1;
       end if;
@@ -5133,7 +5134,7 @@ as $$
                 'n1', n1, 'n2', n2, 'created_at', created_at, 'paid_at', paid_at) order by created_at desc), '[]')
                 from brocoli.duels where week > brocoli._bet_today() - 35 or (status = 'won' and prize is not null and paid_at is null)),
     'crazy', (select coalesce(jsonb_agg(jsonb_build_object('week', c.week, 'rule', c.rule, 'settled_at', c.settled_at,
-                'pays', (select coalesce(jsonb_object_agg(p.player, p.amount), '{}') from brocoli.crazy_pays p where p.month = c.month)) order by c.week desc), '[]')
+                'pays', (select coalesce(jsonb_object_agg(p.player, p.amount), '{}') from brocoli.crazy_pays p where p.week = c.week)) order by c.week desc), '[]')
                 from brocoli.crazy_weeks c where c.announced_at is not null));
 $$;
 do $$

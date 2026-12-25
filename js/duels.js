@@ -124,10 +124,9 @@ export function renderCrazy() {
   const el = $("#view-crazy"), list = state.shop?.crazy;
   if (!list) { el.innerHTML = missing("Semana loca", "dices"); return; }
   const open = isOpen(), rows = open ? list.filter((c) => CRAZY[c.rule]) : [], now = rows.find((c) => c.week === thisMon() || !c.settled_at), old = rows.filter((c) => c !== now);
-  const gone = rows.some((c) => c.week.slice(0, 7) === todayStr().slice(0, 7));
   el.innerHTML = `${vhead("Semana loca", icon("dices", "gold"), true)}
-    ${!open ? closedCard("Las semanas locas llegan con la temporada.") : now ? nowCard(now) : `<div class="card center"><b>${gone ? "La de este mes ya ha pasado" : "La de este mes aún no ha salido"}</b><p class="muted small">${gone ? "El mes que viene, otra." : "Puede caer cualquier lunes. Se anuncia en el chat a las 9:00."}</p></div>`}
-    <p class="muted small">Una semana al mes, por sorteo, hay una regla que da brocoins. Nadie sabe cuál ni cuándo hasta ese lunes. No cambia las faltas ni la cena.</p>
+    ${!open ? closedCard("Las semanas locas llegan con la temporada.") : now ? nowCard(now) : `<div class="card center"><b>Esta semana no toca</b><p class="muted small">La próxima puede caer cualquier lunes. Se anuncia en el chat a las 9:00.</p></div>`}
+    <p class="muted small">Cada 2, 3 o 4 semanas, por sorteo, hay una regla que da brocoins. Nadie sabe cuál ni cuándo hasta ese lunes. No cambia las faltas ni la cena.</p>
     <h3 class="sec-h">Lo que puede tocar</h3><div class="card cz-list">${Object.entries(CRAZY).map(([k, r]) => `<div class="${now?.rule === k ? "on" : ""}"><span class="tile-ic">${icon(r.ic)}</span><span><b>${r.t}</b><small>${r.d}.</small></span></div>`).join("")}</div>
     ${old.length ? `<h3 class="sec-h">Las anteriores</h3><div class="card cz-list">${old.slice(0, 12).map((c) => { const w = paidList(c.pays); return `<div><span class="tile-ic">${icon(CRAZY[c.rule].ic)}</span><span><b>${CRAZY[c.rule].t}</b><small>${esc(weekRange(c.week))}. ${w.length ? w.map(([p, a]) => `${esc(p)} ${n(a)}`).join(", ") : "No cobró nadie"}.</small></span></div>`; }).join("")}</div>` : ""}
     ${DEMO ? demoBox([["rule", "Ver otra regla"], ["pay", "Terminar la semana"]]) : ""}`;
