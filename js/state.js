@@ -59,6 +59,13 @@ export const state = {
 export const playerIndex = (name) => Math.max(0, state.players.findIndex((p) => p.name === name));
 // Lo que lleva encima cada uno por la tienda: { avatar, mote, cromo, corona, escudo, fijar }
 export const effectOn = (name, kind) => state.shop?.orders.find((o) => o.target === name && o.kind === kind && Date.parse(o.ends_at) > Date.now()) || null;
+// Un reto: cumplido, devuelto, en plazo, de gallina (3 días tras no cumplirlo) o pasado
+export const HEN = 3 * 86400000;
+export function retoState(o) {
+  const end = Date.parse(o.ends_at), now = Date.now();
+  return o.done_at ? "done" : state.shop.orders.some((x) => x.back_of === o.id) ? "back" : now < end ? "open" : now < end + HEN ? "gallina" : "over";
+}
+export const retoOn = (name) => state.shop?.orders.find((o) => o.kind === "reto" && o.target === name && ["open", "gallina"].includes(retoState(o))) || null;
 export const skinOf = (name) => effectOn(name, "cromo")?.body || state.shop?.skins.find((s) => s.player === name && s.worn)?.skin || null;
 export const avatarOf = (name) => (effectOn(name, "avatar") ? null : state.players.find((p) => p.name === name)?.avatar || null);
 // raw: el suyo de verdad, sin maldades

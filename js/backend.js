@@ -360,6 +360,7 @@ export async function makeSupabaseBackend() {
       catch (err) { if (missingFn(err.message)) return null; throw err; }
     },
     shopBuy: (name, tok, kind, target = null, body = null) => rpc("shop_buy", { p_name: name, p_pin: tok, p_kind: kind, p_target: target, p_body: body }),
+    shopDone: (name, tok, id) => rpc("shop_done", { p_name: name, p_pin: tok, p_id: id }),
     shopWear: (name, tok, skin) => rpc("shop_wear", { p_name: name, p_pin: tok, p_skin: skin }),
     cancelFuture: (name, tok, id) => rpc("cancel_future", { p_name: name, p_pin: tok, p_id: id }),
     cancelBet: (name, tok, id) => rpc("cancel_bet", { p_name: name, p_pin: tok, p_id: id }),
@@ -405,7 +406,7 @@ export function makeDemoBackend() {
   };
   const namesOf = (db) => db.names || CONFIG.PLAYERS;
   const pinHash = (db, name, pin) => sha256((db.salts?.[name] || name) + ":" + pin); // el PIN sigue valiendo tras cambiar de nombre
-  const AUTO = /^(📋 Resumen|🎰 Apuestas|🛋️ Toque para|👑 Poder del mes|👑 Sentencia para|😈 Maldad)/u;
+  const AUTO = /^(📋 Resumen|🎰 Apuestas|🛋️ Toque para|👑 Poder del mes|👑 Sentencia para|😈 Maldad|😈 Reto)/u;
   const counts = (msgs) => msgs.filter((m) => !/^(📋 Resumen|🎰 Apuestas)/u.test(m.body || "")).reduce((acc, m) => ((acc[m.player] = (acc[m.player] || 0) + 1), acc), {});
   const chat = (db) => ({
     messages: db.messages.slice(-300), messageCounts: counts(db.messages), reactions: db.reactions,
@@ -714,6 +715,7 @@ export function makeDemoBackend() {
     simulateWeek: (name, tok) => bets(name, tok, (m, db, pl) => m.simulateWeek(db, pl, name)),
     loadShop: (name, tok) => shop(name, tok, (m, db, pl) => m.shopState(db, pl, name)),
     shopBuy: (name, tok, kind, target, body) => shop(name, tok, (m, db, pl) => m.shopBuy(db, pl, name, kind, target, body)),
+    shopDone: (name, tok, id) => shop(name, tok, (m, db) => m.shopDone(db, name, id)),
     shopWear: (name, tok, skin) => shop(name, tok, (m, db) => m.shopWear(db, name, skin)),
     shopDemo: (name, tok, what) => shop(name, tok, (m, db, pl) => m.shopDemo(db, pl, name, what)),
     async laughExcuse(name, tok, id, on) {

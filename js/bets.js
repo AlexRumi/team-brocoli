@@ -3,7 +3,7 @@
 /*  mes. Cuotas y pagos los calcula la base de datos.                   */
 /* ------------------------------------------------------------------ */
 import { CONFIG } from "../config.js";
-import { state, app, DEMO, effectOn } from "./state.js";
+import { state, app, DEMO, effectOn, retoOn, retoState } from "./state.js";
 import { $, BC, esc, plural, joinNames, shortDay, addDays, monthName, parseDay, toast, errText, weekRange, todayStr } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar, openSheet, closeSheet } from "./ui.js";
@@ -43,10 +43,10 @@ export function clearBets() { state.bets = null; loadedAt = 0; slip.clear(); gue
 
 const lastSettled = () => state.bets?.weeks.find((w) => w.settled_at);
 export const betTitles = (name) => (lastSettled()?.titles || []).filter((t) => t.names.includes(name)).map((t) => TITLES[t.key].join(" "));
-// El del poder del mes o el de la tienda. Si coinciden, el más reciente
+// El del poder del mes, el de la tienda o «Gallina» por no cumplir un reto. Si coinciden, el más reciente
 export function moteOf(name) {
-  const pw = powerMote(name), sh = effectOn(name, "mote");
-  return sh && (!pw || sh.created_at > state.bets.power.used_at) ? sh.body : pw;
+  const pw = powerMote(name), rt = retoOn(name), sh = rt && retoState(rt) === "gallina" ? { body: "Gallina", created_at: rt.ends_at } : effectOn(name, "mote");
+  return sh && (!pw || Date.parse(sh.created_at) > Date.parse(state.bets.power.used_at)) ? sh.body : pw;
 }
 function powerMote(name) {
   const p = state.bets?.power;

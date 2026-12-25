@@ -4562,8 +4562,8 @@ revoke all on function brocoli._weekly_summary() from public, anon, authenticate
 --  TEAM BRÓCOLI · migración v29: la tienda de brocoins
 --  Ejecutar en Supabase > SQL Editor, DESPUÉS de la v28 (se puede repetir).
 --  Añade una tabla con las compras. No cambia ni borra ningún dato.
---   · Maldades: avatar, mote, titular, cromo, corona, mensaje fijado,
---     escudo y devolución. Una sola maldad a la vez por persona.
+--   · Maldades: avatar, mote, titular, cromo, reto, corona, mensaje
+--     fijado, escudo y devolución. Una sola maldad a la vez por persona.
 --   · Aspectos para el cromo de cada mes: solo cambian el dibujo.
 --   · Abre con la temporada, el 4 de enero de 2027.
 --   · Lo gastado se resta de los brocoins, pero no cuenta para los
@@ -4572,15 +4572,16 @@ revoke all on function brocoli._weekly_summary() from public, anon, authenticate
 create table if not exists brocoli.shop_orders (
   id         uuid primary key default gen_random_uuid(),
   player     text not null references brocoli.players(name) on update cascade on delete cascade,  -- quien paga
-  kind       text not null check (kind in ('avatar', 'mote', 'titular', 'cromo', 'corona', 'fijar', 'escudo', 'aspecto')),
+  kind       text not null check (kind in ('avatar', 'mote', 'titular', 'cromo', 'reto', 'corona', 'fijar', 'escudo', 'aspecto')),
   target     text references brocoli.players(name) on update cascade on delete cascade,           -- quien la sufre
-  body       text,                      -- emoji|color, mote, titular, mensaje o aspecto
+  body       text,                      -- emoji|color, mote, titular, mensaje, reto o aspecto
   price      int  not null check (price >= 0),
   week       date,                      -- titular: semana de la que habla el periódico (sale el lunes siguiente)
   worn       boolean not null default false,  -- aspecto: lo lleva puesto
   back_of    uuid references brocoli.shop_orders(id) on delete cascade,  -- devolución de esta otra
   created_at timestamptz not null default now(),
-  ends_at    timestamptz
+  ends_at    timestamptz,
+  done_at    timestamptz                -- reto: cumplido (lo confirma quien lo mandó)
 );
 create index if not exists shop_orders_player on brocoli.shop_orders (player);
 create index if not exists shop_orders_target on brocoli.shop_orders (target);
@@ -4614,6 +4615,7 @@ as $$
         + coalesce((select sum(payout - stake) from brocoli.bet_futures where player = p_player), 0)
         + coalesce((select sum(prize) from brocoli.bet_porra where player = p_player), 0)
         - coalesce((select sum(price) from brocoli.shop_orders where player = p_player), 0)
+        + coalesce((select 200 * count(*) from brocoli.shop_orders where target = p_player and kind = 'reto' and done_at is not null), 0)  -- retos cumplidos
         + coalesce((select sum(case when player = p_player then 100 else -100 end) from brocoli.trials
                      where p_player in (player, accuser) and brocoli._trial_status(id) = 'innocent'), 0))::int;
 $$;
@@ -4631,7 +4633,7 @@ begin
     'balance', brocoli._bet_balance(p_name),
     -- Maldades de los últimos 15 días, y los titulares ya publicados (o los míos)
     'orders', (select coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'player', o.player, 'kind', o.kind, 'target', o.target, 'body', o.body,
-                 'week', o.week, 'back_of', o.back_of, 'created_at', o.created_at, 'ends_at', o.ends_at) order by o.created_at desc), '[]')
+                 'week', o.week, 'back_of', o.back_of, 'created_at', o.created_at, 'ends_at', o.ends_at, 'done_at', o.done_at) order by o.created_at desc), '[]')
                  from brocoli.shop_orders o
                 where (o.kind not in ('titular', 'aspecto') and o.created_at > now() - interval '15 days')
                    or (o.kind = 'titular' and (o.player = p_name or o.week + 7 <= d0))),
@@ -4660,18 +4662,20 @@ begin
   if p_kind = 'devolver' then
     -- La última que me han hecho, hasta 7 días después, y solo una vez
     select o.* into old from brocoli.shop_orders o
-     where o.target = p_name and o.kind in ('avatar', 'mote', 'cromo', 'titular')
+     where o.target = p_name and o.kind in ('avatar', 'mote', 'cromo', 'titular', 'reto')
+       and (o.kind <> 'reto' or (o.done_at is null and o.ends_at + interval '3 days' > now()))
        and case when o.kind = 'titular' then o.week + 7 <= d0 and o.week + 14 > d0 else o.created_at > now() - interval '7 days' end
      order by case when o.kind = 'titular' then (o.week + 7)::timestamp at time zone 'Europe/Madrid' else o.created_at end desc limit 1;
     if not found then raise exception 'No tienes ninguna maldad que devolver'; end if;
     if old.back_of is not null then raise exception 'Esa ya era una devolución: aquí se acaba'; end if;
     if exists (select 1 from brocoli.shop_orders where back_of = old.id) then raise exception 'Esa ya la has devuelto'; end if;
+    if old.kind = 'reto' and old.ends_at <= now() then raise exception 'Se te ha pasado el plazo: ya no puedes devolverlo'; end if;
     k := old.kind; p_target := old.player; txt := old.body; back := old.id;
   end if;
 
-  cost := case when p_kind = 'devolver' then 350 else case k when 'avatar' then 300 when 'mote' then 250 when 'titular' then 200 when 'cromo' then 200
+  cost := case when p_kind = 'devolver' then 350 else case k when 'avatar' then 300 when 'mote' then 250 when 'titular' then 200 when 'cromo' then 200 when 'reto' then 200
                  when 'corona' then 200 when 'fijar' then 150 when 'escudo' then 150 end end;
-  dur  := case k when 'avatar' then interval '24 hours' when 'mote' then interval '3 days' when 'cromo' then interval '7 days'
+  dur  := case k when 'avatar' then interval '24 hours' when 'mote' then interval '3 days' when 'reto' then interval '3 days' when 'cromo' then interval '7 days'
                  when 'corona' then interval '24 hours' when 'fijar' then interval '24 hours' when 'escudo' then interval '7 days' end;
 
   if k = 'aspecto' then
@@ -4682,7 +4686,7 @@ begin
     cost := sk.price; p_target := null;
   elsif cost is null then
     raise exception 'Eso no está en la tienda';
-  elsif k in ('avatar', 'mote', 'titular', 'cromo') then
+  elsif k in ('avatar', 'mote', 'titular', 'cromo', 'reto') then
     if p_target is null or not exists (select 1 from brocoli.players where name = p_target) then raise exception 'Elige a quién'; end if;
     if p_target = p_name then raise exception 'A ti mismo no'; end if;
     select max(ends_at) into until from brocoli.shop_orders where target = p_target and kind = 'escudo' and ends_at > now();
@@ -4693,6 +4697,11 @@ begin
     else
       select max(ends_at) into until from brocoli.shop_orders where target = p_target and kind in ('avatar', 'mote', 'cromo') and ends_at > now();
       if until is not null then raise exception '% ya tiene una maldad encima hasta el %', p_target, to_char(until at time zone 'Europe/Madrid', 'DD/MM a las HH24:MI'); end if;
+      if exists (select 1 from brocoli.shop_orders o where o.target = p_target and o.kind = 'reto' and o.done_at is null and o.ends_at + interval '3 days' > now()
+                    and not exists (select 1 from brocoli.shop_orders d where d.back_of = o.id)) then
+        raise exception '% ya tiene un reto encima', p_target;
+      end if;
+      if k = 'reto' and char_length(txt) not between 5 and 100 then raise exception 'El reto tiene que tener entre 5 y 100 letras'; end if;
     end if;
     if k = 'avatar' and (txt !~ '^[^|]{1,12}\|#[0-9a-fA-F]{6}$' or split_part(txt, '|', 1) ~ '[[:alnum:][:space:]<>"''&]') then raise exception 'Elige un emoji y un color'; end if;
     if k = 'mote' then
@@ -4706,7 +4715,7 @@ begin
     p_target := p_name;
     if k = 'fijar' then
       if char_length(txt) not between 2 and 140 then raise exception 'El mensaje tiene que tener entre 2 y 140 letras'; end if;
-      if txt ~ '^(📋 Resumen|🎰 Apuestas|🛋️ Toque para|👑 Poder del mes|👑 Sentencia para|😈 Maldad)' then raise exception 'Ese encabezado es solo para los mensajes automáticos'; end if;
+      if txt ~ '^(📋 Resumen|🎰 Apuestas|🛋️ Toque para|👑 Poder del mes|👑 Sentencia para|😈 Maldad|😈 Reto)' then raise exception 'Ese encabezado es solo para los mensajes automáticos'; end if;
       select player, ends_at into who, until from brocoli.shop_orders where kind = 'fijar' and ends_at > now() order by ends_at desc limit 1;
       if until is not null then raise exception 'El hueco es de % hasta el %', who, to_char(until at time zone 'Europe/Madrid', 'DD/MM a las HH24:MI'); end if;
     else
@@ -4725,12 +4734,34 @@ begin
   -- Se cuenta en el chat, menos los titulares (sorpresa hasta el lunes) y lo que es para uno mismo
   if k = 'fijar' then
     insert into brocoli.messages (player, body) values (p_name, txt);
+  elsif k = 'reto' then
+    insert into brocoli.messages (player, body) values (p_name, case when back is null then '😈 Reto para ' else '😈 Reto devuelto a ' end || p_target || ': «' || txt
+      || '». Tiene 3 días. Si lo cumple, se lleva 200 brocoins. Si no, será un Gallina');
   elsif k in ('avatar', 'mote', 'cromo') then
     insert into brocoli.messages (player, body) values (p_name, case when back is null then '😈 Maldad: ' else '😈 Maldad devuelta: ' end ||
       case k when 'avatar' then p_target || ' lleva este avatar durante 24 horas: ' || split_part(txt, '|', 1)
              when 'mote' then 'durante 3 días, ' || p_target || ' se llama «' || txt || '»'
              else 'durante una semana, el cromo de ' || p_target || ' es «' || case when txt = 'tara' then 'Defectuoso' else (select s.name from brocoli._shop_skins() s where s.key = txt) end || '»' end);
   end if;
+end;
+$$;
+
+-- ---------- Reto cumplido: lo confirma quien lo mandó y el otro cobra ----------
+-- Vale hasta 3 días después del plazo, por si lo hizo a tiempo y se tarda en confirmar
+create or replace function brocoli.shop_done(p_name text, p_pin text, p_id uuid)
+returns void
+language plpgsql security definer set search_path = brocoli
+as $$
+declare o brocoli.shop_orders;
+begin
+  if not brocoli._pin_ok(p_name, p_pin) then raise exception 'Sesión caducada: vuelve a entrar con tu PIN'; end if;
+  perform pg_advisory_xact_lock(hashtext('brocoli-shop'));
+  select * into o from brocoli.shop_orders where id = p_id and kind = 'reto' and player = p_name;
+  if not found then raise exception 'Solo lo confirma quien mandó el reto'; end if;
+  if o.done_at is not null then raise exception 'Ese reto ya está cumplido'; end if;
+  if o.ends_at + interval '3 days' <= now() or exists (select 1 from brocoli.shop_orders where back_of = o.id) then raise exception 'Ese reto ya se ha acabado'; end if;
+  update brocoli.shop_orders set done_at = now() where id = o.id;
+  insert into brocoli.messages (player, body) values (p_name, '😈 Reto cumplido: ' || o.target || ' se lleva 200 brocoins por «' || o.body || '»');
 end;
 $$;
 
@@ -4748,8 +4779,8 @@ begin
 end;
 $$;
 
-revoke all on function brocoli._shop_skins(), brocoli._bet_balance(text), brocoli.shop_state(text, text), brocoli.shop_buy(text, text, text, text, text), brocoli.shop_wear(text, text, text) from public, anon, authenticated;
-grant execute on function brocoli.shop_state(text, text), brocoli.shop_buy(text, text, text, text, text), brocoli.shop_wear(text, text, text) to anon, authenticated;
+revoke all on function brocoli._shop_skins(), brocoli._bet_balance(text), brocoli.shop_state(text, text), brocoli.shop_buy(text, text, text, text, text), brocoli.shop_wear(text, text, text), brocoli.shop_done(text, text, uuid) from public, anon, authenticated;
+grant execute on function brocoli.shop_state(text, text), brocoli.shop_buy(text, text, text, text, text), brocoli.shop_wear(text, text, text), brocoli.shop_done(text, text, uuid) to anon, authenticated;
 
 -- ---------- Nadie puede escribir un mensaje que parezca una maldad ----------
 create or replace function brocoli.send_message(p_name text, p_pin text, p_body text, p_photo_path text default null, p_reply_to bigint default null)
@@ -4759,7 +4790,7 @@ as $$
 begin
   if not brocoli._pin_ok(p_name, p_pin) then raise exception 'Sesión caducada: vuelve a entrar con tu PIN'; end if;
   if length(trim(coalesce(p_body, ''))) = 0 and p_photo_path is null then raise exception 'Mensaje vacío'; end if;
-  if btrim(coalesce(p_body, '')) ~ '^(📋 Resumen|🎰 Apuestas|🛋️ Toque para|👑 Poder del mes|👑 Sentencia para|😈 Maldad)' then
+  if btrim(coalesce(p_body, '')) ~ '^(📋 Resumen|🎰 Apuestas|🛋️ Toque para|👑 Poder del mes|👑 Sentencia para|😈 Maldad|😈 Reto)' then
     raise exception 'Ese encabezado es solo para los mensajes automáticos';
   end if;
   if p_photo_path is not null and (p_photo_path !~ '^chat/' or not brocoli._photo_exists(p_photo_path)) then

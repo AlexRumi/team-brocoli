@@ -243,7 +243,7 @@ export async function refreshChat(force = false, { msgs = true, reacts = true, g
   const { messages, messageCounts, reactions, pinnedMessage } = newChat ? c : state;
   const changed = force || messages.length !== state.messages.length || messages.at(-1)?.id !== state.messages.at(-1)?.id
     || reactions.length !== state.reactions.length || (pinnedMessage?.id ?? null) !== (state.pinnedMessage?.id ?? null);
-  const had = new Set(state.messages.map((m) => m.id)), prank = messages.some((m) => m.body?.startsWith("😈 Maldad") && !had.has(m.id));
+  const had = new Set(state.messages.map((m) => m.id)), prank = messages.some((m) => /^😈 (Maldad|Reto)/u.test(m.body || "") && !had.has(m.id));
   Object.assign(state, { messages, messageCounts, reactions, pinnedMessage });
   if (prank) app.refreshShop?.(); // que se vea al momento
   if (changed) {
