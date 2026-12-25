@@ -3,9 +3,8 @@
 /*  Se usa al entrar por primera vez, antes del sobre, y en «Cambiar    */
 /*  avatar». El resultado es un cuadrado de 400 px.                     */
 /* ------------------------------------------------------------------ */
-import { CONFIG } from "../config.js";
-import { state, app, DEMO } from "./state.js";
-import { errText, todayStr } from "./util.js";
+import { state, app } from "./state.js";
+import { errText } from "./util.js";
 import { icon } from "./icons.js";
 import { avatar } from "./ui.js";
 import { photoButtons, askFrom } from "./photo.js";
@@ -46,7 +45,7 @@ function choose() {
   if (url) URL.revokeObjectURL(url);
   url = img = null;
   el.innerHTML = `<div class="fc-in"><div class="fc-prev">${avatar(state.me, 168)}</div>
-    <h2>Pon tu foto</h2><p>PIN guardado, ya estás dentro. Falta tu cara: sale ${todayStr() < CONFIG.SEASON_START || DEMO ? "en tu carta de estreno, que verás ahora, y " : ""}en toda la app.</p>
+    <h2>Pon tu foto</h2><p>PIN guardado, ya estás dentro. Ahora falta tu cara: así te verán los demás en toda la app.</p>
     ${photoButtons()}<p class="error" id="faceError"></p>
     <button type="button" class="btn ghost wide" data-face-skip>Ahora no</button></div>`;
 }
