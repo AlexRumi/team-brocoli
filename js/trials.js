@@ -1,6 +1,7 @@
 /* ------------------------------------------------------------------ */
 /*  JUICIOS A FICHAJES: denunciar, votar y recurrir                     */
 /* ------------------------------------------------------------------ */
+import { CONFIG } from "../config.js";
 import { state, app, APPEAL_MS } from "./state.js";
 import { $, esc, niceDay, shortDay, whenFmt, toast, errText } from "./util.js";
 import { icon } from "./icons.js";
@@ -24,7 +25,7 @@ export function openReport(id) {
     <div class="rp-c"><img src="${esc(c.url)}" alt=""><p>Entreno del ${esc(niceDay(c.day))}.${old ? ` <b class="sv-old">La foto es del ${esc(shortDay(c.photo_day))}.</b>` : ""}</p></div>
     <div class="rp-k">${Object.entries(TRIAL_KINDS).map(([k, t], i) => `<label><input type="radio" name="rk" value="${k}" ${(old ? k === "antigua" : !i) ? "checked" : ""}><span>${t}</span></label>`).join("")}</div>
     <label class="field">Explícalo (opcional) <input id="reportText" maxlength="200" autocomplete="off" placeholder="Ej: lleva la misma camiseta que el jueves"></label>
-    <p class="rp-warn">Si sale inocente, le pagas <b>100 brocoins</b>.</p>
+    ${c.day >= CONFIG.SEASON_START ? '<p class="rp-warn">Si sale inocente, le pagas <b>100 brocoins</b>, o los que tengas.</p>' : ""}
     <div class="row"><button type="button" class="btn ghost" data-close-sheet>Cancelar</button><button class="btn danger">Denunciar</button></div>
     <p class="error" id="reportError"></p></form>`, "tall");
 }
@@ -55,7 +56,7 @@ export function trialCard(t) {
   const st = {
     pending: `${v.round === 2 ? "Recurso en votación" : "En votación"} hasta ${whenFmt(v.cur.endsAt)} · deciden ${v.cur.need} votos`,
     guilty: v.round === 2 ? "Culpable en el recurso: el entreno no cuenta" : `Culpable: el entreno no cuenta${accused && canAppeal(t, v) ? ". Te queda el recurso" : ""}`,
-    innocent: `Inocente: el entreno cuenta. ${t.accuser} le paga 100 brocoins`,
+    innocent: `Inocente: el entreno cuenta${t.day < CONFIG.SEASON_START ? "" : (t.fee ?? 100) >= 100 ? `. ${t.accuser} le paga 100 brocoins` : `. ${t.accuser} ${t.fee ? `solo tenía ${t.fee} brocoins` : "no tenía ni un brocoin"}: ${t.fee ? "el resto lo" : "los 100 los"} pone la casa`}`,
   }[v.status];
   let act = "";
   if (v.status === "pending" && !accused && !accuser) {

@@ -36,7 +36,7 @@ export function renderRanking() {
   const list = rows.slice(3).map((r) => `
     <li class="${r.name === state.me ? "me" : ""} ${official && loserSet.has(r.name) ? "last" : ""}" data-profile="${esc(r.name)}">
       <span class="r-pos">${r.pos}</span>${avatar(r.name, 38)}
-      <div class="r-main"><b>${fake(r.name) ? "👑 " : ""}${esc(r.name)}${moteOf(r.name) ? ` <i class="mote">«${esc(moteOf(r.name))}»</i>` : ""}</b><span class="r-title">${esc(byName[r.name]?.title || "")}</span></div>
+      <div class="r-main"><b>${fake(r.name) ? "👑 " : ""}${esc(r.name)}</b>${moteOf(r.name) ? `<i class="mote r-mote">«${esc(moteOf(r.name))}»</i>` : ""}<span class="r-title">${esc(byName[r.name]?.title || "")}</span></div>
       <div class="r-nums"><span class="r-pct">${pct(r)}</span><span class="r-mini"><i class="ok">${icon("check")}${r.n}</i>${r.weekMode ? "" : `<i class="ko">${icon("x")}${r.faltas}</i>`}</span></div>
       ${deltaHtml(r.delta)}
     </li>`).join("");

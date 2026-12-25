@@ -1,13 +1,16 @@
 -- =================================================================
 --  TEAM BRÓCOLI · migración v29: la tienda de brocoins
 --  Ejecutar en Supabase > SQL Editor, DESPUÉS de la v28 (se puede repetir).
---  Añade una tabla con las compras. No cambia ni borra ningún dato.
+--  Añade una tabla con las compras y una columna en los juicios. No cambia ni borra ningún dato.
 --   · Maldades: avatar, mote, titular, cromo, reto, corona, mensaje
 --     fijado, escudo y devolución. Una sola maldad a la vez por persona.
 --   · Aspectos para el cromo de cada mes: solo cambian el dibujo.
 --   · Abre con la temporada, el 4 de enero de 2027.
 --   · Lo gastado se resta de los brocoins, pero no cuenta para los
 --     títulos de la semana ni para el poder del mes.
+--   · Nadie baja de cero: quien pierde una denuncia paga 100 brocoins
+--     o los que tenga. En pretemporada, nada.
+--   · Si se repite este archivo después de la v30, hay que repetir la v30.
 -- =================================================================
 create table if not exists brocoli.shop_orders (
   id         uuid primary key default gen_random_uuid(),
@@ -45,8 +48,12 @@ as $$
       ('amor', 'San Valentín', 300), ('verano', 'Operación bikini', 300), ('hallo', 'Halloween', 300), ('navi', 'Jersey feo', 300)) v(key, name, price);
 $$;
 
--- ---------- El saldo: a lo de siempre se le resta lo gastado ----------
-create or replace function brocoli._bet_balance(p_player text)
+-- ---------- El saldo: a lo de siempre se le resta lo gastado, y nunca baja de cero ----------
+-- Lo que pagó de verdad quien perdió una denuncia: 100, o lo que tuviera si no llegaba
+alter table brocoli.trials add column if not exists fee int check (fee between 0 and 100);
+
+-- Todo lo apuntado hasta ahora, sin las denuncias perdidas que aún no se han cobrado
+create or replace function brocoli._bet_raw(p_player text)
 returns int
 language sql stable security definer set search_path = brocoli
 as $$
@@ -56,9 +63,65 @@ as $$
         + coalesce((select sum(prize) from brocoli.bet_porra where player = p_player), 0)
         - coalesce((select sum(price) from brocoli.shop_orders where player = p_player), 0)
         + coalesce((select 200 * count(*) from brocoli.shop_orders where target = p_player and kind = 'reto' and done_at is not null), 0)  -- retos cumplidos
-        + coalesce((select sum(case when player = p_player then 100 else -100 end) from brocoli.trials
-                     where p_player in (player, accuser) and brocoli._trial_status(id) = 'innocent'), 0))::int;
+        + coalesce((select sum(case when player = p_player then 100 else -coalesce(fee, 0) end) from brocoli.trials   -- en pretemporada no hay brocoins en juego
+                     where p_player in (player, accuser) and day >= brocoli._season_start() and brocoli._trial_status(id) = 'innocent'), 0))::int;
 $$;
+create or replace function brocoli._bet_balance(p_player text)
+returns int
+language sql stable security definer set search_path = brocoli
+as $$
+  select greatest(0, brocoli._bet_raw(p_player) - 100 * (select count(*) from brocoli.trials
+           where accuser = p_player and fee is null and day >= brocoli._season_start() and brocoli._trial_status(id) = 'innocent'))::int;
+$$;
+
+-- Cobra las denuncias perdidas: 100 brocoins, o los que tenga. El acusado se lleva sus 100 igual
+create or replace function brocoli._trial_fees()
+returns void
+language plpgsql security definer set search_path = brocoli
+as $$
+declare r record;
+begin
+  for r in select id, accuser from brocoli.trials where fee is null and day >= brocoli._season_start() and brocoli._trial_status(id) = 'innocent' order by created_at loop
+    perform 1 from brocoli.players where name = r.accuser for update;   -- que no lo gaste a la vez
+    update brocoli.trials set fee = least(100, greatest(0, brocoli._bet_raw(r.accuser))) where id = r.id and fee is null;
+  end loop;
+end;
+$$;
+revoke all on function brocoli._bet_raw(text), brocoli._trial_fees() from public, anon, authenticated;
+
+-- Cuatro retoques en lo que ya había. Se pueden repetir
+do $$
+declare f text; g text;
+begin
+  -- 1. Las denuncias se cobran solas, cada 15 minutos, junto a las apuestas. Si algo falla aquí, las apuestas siguen igual
+  f := pg_get_functiondef('brocoli._bets_tick()'::regprocedure);
+  if f not like '%_trial_fees%' then
+    g := replace(f, 'begin perform brocoli._futures_tick();', E'begin perform brocoli._trial_fees(); exception when others then raise warning ''denuncias: %'', sqlerrm; end;\n  begin perform brocoli._futures_tick();');
+    if g = f then raise exception 'No encuentro el principio de _bets_tick. ¿Está ejecutada la v26?'; end if;
+    execute g;
+  end if;
+  -- 2. Con la temporada terminada no se abren más semanas de apuestas
+  f := pg_get_functiondef('brocoli._bets_open()'::regprocedure);
+  if f not like '%_season_end%' then
+    g := replace(f, 'if mon < brocoli._season_start() then return; end if;', 'if mon < brocoli._season_start() or mon > brocoli._season_end() then return; end if;');
+    if g = f then raise exception 'No encuentro el principio de _bets_open. ¿Está ejecutada la v26?'; end if;
+    execute g;
+  end if;
+  -- 3. El aviso del juicio no promete 100 brocoins a quien no los va a pagar
+  f := pg_get_functiondef('brocoli.vote_trial(text,text,uuid,boolean)'::regprocedure);
+  if f not like '%_season_start%' then
+    g := replace(f, 'then t.accuser || '' le paga 100 brocoins.''', 'then case when t.day < brocoli._season_start() then ''El entreno cuenta.'' else ''El entreno cuenta y el acusado se lleva 100 brocoins.'' end');
+    if g = f then raise exception 'No encuentro el aviso en vote_trial. ¿Está ejecutada la v26?'; end if;
+    execute g;
+  end if;
+  -- 4. Lo de antes de la temporada no cuenta para El Fantasma
+  f := pg_get_functiondef('brocoli._future_stats(date,date)'::regprocedure);
+  if f not like '%x.day >= brocoli._season_start()%' then
+    g := replace(replace(f, 'x.player = p.nm and x.day <= p_to', 'x.player = p.nm and x.day >= brocoli._season_start() and x.day <= p_to'), 'e.player = p.nm and e.day <= p_to', 'e.player = p.nm and e.day >= brocoli._season_start() and e.day <= p_to');
+    if g = f then raise exception 'No encuentro las rajadas en _future_stats. ¿Está ejecutada la v24?'; end if;
+    execute g;
+  end if;
+end $$;
 
 -- ---------- Lo que ve cada uno ----------
 create or replace function brocoli.shop_state(p_name text, p_pin text)
@@ -132,6 +195,7 @@ begin
     select max(ends_at) into until from brocoli.shop_orders where target = p_target and kind = 'escudo' and ends_at > now();
     if until is not null then raise exception '% tiene un escudo hasta el %', p_target, to_char(until at time zone 'Europe/Madrid', 'DD/MM a las HH24:MI'); end if;
     if k = 'titular' then
+      if wk > brocoli._season_end() then raise exception 'La temporada se ha acabado: ya no hay más portadas'; end if;
       if exists (select 1 from brocoli.shop_orders where target = p_target and kind = 'titular' and week = wk) then raise exception 'Alguien se te ha adelantado: ya hay un titular sobre % para el lunes', p_target; end if;
       if char_length(txt) not between 5 and 70 then raise exception 'El titular tiene que tener entre 5 y 70 letras'; end if;
     else

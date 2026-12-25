@@ -86,7 +86,7 @@ as $$
 $$;
 
 -- ---------- El saldo: con lo que hay en duelos y lo ganado en la semana loca ----------
-create or replace function brocoli._bet_balance(p_player text)
+create or replace function brocoli._bet_raw(p_player text)
 returns int
 language sql stable security definer set search_path = brocoli
 as $$
@@ -100,8 +100,8 @@ as $$
                                     when d.status = 'won' then case when d.winner = p_player then d.stake else -d.stake end else 0 end)
                       from brocoli.duels d where p_player in (d.player, d.rival) and d.stake is not null), 0)
         + coalesce((select sum(amount) from brocoli.crazy_pays where player = p_player), 0)
-        + coalesce((select sum(case when player = p_player then 100 else -100 end) from brocoli.trials
-                     where p_player in (player, accuser) and brocoli._trial_status(id) = 'innocent'), 0))::int;
+        + coalesce((select sum(case when player = p_player then 100 else -coalesce(fee, 0) end) from brocoli.trials
+                     where p_player in (player, accuser) and day >= brocoli._season_start() and brocoli._trial_status(id) = 'innocent'), 0))::int;
 $$;
 
 -- ---------- Retar ----------
@@ -361,7 +361,7 @@ begin
 end;
 $$;
 
-revoke all on function brocoli._crazy_rules(), brocoli._crazy_calc(text, date), brocoli._bet_balance(text), brocoli._week_ready(date), brocoli._week_label(date), brocoli._duels_settle(date), brocoli._duels_tick(),
+revoke all on function brocoli._crazy_rules(), brocoli._crazy_calc(text, date), brocoli._bet_raw(text), brocoli._week_ready(date), brocoli._week_label(date), brocoli._duels_settle(date), brocoli._duels_tick(),
   brocoli._duels_state(), brocoli._push_on_message(), brocoli.duel_new(text, text, text, int, text), brocoli.duel_answer(text, text, uuid, boolean), brocoli.duel_cancel(text, text, uuid), brocoli.duel_paid(text, text, uuid) from public, anon, authenticated;
 grant execute on function brocoli.duel_new(text, text, text, int, text), brocoli.duel_answer(text, text, uuid, boolean), brocoli.duel_cancel(text, text, uuid), brocoli.duel_paid(text, text, uuid) to anon, authenticated;
 

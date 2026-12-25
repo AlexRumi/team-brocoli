@@ -97,6 +97,7 @@ export function computeStats() {
   const prevPrevMonth = addDays(prevMonth + "-01", -1).slice(0, 7);
   const comebackReady = prevPrevMonth >= start.slice(0, 7) && prevMonth <= end.slice(0, 7);
 
+  const dayOf = Object.fromEntries(state.checkins.map((c) => [c.id, c.day]));
   const stats = names.map((name) => {
     const days = new Set(state.checkins.filter((c) => c.player === name && c.day <= end).map((c) => c.day));
     const justified = new Set(state.excuses.filter((e) => e.player === name && excuseValid(e)).flatMap(excuseDays).filter((d) => !days.has(d)));
@@ -126,15 +127,22 @@ export function computeStats() {
     let week = 0, weekJ = 0;
     for (let i = 0; i < 7; i++) { const d = addDays(thisMonday, i); if (days.has(d)) week++; else if (justified.has(d)) weekJ++; }
 
+    // Mínimo de esta semana. Quien se une a mitad de semana tiene uno menor, el mismo con el que se cerrará
+    const wFrom = maxDay(thisMonday, since), wTo = minDay(addDays(thisMonday, 6), end);
+    const weekGoal = Math.max(0, (today < start || wFrom > wTo ? GOAL : Math.round((GOAL * (daysBetween(wFrom, wTo) + 1)) / 7)) - weekJ);
+
+    // En pretemporada se ve lo de estos días; con la temporada en marcha, solo cuenta lo de la temporada
+    const counts = (d) => d <= end && (today < start || d >= start);
     // El Fantasma: excusas que no colaron + planes de "Hoy voy" cancelados el mismo día.
-    const cancels = state.plans.filter((p) => p.player === name && p.day <= end && p.cancelled_at && !days.has(p.day))
-      .concat(state.excuses.filter((e) => e.player === name && e.day <= end && !excuseValid(e)));
+    const cancels = state.plans.filter((p) => p.player === name && counts(p.day) && p.cancelled_at && !days.has(p.day))
+      .concat(state.excuses.filter((e) => e.player === name && counts(e.day) && !excuseValid(e)));
 
     const inMonth = (ym) => [...days].filter((d) => d.startsWith(ym)).length;
     const comeback = comebackReady ? inMonth(prevMonth) - inMonth(prevPrevMonth) : 0;
 
     const myCheckinIds = new Set(state.checkins.filter((c) => c.player === name).map((c) => c.id));
     const kudosGiven = state.kudos.filter((k) => k.player === name && !myCheckinIds.has(k.checkin_id)).length;
+    const motivation = state.kudos.filter((k) => k.player === name && !myCheckinIds.has(k.checkin_id) && counts(dayOf[k.checkin_id] || "")).length;
     const kudosReceived = state.kudos.filter((k) => k.player !== name && myCheckinIds.has(k.checkin_id)).length;
     const messages = state.messageCounts[name] || 0;
     const allDays = new Set(state.checkins.filter((c) => c.player === name).map((c) => c.day));
@@ -142,8 +150,8 @@ export function computeStats() {
     return {
       name, days, allDays, justified, weeks, faltas, required, achieved, streakReached,
       pct: required ? Math.round((100 * achieved) / required) : null,
-      total: inSeason, allTime: days.size, week, weekJ, streak, bestStreak,
-      cancels: cancels.length, comeback, kudosGiven, kudosReceived, messages, motivation: kudosGiven,
+      total: inSeason, allTime: days.size, week, weekJ, weekGoal, streak, bestStreak,
+      cancels: cancels.length, comeback, kudosGiven, kudosReceived, messages, motivation,
       // ya fichado aunque se lo hayan anulado: solo hay un fichaje por día
       didToday: state.allCheckins.some((c) => c.player === name && c.day === today), didYesterday: state.allCheckins.some((c) => c.player === name && c.day === yesterday),
     };
@@ -168,7 +176,7 @@ export function computeStats() {
     { key: "constante", emoji: "🔥", name: "El Más Constante", desc: "Mejor racha de semanas seguidas cumpliendo el mínimo.", who: leaders("bestStreak"), unit: (s) => plural(s.bestStreak, "semana", "semanas") },
     { key: "fantasma", emoji: "👻", name: "El Fantasma", desc: "Más excusas que no colaron en el juicio y planes cancelados el mismo día.", who: leaders("cancels"), unit: (s) => plural(s.cancels, "espantada", "espantadas") },
     { key: "comeback", emoji: "🚀", name: "El Comeback", desc: comebackReady ? `El que más ha mejorado en ${monthName(prevMonth)} frente a ${monthName(prevPrevMonth)}.` : "El que más mejora de un mes al siguiente. Se decide al cerrar el segundo mes del periodo.", who: leaders("comeback"), unit: (s) => `+${s.comeback} entrenos` },
-    { key: "motivador", emoji: "📣", name: "El Motivador", desc: "El que más anima: más ánimos 💪 dados en fotos ajenas.", who: leaders("motivation"), unit: (s) => plural(s.kudosGiven, "ánimo", "ánimos") },
+    { key: "motivador", emoji: "📣", name: "El Motivador", desc: "El que más anima: más ánimos 💪 dados en fotos ajenas.", who: leaders("motivation"), unit: (s) => plural(s.motivation, "ánimo", "ánimos") },
     { key: "pareja", emoji: "🤝", name: "La Parejita", desc: "Los dos que más días han entrenado juntos (dos como mínimo). Hay que etiquetarse al subir la foto y que los dos suban su entreno.", who: [...new Set(duo.flatMap((p) => [p.a, p.b]))], label: duo.map((p) => `${p.a} y ${p.b}`).join(" · "), unit: () => plural(duo[0].n, "día juntos", "días juntos") },
   ];
   const byName = Object.fromEntries(stats.map((s) => [s.name, s]));
@@ -229,7 +237,7 @@ function rankRows(from, to, { weekMode = false } = {}) {
     const req = ws.reduce((a, w) => a + w.goal, 0);
     const ach = ws.reduce((a, w) => a + Math.min(w.n, w.goal), 0);
     let pct = req ? Math.round((100 * ach) / req) : null;
-    if (weekMode) { const g = Math.max(0, GOAL - s.weekJ); pct = g ? Math.min(100, Math.round((100 * n) / g)) : 100; }
+    if (weekMode) { const g = s.weekGoal; pct = g ? Math.min(100, Math.round((100 * n) / g)) : 100; }
     return { name: s.name, n, faltas, pct, title: s.title, weekMode };
   });
   rows.sort((a, b) => b.n - a.n || a.faltas - b.faltas || a.name.localeCompare(b.name));
@@ -376,6 +384,11 @@ function secretWins() {
   const wins = {}, win = (id, name, c) => { (wins[id] ??= {})[name] ??= { day: c.day || dayOfTs(c.at), at: c.created_at || c.at || null }; };
   const hour = (ts) => Number(new Date(ts).toLocaleString("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hourCycle: "h23" }));
   const byDay = {};
+  // Cuándo se decidió un juicio: con el voto que dio la mayoría o, si no la hubo, al acabar el plazo
+  const decided = (cur, ...sides) => {
+    const s = sides.find((v) => v.length >= cur.need), at = s && s.map((v) => v.created_at).filter(Boolean).sort()[cur.need - 1];
+    return at || cur.endsAt.toISOString();
+  };
   for (const { name } of state.players) {
     const mine = state.checkins.filter((c) => c.player === name).sort((a, b) => a.day.localeCompare(b.day));
     let late = 0, sundays = 0;
@@ -392,13 +405,13 @@ function secretWins() {
       if (i === 68) win("x10", name, c);
     });
   }
-  for (const e of state.excuses) { const v = verdict(e); if (v.round === 2 && v.status === "accepted") win("x7", e.player, { at: e.appeal_at }); }
+  for (const e of state.excuses) { const v = verdict(e); if (v.round === 2 && v.status === "accepted") win("x7", e.player, { at: decided(v.cur, v.cur.yes, v.cur.no) }); }
   const lies = {};
   for (const t of [...state.trials].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     const v = trialVerdict(t);
     if (v.status !== "innocent") continue;
-    if (v.round === 2) win("x7", t.player, { at: t.appeal_at });
-    if ((lies[t.accuser] = (lies[t.accuser] || 0) + 1) === 2) win("x8", t.accuser, { at: t.appeal_at || t.created_at });
+    if (v.round === 2) win("x7", t.player, { at: decided(v.cur, v.cur.innocent, v.cur.guilty) });
+    if ((lies[t.accuser] = (lies[t.accuser] || 0) + 1) === 2) win("x8", t.accuser, { at: decided(v.cur, v.cur.innocent, v.cur.guilty) });
   }
   const day = state.players.length > 1 && Object.keys(byDay).sort().find((d) => byDay[d].length === state.players.length);
   if (day) { const last = byDay[day].reduce((a, c) => (c.created_at > a.created_at ? c : a)); for (const p of state.players) win("x9", p.name, last); }

@@ -109,14 +109,16 @@ export async function makeSupabaseBackend() {
     const [excuses, votes, laughs] = await Promise.all([
       // day_end y kind llegan con la migración v21
       selectAll("excuses", "id,player,day,day_end,kind,reason,created_at,appeal,appeal_at").catch(() => selectAll("excuses", "id,player,day,reason,created_at,appeal,appeal_at")),
-      selectAll("excuse_votes", "excuse_id,voter,round,accept"),
+      selectAll("excuse_votes", "excuse_id,voter,round,accept,created_at"),
       selectAll("excuse_laughs", "excuse_id,player").then((r) => { hasLaughs = true; return r; }, (err) => { if (hasLaughs) throw err; return []; }),
     ]);
     return excuses.map((e) => ({ ...e, votes: votes.filter((v) => v.excuse_id === e.id), laughs: laughs.filter((l) => l.excuse_id === e.id).map((l) => l.player) }));
   };
   let hasTrials = false; // migración v11
   const loadTrials = async () => {
-    const { data, error } = await sb.from("trials").select("id,checkin_id,player,accuser,day,kind,reason,created_at,appeal,appeal_at,votes:trial_votes(voter,round,guilty)");
+    const ask = (more) => sb.from("trials").select(`id,checkin_id,player,accuser,day,kind,reason,created_at,appeal,appeal_at,${more}votes:trial_votes(voter,round,guilty,created_at)`);
+    let { data, error } = await ask("fee,"); // fee: migración v29
+    if (error && /fee/.test(error.message)) ({ data, error } = await ask(""));
     if (error && missingFn(error.message)) return [];
     hasTrials = true;
     return check({ data, error });

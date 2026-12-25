@@ -288,7 +288,7 @@ input[type="date"], input[type="time"] { color-scheme: dark; min-height: 46px; }
 
 /* ---------- RANKING ---------- */
 .filters { margin-bottom: 8px; }
-.podium { display: grid; grid-template-columns: 1fr 1.15fr 1fr; align-items: end; gap: 8px; margin: 18px 0 8px; }
+.podium { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); align-items: end; gap: 8px; margin: 18px 0 8px; }
 .pod { display: flex; flex-direction: column; align-items: center; gap: 6px; position: relative; }
 .pod .crown { font-size: 1.6rem; margin-bottom: -6px; animation: float 3s ease-in-out infinite; }
 .pod-av { position: relative; }
@@ -1055,7 +1055,7 @@ i.j { background: var(--gold); opacity: .8; }
 
 /* Segunda revisión: empates en el podio y móviles estrechos */
 .pod.first .pod-n { background: var(--gold); color: #1d1500; } .pod.first .av { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--gold), 0 0 24px rgba(245, 197, 66, .35); }
-.podium.flat { grid-template-columns: repeat(3, 1fr); } .podium.flat .av { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--line); } .podium.flat .pod-n { background: var(--surface-3); color: var(--text); } .podium.flat .pod-block { min-height: 92px; background: var(--surface); border-color: var(--line); }
+.podium.flat { grid-template-columns: repeat(3, minmax(0, 1fr)); } .podium.flat .av { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--line); } .podium.flat .pod-n { background: var(--surface-3); color: var(--text); } .podium.flat .pod-block { min-height: 92px; background: var(--surface); border-color: var(--line); }
 .bt-rank .r-title { white-space: normal; }
 @media (max-width: 370px) { .seg.sm button, .seg.filters button { font-size: .74rem; padding-inline: 2px; } }
 @media (max-width: 340px) { #view-stats .vhead h1, #view-heatmap .vhead h1 { font-size: 1.35rem; } .po-t { font-size: .76rem; } .po-t th, .po-t td { padding-inline: 3px; } }
@@ -1177,7 +1177,8 @@ i.j { background: var(--gold); opacity: .8; }
 .cz-now { border-color: rgba(245, 197, 66, .5); background: linear-gradient(180deg, var(--gold-soft), var(--surface) 55%); } .cz-h { display: flex; align-items: center; gap: 12px; } .cz-h .tile-ic { flex: none; margin: 0; background: var(--gold); color: #1d1500; } .cz-h small { color: var(--muted); } .cz-h h2 { font-size: 1.7rem; line-height: 1.05; } .cz-now .lv-row em.ok { color: var(--gold); } .cz-now .lv-row em:not(.ok) { color: var(--muted); }
 .cz-list { display: grid; gap: 14px; } .cz-list > div { display: flex; align-items: flex-start; gap: 12px; } .cz-list .tile-ic { flex: none; width: 38px; height: 38px; margin: 0; } .cz-list .on .tile-ic { background: var(--gold-soft); color: var(--gold); } .cz-list b { display: block; font-size: .95rem; } .cz-list small { display: block; color: var(--muted); font-size: .82rem; line-height: 1.4; }
 button.bt-bal { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; } .bt-bal .ic { width: 17px; height: 17px; color: var(--green); }
-.pod-mote { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .74rem; } .pinned.paid { background: var(--green-soft); border-color: rgba(139, 211, 70, .4); margin-bottom: 6px; } .pinned.paid b { color: var(--green); } .pinned.paid span:not(.av) { white-space: normal; overflow-wrap: anywhere; }
+.pod-mote, .r-mote { display: block; max-width: 100%; overflow-wrap: anywhere; line-height: 1.2; font-size: .74rem; text-wrap: balance; } .pod-mote { text-align: center; } .r-mote { font-size: .8rem; }
+@media (max-width: 340px) { .ct-t tbody th { gap: 6px; font-size: .84rem; overflow-wrap: anywhere; } .ct-t thead th { font-size: .68rem; } .pod-x { font-size: .68rem; } } .pinned.paid { background: var(--green-soft); border-color: rgba(139, 211, 70, .4); margin-bottom: 6px; } .pinned.paid b { color: var(--green); } .pinned.paid span:not(.av) { white-space: normal; overflow-wrap: anywhere; }
 .cv-paid { margin: 14px 0 0; padding: 12px 14px; border: 2px dashed #1d1b17; background: #f9e7a8; } .cv-paid > div { display: flex; align-items: center; gap: 12px; } .cv-paid h3 { margin: 0; font: 800 1.7rem/1.05 var(--display); color: #1d1b17; overflow-wrap: anywhere; min-width: 0; } .cv-paid p { margin: 6px 0 0; font-size: .84rem; }
 .cr-up { color: var(--green); } .cr-down { color: var(--red); }
 .cr-why > div { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); } .cr-why b { width: 30px; font: 800 1.4rem/1 var(--display); } .cr-why span { flex: 1; } .cr-why small { display: block; color: var(--muted); font-size: .78rem; } .cr-why em { font-style: normal; font-size: .86rem; font-weight: 600; text-align: right; }

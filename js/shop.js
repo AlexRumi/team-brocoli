@@ -85,7 +85,9 @@ export function renderShop() {
     ${tab === "mal" ? pranksTab() : skinsTab()}
     ${DEMO ? `<div class="card cr-demo"><b>Solo en la demo</b><div class="chips wrap" style="margin-top:10px"><button class="chip" data-shop-demo="money">Dame 1.000 brocoins</button><button class="chip" data-shop-demo="prank">Que me hagan una maldad</button><button class="chip" data-shop-demo="late">Acabar el plazo de los retos</button><button class="chip" data-shop-demo="monday">Publicar mis titulares ya</button><button class="chip" data-shop-demo="closed">${demoClosed() ? "Verla abierta" : "Verla antes del 4 de enero"}</button></div></div>` : ""}`;
 }
-const row = (k) => { const i = ITEMS[k]; return `<button class="card sh-it ${i.me ? "me" : ""}" data-shop="${k}" ${isOpen() ? "" : "disabled"}><span class="tile-ic">${icon(i.ic)}</span><div><b>${i.t}</b><small>${i.d}</small></div><span class="sh-p">${i.p} ${BC}</span></button>`; };
+// El titular sale el lunes siguiente: después de la última portada ya no se vende
+const noCover = (k) => k === "titular" && mondayOf(firstOpenDay()) > CONFIG.SEASON_END;
+const row = (k) => { const i = ITEMS[k], end = noCover(k); return `<button class="card sh-it ${i.me ? "me" : ""}" data-shop="${k}" ${isOpen() && !end ? "" : "disabled"}><span class="tile-ic">${icon(i.ic)}</span><div><b>${i.t}</b><small>${end ? "La temporada ha terminado: no hay más portadas." : i.d}</small></div><span class="sh-p">${i.p} ${BC}</span></button>`; };
 function pranksTab() {
   const keys = Object.keys(ITEMS), now = isOpen() ? S().orders.filter((o) => live(o) || (o.kind === "titular" && o.player === state.me && outOn(o) > firstOpenDay())) : [];
   return `${now.length ? `<h3 class="sec-h">En marcha</h3><div class="card sh-now">${now.map(nowRow).join("")}</div>` : ""}

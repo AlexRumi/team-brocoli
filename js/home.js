@@ -97,7 +97,7 @@ export function renderHome() {
   const { byName, today, loserWho, stats } = state.stats;
   const me = byName[state.me];
   if (!me) return;
-  const weekGoal = Math.max(0, GOAL - me.weekJ);
+  const weekGoal = me.weekGoal;
   const left = weekGoal - me.week, away = awayOn(state.me, today);
   const nBell = bellCount();
   const nCourt = courtAlerts(today).filter((a) => a.cls !== "mine").length; // solo lo que espera algo de ti
@@ -218,7 +218,7 @@ function summaryCard(today) {
 
 // Consejo del día: sale en la campana
 function nudgeText(me, today) {
-  const left = Math.max(0, GOAL - me.weekJ) - me.week;
+  const left = me.weekGoal - me.week;
   const daysLeft = 7 - ((parseDay(today).getUTCDay() + 6) % 7) - (me.didToday ? 1 : 0);
   const last = [...me.days].filter((d) => d <= today).sort().pop();
   const gap = last ? daysBetween(last, today) : null;
@@ -484,7 +484,7 @@ function groupStreakRow() {
   if (preseasonTarget(today)) txt = `Semanas seguidas en que cumplís todos. Empieza a contar el ${shortDay(preseasonTarget(today))}.`;
   else {
     const daysLeft = 7 - ((parseDay(today).getUTCDay() + 6) % 7);
-    const left = stats.map((s) => ({ name: s.name, need: Math.max(0, GOAL - s.weekJ) - s.week, can: daysLeft - (s.didToday ? 1 : 0) })).filter((x) => x.need > 0);
+    const left = stats.map((s) => ({ name: s.name, need: s.weekGoal - s.week, can: daysLeft - (s.didToday ? 1 : 0) })).filter((x) => x.need > 0);
     const lost = left.filter((x) => x.need > x.can).map((x) => x.name), names = (l) => joinNames(l.map((x) => (x === state.me ? "tú" : x)));
     if (!left.length) txt = "Esta semana también. Cumplís todos.";
     else if (lost.length) txt = `Esta semana ya no puede ser: a ${names(lost)} no le${lost.length > 1 ? "s" : ""} da tiempo.`.replace("a tú no le da", "a ti no te da");
@@ -497,7 +497,7 @@ function groupStreakRow() {
 function groupWeekCard() {
   const rows = state.stats.stats.slice().sort((a, b) => b.week - a.week || a.name.localeCompare(b.name));
   return `<div class="card"><div class="card-h"><h2>La semana del grupo</h2></div>${groupStreakRow()}<div class="group-week">${rows.map((s) => {
-    const goal = Math.max(0, GOAL - s.weekJ);
+    const goal = s.weekGoal;
     const pct = goal ? Math.min(100, (s.week / goal) * 100) : 100;
     return `<div class="gw ${s.name === state.me ? "me" : ""}">${avatar(s.name, 26)}<span class="gw-name">${esc(s.name)}</span>
       ${progress(pct, s.week >= goal ? "full" : "")}<span class="gw-n">${s.week}/${goal}${s.week >= goal ? " ✅" : ""}</span></div>`;
@@ -579,7 +579,7 @@ export async function submitCheckin(e) {
   btn.textContent = "Subiendo…";
   try {
     const before = state.stats.byName[state.me];
-    const wasDone = before.week >= Math.max(0, GOAL - before.weekJ);
+    const wasDone = before.week >= before.weekGoal;
     const posBefore = before.pos;
     const medalsBefore = new Set(medalsFor(state.me).filter((m) => m.done).map((m) => m.id));
     await state.backend.addCheckin(state.me, state.token, day, state.photoBlob, state.photoDay,
@@ -588,7 +588,7 @@ export async function submitCheckin(e) {
     closeSheet();
     await app.refresh();
     const after = state.stats.byName[state.me];
-    const nowDone = after.week >= Math.max(0, GOAL - after.weekJ);
+    const nowDone = after.week >= after.weekGoal;
     celebrate(nowDone && !wasDone);
     const newMedal = medalsFor(state.me).find((m) => m.done && !m.live && !medalsBefore.has(m.id));
     if (after.pos < posBefore) toast(`¡Subes al ${after.pos}.º puesto! 📈`, "good");

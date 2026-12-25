@@ -8,7 +8,7 @@ import { $, esc, plural, joinNames, todayStr, addDays, addMonths, daysBetween, m
 import { icon } from "./icons.js";
 import { avatar } from "./ui.js";
 import { vhead } from "./ranking.js";
-import { groupStreak, monthRanking, monthlyCounts, trialVerdict, verdict } from "./stats.js";
+import { groupStreak, monthRanking, trialVerdict, verdict } from "./stats.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const faces = (who, size = 34) => `<span class="fm-av">${who.map((n) => avatar(n, size)).join("")}</span>`;
@@ -36,11 +36,11 @@ export function renderFame() {
     ${cur ? block(cur, true) : ""}
     ${closed.length ? `<div class="card"><div class="card-h"><h2>Vitrina</h2><span class="muted xs">${plural(closed.length, "mes cerrado", "meses cerrados")}</span></div>
       <table class="ct-t"><thead><tr><th></th><th>Fama</th><th>Vergüenza</th></tr></thead><tbody>${tally.map((r) => `<tr data-profile="${esc(r.p)}"><th>${avatar(r.p, 28)}${esc(r.p)}</th><td>${r.top}</td><td class="${r.bad ? "bad" : ""}">${r.bad}</td></tr>`).join("")}</tbody></table></div>` : ""}
-    ${recordsCard()}
+    ${recordsCard(closed, cur)}
     ${closed.length ? `<h3 class="sec-h">Mes a mes</h3>${closed.reverse().map((r) => block(r)).join("")}`
       : `<p class="muted small center">${today < CONFIG.SEASON_START ? `La temporada empieza el ${esc(shortDay(CONFIG.SEASON_START))}. ` : ""}El primer nombre se graba al cerrar ${esc(monthName(first))}.</p>`}`;
 }
-function recordsCard() {
+function recordsCard(closed, cur) {
   const out = [], today = todayStr();
   if (today < CONFIG.SEASON_START) return "";
   const rec = (good, t, list, unit, extra) => {
@@ -52,7 +52,7 @@ function recordsCard() {
   const st = state.stats.stats, ent = (n) => plural(n, "entreno", "entrenos"), fal = (n) => plural(n, "falta", "faltas");
   const week = (d) => `semana del ${shortDay(d)}`;
   rec(true, "Más entrenos en una semana", st.flatMap((s) => { const w = {}; for (const d of s.allDays) if (d >= CONFIG.SEASON_START) w[mondayOf(d)] = (w[mondayOf(d)] || 0) + 1; return Object.entries(w).map(([at, v]) => ({ p: s.name, v, at })); }), ent, week);
-  rec(true, "Más entrenos en un mes", st.flatMap((s) => monthlyCounts(s.name, CONFIG.SEASON_START.slice(0, 7), today.slice(0, 7)).map((m) => ({ p: s.name, v: m.n, at: m.ym }))), ent, monthName);
+  rec(true, "Más entrenos en un mes", [...closed, ...(cur ? [cur] : [])].flatMap((r) => r.top.map((p) => ({ p, v: r.best, at: r.ym }))), ent, monthName);
   rec(true, "Mejor racha", st.map((s) => ({ p: s.name, v: s.bestStreak })), (n) => plural(n, "semana", "semanas"));
   rec(false, "Más faltas en una semana", st.flatMap((s) => s.weeks.map((w) => ({ p: s.name, v: w.missing, at: w.w }))), fal, week);
   const g = groupStreak();

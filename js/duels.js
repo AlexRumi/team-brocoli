@@ -58,7 +58,7 @@ function duelRow(d) {
   const face = (p) => `<span class="du-p ${d.winner && d.winner !== p ? "lost" : ""}">${avatar(p, 52)}<b>${esc(p)}</b></span>`;
   const st = {
     sent: waiting(d) ? (d.rival === state.me ? `Te toca. Hasta el ${esc(shortDay(lastDay(d)))}` : `Esperando a ${esc(d.rival)}. Hasta el ${esc(shortDay(lastDay(d)))}`) : "Nadie ha contestado a tiempo",
-    on: d.week > thisMon() ? `Empieza el ${esc(shortDay(d.week))}` : addDays(d.week, 6) < todayStr() ? `Terminado. Se cierra a partir del ${esc(shortDay(addDays(d.week, 8)))}` : a === b ? "Van empatados" : `Va ganando ${esc(a > b ? d.player : d.rival)}`,
+    on: d.week > thisMon() ? `Empieza el ${esc(shortDay(d.week))}` : addDays(d.week, 6) < todayStr() ? (addDays(d.week, 8) < todayStr() ? "Terminado. Esperando a que acabe un juicio de esa semana" : `Terminado. Se cierra a partir del ${esc(shortDay(addDays(d.week, 8)))}`) : a === b ? "Van empatados" : `Va ganando ${esc(a > b ? d.player : d.rival)}`,
     no: `${esc(d.rival)} dijo que no`, out: `${esc(d.rival)} no contestó`, tie: "Empate. No paga nadie", void: "Anulado: había alguien de vacaciones o lesionado",
     won: `Gana ${esc(d.winner)}${d.prize ? (d.paid_at ? ". Pagado" : `. ${esc(d.winner === d.player ? d.rival : d.player)} aún se lo debe`) : ""}`,
   }[d.status];
@@ -76,12 +76,12 @@ export function renderDuels() {
   const sec = (t, list) => (list.length ? `<h3 class="sec-h">${t}</h3>${list.map(duelRow).join("")}` : "");
   const past = l.filter((d) => !live(d) && !debt(d)).sort((a, b) => b.week.localeCompare(a.week)).slice(0, 12);
   el.innerHTML = `${vhead("Duelos", icon("swords", "green"), true, open ? `<span class="bt-bal"><b>${n(state.shop.balance)}</b> ${BC}</span>` : "")}
-    ${open ? `<p class="muted small">Reta a otro. Gana quien entrene más días en la semana.</p>${over ? "" : `<button class="btn primary wide" data-du="new">${icon("swords")} Retar a alguien</button>`}` : closedCard("Ese día empieza la temporada y podréis retaros.")}
+    ${open ? `<p class="muted small">${over ? "La temporada se acaba: ya no hay más duelos." : "Reta a otro. Gana quien entrene más días en la semana."}</p>${over ? "" : `<button class="btn primary wide" data-du="new">${icon("swords")} Retar a alguien</button>`}` : closedCard("Ese día empieza la temporada y podréis retaros.")}
     ${sec("Te toca contestar", l.filter((d) => d.rival === state.me && waiting(d)))}
     ${sec("En juego", l.filter((d) => d.status === "on").sort((a, b) => a.week.localeCompare(b.week) || mineOf(b) - mineOf(a)))}
     ${sec("Sin contestar", l.filter((d) => d.status === "sent" && d.rival !== state.me))}
     ${sec("Por pagar", l.filter(debt))}
-    ${open && !l.some(live) ? '<p class="muted center empty">Ahora mismo no hay ningún duelo. Qué paz. Qué aburrimiento.</p>' : ""}
+    ${open && !over && !l.some(live) ? '<p class="muted center empty">Ahora mismo no hay ningún duelo. Qué paz. Qué aburrimiento.</p>' : ""}
     ${past.length ? `<h3 class="sec-h">Terminados</h3><div class="card du-past">${past.map(pastRow).join("")}</div>` : ""}
     <p class="muted xs du-help">Se reta de lunes a martes para esa semana y de miércoles a domingo para la siguiente. Hay hasta el martes a las 23:59 para aceptar. Si empatáis, no paga nadie. Se cierra el martes siguiente a las 12:00, sin juicios pendientes. No cuenta para los títulos ni para el poder del mes.</p>
     ${DEMO ? demoBox([["ask", "Que me reten"], ["yes", "Que acepten los míos"], ["end", "Terminar la semana"]]) : ""}`;
@@ -125,7 +125,7 @@ export function renderCrazy() {
   if (!list) { el.innerHTML = missing("Semana loca", "dices"); return; }
   const open = isOpen(), rows = open ? list.filter((c) => CRAZY[c.rule]) : [], now = rows.find((c) => c.week === thisMon() || !c.settled_at), old = rows.filter((c) => c !== now);
   el.innerHTML = `${vhead("Semana loca", icon("dices", "gold"), true)}
-    ${!open ? closedCard("Las semanas locas llegan con la temporada.") : now ? nowCard(now) : `<div class="card center"><b>Esta semana no toca</b><p class="muted small">La próxima puede caer cualquier lunes. Se anuncia en el chat a las 9:00.</p></div>`}
+    ${!open ? closedCard("Las semanas locas llegan con la temporada.") : now ? nowCard(now) : todayStr() > CONFIG.SEASON_END ? `<div class="card center"><b>La temporada ha terminado</b><p class="muted small">Ya no hay más semanas locas.</p></div>` : `<div class="card center"><b>Esta semana no toca</b><p class="muted small">La próxima puede caer cualquier lunes. Se anuncia en el chat a las 9:00.</p></div>`}
     <p class="muted small">Cada 2, 3 o 4 semanas, por sorteo, hay una regla que da brocoins. Nadie sabe cuál ni cuándo hasta ese lunes. No cambia las faltas ni la cena.</p>
     <h3 class="sec-h">Lo que puede tocar</h3><div class="card cz-list">${Object.entries(CRAZY).map(([k, r]) => `<div class="${now?.rule === k ? "on" : ""}"><span class="tile-ic">${icon(r.ic)}</span><span><b>${r.t}</b><small>${r.d}.</small></span></div>`).join("")}</div>
     ${old.length ? `<h3 class="sec-h">Las anteriores</h3><div class="card cz-list">${old.slice(0, 12).map((c) => { const w = paidList(c.pays); return `<div><span class="tile-ic">${icon(CRAZY[c.rule].ic)}</span><span><b>${CRAZY[c.rule].t}</b><small>${esc(weekRange(c.week))}. ${w.length ? w.map(([p, a]) => `${esc(p)} ${n(a)}`).join(", ") : "No cobró nadie"}.</small></span></div>`; }).join("")}</div>` : ""}
@@ -137,7 +137,7 @@ function nowCard(c) {
   const rows = state.players.map((x) => [x.name, p[x.name] || 0]).sort((a, b) => b[1] - a[1]), late = c.rule === "todos" ? crazyLate(c.week) : [];
   return `<div class="card cz-now"><div class="cz-h"><span class="tile-ic">${icon(r.ic)}</span><div><small>Semana ${esc(weekRange(c.week))}</small><h2>${r.t}</h2></div></div><p>${r.d}.</p>
     ${rows.map(([x, a]) => `<div class="lv-row" data-profile="${esc(x)}">${avatar(x, 34)}<div><b>${esc(x)}</b><small>${esc(plural(daysIn(x, c.week).length, "entreno", "entrenos"))}</small></div><em class="${a ? "ok" : ""}">${a ? `+${n(a)}` : 0}</em></div>`).join("")}
-    <p class="muted small">${c.settled_at ? "Pagada." : closed ? `Terminada. Se paga a partir del ${esc(shortDay(addDays(c.week, 8)))}.` : late.length ? `${late.length === 1 ? "Falta" : "Faltan"} por cumplir ${esc(joinNames(late))}.` : `Vale hasta el ${esc(shortDay(end))}. Se paga el martes siguiente.`}</p></div>`;
+    <p class="muted small">${c.settled_at ? "Pagada." : closed ? (addDays(c.week, 8) < todayStr() ? "Terminada. Se paga cuando acabe un juicio de esa semana." : `Terminada. Se paga a partir del ${esc(shortDay(addDays(c.week, 8)))}.`) : late.length ? `${late.length === 1 ? "Falta" : "Faltan"} por cumplir ${esc(joinNames(late))}.` : `Vale hasta el ${esc(shortDay(end))}. Se paga el martes siguiente.`}</p></div>`;
 }
 
 /* ---------------- Eventos (true si el clic era de aquí) ---------------- */

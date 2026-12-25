@@ -71,7 +71,7 @@ export function renderBets() {
   }
   el.innerHTML = `${vhead("Apuestas", icon("ticket", "green"), false, `<button class="bt-bal" data-go="shop" aria-label="Tienes ${pts(me().balance)} brocoins. Ir a la tienda"><b>${pts(me().balance)}</b> ${BC}${icon("store")}</button>`)}
     ${powerCard()}
-    <p class="bt-when ${tab === "future" ? "gone" : ""} ${isOpen() ? "open" : ""}">${isOpen() ? (DEMO ? "Abiertas. En la app real se cierran el martes a las 23:59" : "Abiertas hasta el martes a las 23:59") : cur() ? `Cerradas. Se pagan a partir del ${esc(shortDay(addDays(B().week, 8)))}` : todayStr() < CONFIG.SEASON_START ? `Abren el ${esc(shortDay(CONFIG.SEASON_START))}` : "Abren el lunes"}</p>
+    <p class="bt-when ${tab === "future" ? "gone" : ""} ${isOpen() ? "open" : ""}">${isOpen() ? (DEMO ? "Abiertas. En la app real se cierran el martes a las 23:59" : "Abiertas hasta el martes a las 23:59") : cur() ? `Cerradas. Se pagan a partir del ${esc(shortDay(addDays(B().week, 8)))}` : todayStr() < CONFIG.SEASON_START ? `Abren el ${esc(shortDay(CONFIG.SEASON_START))}` : todayStr() > CONFIG.SEASON_END ? "La temporada ha terminado" : "Abren el lunes"}</p>
     <div class="seg sm" role="tablist">${TABS.filter(([k]) => k !== "future" || B().futures).map(([k, t]) => [k, k === "bet" && cur() && !isOpen() ? "En juego" : t]).map(([k, t]) => `<button role="tab" class="${tab === k ? "active" : ""}" data-bt-tab="${k}">${t}</button>`).join("")}</div>
     ${{ bet: betTab, future: futureTab, mine: mineTab, porra: porraTab, table: tableTab }[tab]()}
     ${DEMO && tab !== "future" ? `<button class="btn ghost wide" data-bt-closed>${isOpen() ? "Ver cómo queda de miércoles a domingo" : "Volver a lunes y martes"} (solo demo)</button><button class="btn ghost wide" data-bt-sim>Simular el final de la semana (solo demo)</button>` : ""}
@@ -86,6 +86,7 @@ function oddBtn(m, label) {
 function betTab() {
   const ms = B().markets.filter((m) => m.week === B().week);
   if (todayStr() < CONFIG.SEASON_START && !B().weeks.length) return `<p class="muted center empty">Las apuestas abren el ${esc(shortDay(CONFIG.SEASON_START))}, con la temporada. Empezaréis con 1.000 brocoins cada uno.</p>`;
+  if (!ms.length && todayStr() > CONFIG.SEASON_END) return '<p class="muted center empty">La temporada ha terminado: ya no hay más apuestas de la semana.</p>';
   if (!ms.length) return '<p class="muted center empty">Esta semana ya no se puede apostar. Las próximas apuestas abren el lunes.</p>';
   const of = (k) => ms.filter((m) => m.kind === k);
   if (!isOpen()) return liveTab(of("total")[0]);

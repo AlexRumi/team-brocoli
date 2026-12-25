@@ -65,12 +65,12 @@ function openWeek(db, players, mon) {
 
 const balance = (bt, p) => sum((bt.fut?.bets || []).filter((b) => b.player === p).map((b) => b.payout - b.stake)) + sum(bt.grants.filter((g) => g.player === p).map((g) => g.amount)) + sum(bt.bets.filter((b) => b.player === p).map((b) => b.payout - b.stake)) + sum(bt.porra.filter((o) => o.player === p).map((o) => o.prize));
 // 100 brocoins del denunciante al acusado cuando sale inocente
-const fines = (db, p) => 100 * sum((db.trials || []).filter((t) => (t.player === p || t.accuser === p) && trialVerdict(t).status === "innocent").map((t) => (t.player === p ? 1 : -1)));
+const fines = (db, p) => 100 * sum((db.trials || []).filter((t) => (t.player === p || t.accuser === p) && t.day >= CONFIG.SEASON_START && trialVerdict(t).status === "innocent").map((t) => (t.player === p ? 1 : -1)));
 // Duelos (lo apartado, lo ganado y lo perdido) y semana loca
 const games = (db, p) => sum((db.du?.list || []).filter((d) => d.stake && (d.player === p || d.rival === p)).map((d) => (d.status === "on" || (d.status === "sent" && d.player === p) ? -d.stake : d.status === "won" ? (d.winner === p ? d.stake : -d.stake) : 0))) + sum((db.du?.crazy || []).map((c) => c.pays[p] || 0));
 // Multas, tienda, duelos y semana loca: lo que suma o resta fuera de las apuestas
 const extra = (db, p) => fines(db, p) + games(db, p) - sum((db.shop?.orders || []).filter((o) => o.player === p).map((o) => o.price)) + (db.shop?.gift?.[p] || 0) + 200 * (db.shop?.orders || []).filter((o) => o.kind === "reto" && o.target === p && o.done_at).length;
-export const funds = (db, players, p) => { ensure(db, players); return balance(db.bt, p) + extra(db, p); };
+export const funds = (db, players, p) => { ensure(db, players); return Math.max(0, balance(db.bt, p) + extra(db, p)); }; // nadie baja de cero
 const settled = (bt, w) => !!bt.weeks.find((x) => x.week === w)?.settled_at;
 const net = (bt, p, from, to) => sum(bt.bets.filter((b) => b.player === p && b.week >= from && b.week <= to && settled(bt, b.week)).map((b) => b.payout - b.stake)) + sum(bt.porra.filter((o) => o.player === p && o.week >= from && o.week <= to).map((o) => o.prize));
 
